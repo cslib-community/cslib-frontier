@@ -25,7 +25,7 @@ register_result "odonnell-pcpp-reduction" where
   ]
   theorems := [
     Cslib.PCP.allThreeOR_toThreeORPCPP,
-    Cslib.PCP.proofLen_toThreeORPCPP_le,
+    Cslib.PCP.proofLen_toThreeORPCPP,
     Cslib.PCP.isPCPPFor_toThreeORPCPP,
     Cslib.PCP.computableInPolyTime_toThreeORPCPP,
     Cslib.PCP.PCPPReduction.toThreeOR_allThreeOR
@@ -35,7 +35,8 @@ register_result "odonnell-pcpp-reduction" where
     7.17 (PCPPDesc, PCPPReduction with deterministic multi-tape TM time and space \
     O((|encCircuit 1 c| + ℓ c + 1) ^ D)) and Exercise 7.12 (toThreeORPCPP and \
     PCPPReduction.toThreeOR), reducing any r-query PCPP reduction to a 3-query exact-3-OR PCPP \
-    reduction with proof length at most ℓ c + r * 2 ^ r * m and rejection rate lam / (r * 2 ^ r)."
+    reduction with proof length at most ℓ c + m * ((r - 3) * 2 ^ r) (unchanged when r ≤ 3) and \
+    rejection rate lam / (r * 2 ^ r)."
 
 register_result "odonnell-pcpp-reduction-long-code" where
   title := "3-query length-2^(2^n) Long-Code PCPP reduction for Boolean circuits"

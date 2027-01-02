@@ -17,7 +17,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BaseDigits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PropertyTesting.PCPP
+import CslibFrontier.Foundations.Data.BitString.List.LowBits
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -90,43 +93,33 @@ private def naeTable : List Bool :=
 private def scTable : List Bool :=
   [false, true, true, false, false, true, true, false]
 
+private theorem val_equivFin_three (p₀ p₁ p₂ : ℕ) (σ : ℕ → Bool) :
+    (BitString.equivFin 3 fun i : Fin 3 => σ ([p₀, p₁, p₂].getD i.val 0)).val =
+      (σ p₀).toNat + 2 * (σ p₁).toNat + 4 * (σ p₂).toNat := by
+  rw [BitString.val_equivFin_eq_sum, Fin.sum_univ_three]
+  simp only [Fin.val_zero, Fin.val_one, Fin.val_two, List.getD_cons_zero, List.getD_cons_succ,
+    pow_zero, pow_one, mul_one]
+  ring
+
 private theorem passesOn_blrTable (p₀ p₁ p₂ : ℕ) (σ : ℕ → Bool) :
     (⟨[p₀, p₁, p₂], blrTable⟩ : PCPPCheck).passesOn σ ↔ (σ p₀ ^^ σ p₁) = σ p₂ := by
-  have hval : (BitString.equivFin 3 fun i : Fin 3 => σ ([p₀, p₁, p₂].getD i.val 0)).val =
-      (σ p₀).toNat + 2 * (σ p₁).toNat + 4 * (σ p₂).toNat := by
-    rw [BitString.val_equivFin_eq_sum, Fin.sum_univ_three]
-    simp only [Fin.val_zero, Fin.val_one, Fin.val_two, List.getD_cons_zero, List.getD_cons_succ,
-      pow_zero, pow_one, mul_one]
-    ring
   change blrTable.getD
     (BitString.equivFin 3 fun i : Fin 3 => σ ([p₀, p₁, p₂].getD i.val 0)).val false = true ↔ _
-  rw [hval]
+  rw [val_equivFin_three]
   cases σ p₀ <;> cases σ p₁ <;> cases σ p₂ <;> decide
 
 private theorem passesOn_naeTable (p₀ p₁ p₂ : ℕ) (σ : ℕ → Bool) :
     (⟨[p₀, p₁, p₂], naeTable⟩ : PCPPCheck).passesOn σ ↔ ¬(σ p₀ = σ p₁ ∧ σ p₁ = σ p₂) := by
-  have hval : (BitString.equivFin 3 fun i : Fin 3 => σ ([p₀, p₁, p₂].getD i.val 0)).val =
-      (σ p₀).toNat + 2 * (σ p₁).toNat + 4 * (σ p₂).toNat := by
-    rw [BitString.val_equivFin_eq_sum, Fin.sum_univ_three]
-    simp only [Fin.val_zero, Fin.val_one, Fin.val_two, List.getD_cons_zero, List.getD_cons_succ,
-      pow_zero, pow_one, mul_one]
-    ring
   change naeTable.getD
     (BitString.equivFin 3 fun i : Fin 3 => σ ([p₀, p₁, p₂].getD i.val 0)).val false = true ↔ _
-  rw [hval]
+  rw [val_equivFin_three]
   cases σ p₀ <;> cases σ p₁ <;> cases σ p₂ <;> decide
 
 private theorem passesOn_scTable (p₀ p₁ p₂ : ℕ) (σ : ℕ → Bool) :
     (⟨[p₀, p₁, p₂], scTable⟩ : PCPPCheck).passesOn σ ↔ (σ p₀ ^^ σ p₁) = true := by
-  have hval : (BitString.equivFin 3 fun i : Fin 3 => σ ([p₀, p₁, p₂].getD i.val 0)).val =
-      (σ p₀).toNat + 2 * (σ p₁).toNat + 4 * (σ p₂).toNat := by
-    rw [BitString.val_equivFin_eq_sum, Fin.sum_univ_three]
-    simp only [Fin.val_zero, Fin.val_one, Fin.val_two, List.getD_cons_zero, List.getD_cons_succ,
-      pow_zero, pow_one, mul_one]
-    ring
   change scTable.getD
     (BitString.equivFin 3 fun i : Fin 3 => σ ([p₀, p₁, p₂].getD i.val 0)).val false = true ↔ _
-  rw [hval]
+  rw [val_equivFin_three]
   cases σ p₀ <;> cases σ p₁ <;> cases σ p₂ <;> decide
 
 private def permOfFin6 : Fin 6 → Equiv.Perm (Fin 3)
@@ -292,10 +285,6 @@ private theorem length_scChecksRaw (c : Σ n, Circuit signature n 1) (N ℓ : �
 private theorem length_lcChecksRaw (n N ℓ : ℕ) : (lcChecksRaw n N ℓ).length = n * ℓ := by
   simp [lcChecksRaw, List.length_flatMap, List.map_const', List.sum_replicate]
 
-private theorem length_flatMap_replicate {α : Type*} (l : List α) (k : ℕ) :
-    (l.flatMap (List.replicate k)).length = l.length * k := by
-  simp [List.length_flatMap, List.map_const', List.sum_replicate]
-
 private theorem countP_flatMap_replicate {α : Type*} (l : List α) (k : ℕ) (p : α → Bool) :
     (l.flatMap (List.replicate k)).countP p = k * l.countP p := by
   induction l with
@@ -310,21 +299,6 @@ private theorem binaryValue_reverse_lt {bs : List Bool} {N : ℕ} (h : bs.length
     BitString.binaryValue bs.reverse < 2 ^ N := by
   have := BitString.binaryValue_lt_two_pow bs.reverse
   rwa [List.length_reverse, h] at this
-
-private theorem testBit_binaryValue_reverse {bs : List Bool} {i : ℕ} (hi : i < bs.length) :
-    (BitString.binaryValue bs.reverse).testBit i = bs[i] := by
-  set a := BitString.binaryValue bs.reverse
-  have ha : a < 2 ^ bs.length := binaryValue_reverse_lt rfl
-  have hbw : BitString.binaryWord bs.length a = bs.reverse := by
-    apply BitString.binaryValue_injective_of_length_eq
-    · rw [BitString.length_binaryWord ha, List.length_reverse]
-    · rw [BitString.binaryValue_binaryWord]
-  have hlow : BitString.lowBits bs.length a = bs := by
-    rw [← BitString.binaryWord_reverse_eq_lowBits ha, hbw, List.reverse_reverse]
-  have hget := congrArg (fun l => l[i]?) hlow
-  simp only [BitString.lowBits, List.getElem?_map, List.getElem?_range hi,
-    Option.map_some, List.getElem?_eq_getElem hi, Option.some.injEq] at hget
-  exact hget
 
 private theorem wellFormed_longCodePCPPDesc_check (c : Σ n, Circuit signature n 1)
     {chk : PCPPCheck}
@@ -408,7 +382,8 @@ private theorem wellFormed_longCodePCPPDesc (c : Σ n, Circuit signature n 1) :
           (List.replicate (4 * (2 ^ (2 ^ c.1)) * 6 ^ (2 ^ c.1)))) ≠ [] := by
       intro hnil
       have hlen := congrArg List.length hnil
-      simp only [List.length_append, List.length_nil, length_flatMap_replicate,
+      simp only [List.length_append, List.length_nil,
+        List.length_flatMap_of_forall_length_eq fun _ _ => List.length_replicate,
         length_blrChecksRaw] at hlen
       have hpos : 0 < (2 ^ (2 ^ c.1)) * (2 ^ (2 ^ c.1)) * (c.1 * 6 ^ (2 ^ c.1)) := by
         have hn_pos : 0 < c.1 := Nat.pos_of_ne_zero h0
@@ -430,28 +405,6 @@ private theorem funcEquivFin_symm_apply (n : ℕ) (k : Fin (2 ^ (2 ^ n))) (x : F
   simp only [funcEquivFin, Equiv.symm_trans_apply]
   exact BitString.equivFin_symm_apply k (BitString.equivFin n x)
 
-private theorem funcEquivFin_add (n : ℕ) (f g : (Fin n → Bool) → Bool) :
-    (funcEquivFin n (f + g)).val = (funcEquivFin n f).val ^^^ (funcEquivFin n g).val := by
-  have hlt : (funcEquivFin n f).val ^^^ (funcEquivFin n g).val < 2 ^ (2 ^ n) :=
-    Nat.xor_lt_two_pow (funcEquivFin n f).isLt (funcEquivFin n g).isLt
-  have hfin : funcEquivFin n (f + g) =
-      ⟨(funcEquivFin n f).val ^^^ (funcEquivFin n g).val, hlt⟩ := by
-    apply (funcEquivFin n).symm.injective
-    rw [Equiv.symm_apply_apply]
-    funext x
-    rw [funcEquivFin_symm_apply, Nat.testBit_xor, Pi.add_apply, Bool.add_eq_xor]
-    have hf := funcEquivFin_symm_apply n (funcEquivFin n f) x
-    have hg := funcEquivFin_symm_apply n (funcEquivFin n g) x
-    rw [Equiv.symm_apply_apply] at hf hg
-    rw [hf, hg]
-  exact congrArg Fin.val hfin
-
-private theorem ofList_lowBits_eq (n k : ℕ) (hk : k < 2 ^ n) :
-    BitString.ofList n (BitString.lowBits n k) = (BitString.equivFin n).symm ⟨k, hk⟩ := by
-  funext i
-  rw [BitString.equivFin_symm_apply, BitString.ofList, BitString.lowBits,
-    List.getD_eq_getElem _ false (by simp), List.getElem_map, List.getElem_range]
-
 private theorem funcEquivFin_symm_circuitTruthTable (c : Σ n, Circuit signature n 1) :
     (funcEquivFin c.1).symm ⟨circuitTruthTableNat c (2 ^ c.1),
       binaryValue_reverse_lt (by simp)⟩ =
@@ -459,12 +412,18 @@ private theorem funcEquivFin_symm_circuitTruthTable (c : Σ n, Circuit signature
   funext x
   rw [funcEquivFin_symm_apply]
   have hx : (BitString.equivFin c.1 x).val < 2 ^ c.1 := (BitString.equivFin c.1 x).isLt
-  have htb := testBit_binaryValue_reverse
-    (bs := (List.range (2 ^ c.1)).map fun k =>
-      c.2.eval interpretation (BitString.ofList c.1 (BitString.lowBits c.1 k)) 0)
-    (i := (BitString.equivFin c.1 x).val) (by simp [hx])
-  simp only [circuitTruthTableNat, htb, List.getElem_map, List.getElem_range]
-  rw [ofList_lowBits_eq c.1 _ hx, Equiv.symm_apply_apply]
+  set bs := (List.range (2 ^ c.1)).map fun k =>
+    c.2.eval interpretation (BitString.ofList c.1 (BitString.lowBits c.1 k)) 0
+  have hi : (BitString.equivFin c.1 x).val < bs.length := by simp [bs, hx]
+  have htb : (BitString.binaryValue bs.reverse).testBit (BitString.equivFin c.1 x).val =
+      bs[(BitString.equivFin c.1 x).val] := by
+    rw [← BitString.getD_lowBits hi, ← BitString.lsbValue_eq_binaryValue_reverse,
+      BitString.lowBits_lsbValue, List.getD_eq_getElem _ _ hi]
+  simp only [circuitTruthTableNat]
+  rw [htb]
+  simp only [bs, List.getElem_map, List.getElem_range]
+  rw [BitString.lowBits_eq_ofFn_equivFin_symm c.1 ⟨_, hx⟩, BitString.ofList_ofFn,
+    Equiv.symm_apply_apply]
   simp
 
 private theorem funcEquivFin_symm_projNat (n : ℕ) (j : Fin n) :
@@ -473,10 +432,15 @@ private theorem funcEquivFin_symm_projNat (n : ℕ) (j : Fin n) :
   funext x
   rw [funcEquivFin_symm_apply]
   have hx : (BitString.equivFin n x).val < 2 ^ n := (BitString.equivFin n x).isLt
-  have htb := testBit_binaryValue_reverse
-    (bs := (List.range (2 ^ n)).map fun k => k.testBit j.val)
-    (i := (BitString.equivFin n x).val) (by simp [hx])
-  simp only [projNat, htb, List.getElem_map, List.getElem_range]
+  set bs := (List.range (2 ^ n)).map fun k => k.testBit j.val
+  have hi : (BitString.equivFin n x).val < bs.length := by simp [bs, hx]
+  have htb : (BitString.binaryValue bs.reverse).testBit (BitString.equivFin n x).val =
+      bs[(BitString.equivFin n x).val] := by
+    rw [← BitString.getD_lowBits hi, ← BitString.lsbValue_eq_binaryValue_reverse,
+      BitString.lowBits_lsbValue, List.getD_eq_getElem _ _ hi]
+  simp only [projNat]
+  rw [htb]
+  simp only [bs, List.getElem_map, List.getElem_range]
   exact BitString.testBit_equivFin x j
 
 private theorem evalPos_add (n ℓ : ℕ) (w : Fin n → Bool) (pf : Fin ℓ → Bool)
@@ -552,7 +516,8 @@ private theorem countP_blrChecksRaw (n : ℕ) (w : Fin n → Bool)
   have hadd : funcEquivFin n (f + g) =
       ⟨(funcEquivFin n f).val ^^^ (funcEquivFin n g).val,
         Nat.xor_lt_two_pow (funcEquivFin n f).isLt (funcEquivFin n g).isLt⟩ :=
-    Fin.ext (funcEquivFin_add n f g)
+    Fin.ext (BitString.val_equivFin_add (f ∘ (BitString.equivFin n).symm)
+      (g ∘ (BitString.equivFin n).symm))
   exact ite_congr (by rw [hadd]) (fun _ => rfl) (fun _ => rfl)
 
 private noncomputable def base6Equiv (N : ℕ) : Fin (6 ^ N) ≃ (Fin N → Fin 6) :=
@@ -576,9 +541,9 @@ private theorem funcEquivFin_condorcetVotes (n : ℕ) (idx : Fin (6 ^ (2 ^ n))) 
           (match c with | 0 => naeBit0 | 1 => naeBit1 | 2 => naeBit2)).reverse := by
   let ds := Cslib.Radix.baseDigits 6 (2 ^ n) idx.val
   have hds : ds.length = 2 ^ n := Cslib.Radix.length_baseDigits 6 (2 ^ n) idx.val
-  let v := BitString.binaryValue
-    (ds.map (match c with | 0 => naeBit0 | 1 => naeBit1 | 2 => naeBit2)).reverse
-  have hv : v < 2 ^ (2 ^ n) := binaryValue_reverse_lt (by simp [hds])
+  set bs := ds.map (match c with | 0 => naeBit0 | 1 => naeBit1 | 2 => naeBit2)
+  let v := BitString.binaryValue bs.reverse
+  have hv : v < 2 ^ (2 ^ n) := binaryValue_reverse_lt (by simp [bs, hds])
   have hfin : funcEquivFin n (condorcetVotes (naeEquiv n idx) c) = ⟨v, hv⟩ := by
     apply (funcEquivFin n).symm.injective
     rw [Equiv.symm_apply_apply]
@@ -586,11 +551,15 @@ private theorem funcEquivFin_condorcetVotes (n : ℕ) (idx : Fin (6 ^ (2 ^ n))) 
     rw [funcEquivFin_symm_apply]
     let k := BitString.equivFin n x
     have hk : k.val < ds.length := hds.symm ▸ k.isLt
-    have htb := testBit_binaryValue_reverse
-      (bs := ds.map (match c with | 0 => naeBit0 | 1 => naeBit1 | 2 => naeBit2))
-      (i := k.val) (by simp [hk])
+    have hki : k.val < bs.length := by simp [bs, hk]
+    have htb : v.testBit k.val = bs[k.val] := by
+      rw [← BitString.getD_lowBits hki]
+      dsimp only [v]
+      rw [← BitString.lsbValue_eq_binaryValue_reverse, BitString.lowBits_lsbValue,
+        List.getD_eq_getElem _ _ hki]
     change condorcetVotes (naeEquiv n idx) c x = v.testBit k.val
-    rw [htb, List.getElem_map]
+    rw [htb]
+    simp only [bs, List.getElem_map]
     have hget : ds[k.val] = Cslib.Radix.digit 6 idx.val k.val := by
       rw [← List.getD_eq_getElem ds 0 hk, Cslib.Radix.getD_baseDigits k.isLt,
         Cslib.Radix.digit_eq_div_pow_mod]
@@ -683,9 +652,9 @@ private theorem countP_scChecksRaw (c : Σ n, Circuit signature n 1) (w : Fin c.
   have hadd : funcEquivFin c.1 ((fun x : Fin c.1 → Bool =>
       decide (x ∈ Finset.univ.filter fun u => c.2.eval interpretation u 0 = true)) + y) =
       ⟨circuitTruthTableNat c (2 ^ c.1) ^^^ (funcEquivFin c.1 y).val,
-        Nat.xor_lt_two_pow hind (funcEquivFin c.1 y).isLt⟩ := by
-    apply Fin.ext
-    rw [funcEquivFin_add, hind_eq]
+        Nat.xor_lt_two_pow hind (funcEquivFin c.1 y).isLt⟩ :=
+    Fin.ext ((BitString.val_equivFin_add _ (y ∘ (BitString.equivFin c.1).symm)).trans
+      (congrArg (· ^^^ _) (congrArg Fin.val hind_eq)))
   exact ite_congr (by rw [hadd]) (fun _ => rfl) (fun _ => rfl)
 
 private theorem countP_lcChecksRaw (n : ℕ) (w : Fin n → Bool)
@@ -735,9 +704,9 @@ private theorem countP_lcChecksRaw (n : ℕ) (w : Fin n → Bool)
     rw [← funcEquivFin_symm_projNat n j, Equiv.apply_symm_apply]
   have hadd : funcEquivFin n ((fun z : Fin n → Bool => z j) + y) =
       ⟨projNat (2 ^ n) j.val ^^^ (funcEquivFin n y).val,
-        Nat.xor_lt_two_pow (binaryValue_reverse_lt (by simp)) (funcEquivFin n y).isLt⟩ := by
-    apply Fin.ext
-    rw [funcEquivFin_add, hproj]
+        Nat.xor_lt_two_pow (binaryValue_reverse_lt (by simp)) (funcEquivFin n y).isLt⟩ :=
+    Fin.ext ((BitString.val_equivFin_add _ (y ∘ (BitString.equivFin n).symm)).trans
+      (congrArg (· ^^^ _) (congrArg Fin.val hproj)))
   exact ite_congr (by rw [hadd]) (fun _ => rfl) (fun _ => rfl)
 
 private theorem acceptProb_longCodePcppTest_decomp {ι : Type*} [Fintype ι] [Nonempty ι]
@@ -807,8 +776,9 @@ private theorem acceptProb_longCodePCPPDesc_pos (c : Σ n, Circuit signature n 1
       (lcChecksRaw c.1 (2 ^ c.1) (2 ^ (2 ^ c.1))).flatMap
         (List.replicate (4 * (2 ^ (2 ^ c.1)) * 6 ^ (2 ^ c.1)))).length : ℝ) =
       8 * (c.1 : ℝ) * (2 ^ (2 ^ c.1) : ℝ) * (2 ^ (2 ^ c.1) : ℝ) * (6 ^ (2 ^ c.1) : ℝ) := by
-    simp only [List.length_append, length_flatMap_replicate, length_blrChecksRaw,
-      length_naeChecksRaw, length_scChecksRaw, length_lcChecksRaw]
+    simp only [List.length_append,
+      List.length_flatMap_of_forall_length_eq fun _ _ => List.length_replicate,
+      length_blrChecksRaw, length_naeChecksRaw, length_scChecksRaw, length_lcChecksRaw]
     push_cast
     ring
   rw [hlen, List.countP_append, List.countP_append, List.countP_append,
@@ -871,55 +841,6 @@ private theorem isPCPPFor_longCodePCPPDesc_zero (c : Σ n, Circuit signature n 1
         ↓reduceIte, List.length_singleton, Nat.cast_one] at hacc
       linarith
 
-private theorem isPCPPFor_longCodePCPPDesc_sound_pos (c : Σ n, Circuit signature n 1)
-    (h0 : c.1 ≠ 0) (w : Fin (longCodePCPPDesc c).numInputs → Bool)
-    (pf : Fin (longCodePCPPDesc c).proofLen → Bool) {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
-    (hacc : 1 - (1 / 1000 : ℝ) * ε ≤
-      ((longCodePCPPDesc c).toLocalTest (wellFormed_longCodePCPPDesc c)).acceptProb
-        (Sum.elim w pf)) :
-    ∃ w' ∈ {w : Fin (longCodePCPPDesc c).numInputs → Bool |
-        w ∘ Fin.cast (numInputs_longCodePCPPDesc c).symm ∈ circuitProperty c},
-      (hammingDist w w' : ℝ) / Fintype.card (Fin (longCodePCPPDesc c).numInputs) ≤ ε := by
-  have : Nonempty (Fin c.1) := ⟨⟨0, Nat.pos_of_ne_zero h0⟩⟩
-  set S : Finset (Fin c.1 → Bool) :=
-    Finset.univ.filter fun u => c.2.eval interpretation u 0 = true
-  have hPCPP := isPCPP_longCodePcppTest S
-  let w₀ : Fin c.1 → Bool := w ∘ Fin.cast (numInputs_longCodePCPPDesc c).symm
-  let pf₀ : Fin (2 ^ (2 ^ c.1)) → Bool := pf ∘ Fin.cast (proofLen_longCodePCPPDesc c).symm
-  have hcomp := acceptProb_longCodePCPPDesc_pos c h0 w₀ pf₀
-  have hcast_eq : Sum.elim (w₀ ∘ Fin.cast (numInputs_longCodePCPPDesc c))
-      (pf₀ ∘ Fin.cast (proofLen_longCodePCPPDesc c)) = Sum.elim w pf := by
-    funext s
-    cases s <;> rfl
-  rw [hcast_eq] at hcomp
-  rw [hcomp] at hacc
-  obtain ⟨w'₀, hw'₀, hdist⟩ := hPCPP.sound w₀ (pf₀ ∘ funcEquivFin c.1) ε hε0 hε1 hacc
-  refine ⟨w'₀ ∘ Fin.cast (numInputs_longCodePCPPDesc c), ?_, ?_⟩
-  · have hw'S : w'₀ ∈ S := hw'₀
-    have hw'eval : c.2.eval interpretation w'₀ 0 = true := (Finset.mem_filter.mp hw'S).2
-    have hcomp_w : (w'₀ ∘ Fin.cast (numInputs_longCodePCPPDesc c)) ∘
-        Fin.cast (numInputs_longCodePCPPDesc c).symm = w'₀ := by
-      funext i
-      rfl
-    change c.2.eval interpretation
-      ((w'₀ ∘ Fin.cast (numInputs_longCodePCPPDesc c)) ∘
-        Fin.cast (numInputs_longCodePCPPDesc c).symm) 0 = true
-    rw [hcomp_w]
-    exact hw'eval
-  · have hhd : hammingDist w (w'₀ ∘ Fin.cast (numInputs_longCodePCPPDesc c)) =
-        hammingDist w₀ w'₀ := by
-      simp only [hammingDist, w₀]
-      refine Finset.card_bij (fun i _ => Fin.cast (numInputs_longCodePCPPDesc c) i)
-        (fun i hi => by
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-          exact hi)
-        (fun _ _ _ _ h => Fin.cast_injective _ h)
-        (fun j hj => ⟨Fin.cast (numInputs_longCodePCPPDesc c).symm j, by
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-          exact hj, by simp⟩)
-    rw [hhd, Fintype.card_fin, numInputs_longCodePCPPDesc]
-    simpa only [Fintype.card_fin] using hdist
-
 /-- **Correctness of `longCodePCPPDesc`** [O'Donnell, Theorem 7.18, p. 183][ODonnell2014]: for
 every De Morgan Boolean circuit `c`, `longCodePCPPDesc c` is a valid 3-query, length-`2 ^ (2 ^ c.1)`
 PCPP system for `circuitProperty c` with rejection rate `1 / 1000`. -/
@@ -935,23 +856,36 @@ theorem isPCPPFor_longCodePCPPDesc (c : Σ n, Circuit signature n 1) :
     refine ⟨wellFormed_longCodePCPPDesc c, ⟨by norm_num, ?_, ?_⟩⟩
     · intro w hw
       let w₀ : Fin c.1 → Bool := w ∘ Fin.cast (numInputs_longCodePCPPDesc c).symm
+      have hw' : c.2.eval interpretation w₀ 0 = true := hw
       have hwS : w₀ ∈ (S : Set (Fin c.1 → Bool)) := by
-        have hw' : c.2.eval interpretation w₀ 0 = true := hw
-        simp only [S, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and]
-        exact hw'
+        simpa only [S, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] using hw'
       obtain ⟨pf', hacc'⟩ := hPCPP.complete w₀ hwS
       refine ⟨(pf' ∘ (funcEquivFin c.1).symm) ∘ Fin.cast (proofLen_longCodePCPPDesc c), ?_⟩
       have hcomp := acceptProb_longCodePCPPDesc_pos c h0 w₀ (pf' ∘ (funcEquivFin c.1).symm)
-      have hw_eq : w₀ ∘ Fin.cast (numInputs_longCodePCPPDesc c) = w := by
-        funext i
-        rfl
-      have hpf_eq : (pf' ∘ (funcEquivFin c.1).symm) ∘ funcEquivFin c.1 = pf' := by
-        funext g
-        simp
-      rw [hw_eq, hpf_eq, hacc'] at hcomp
-      exact hcomp
+      have hw_eq : w₀ ∘ Fin.cast (numInputs_longCodePCPPDesc c) = w := funext fun _ => rfl
+      have hpf_eq : (pf' ∘ (funcEquivFin c.1).symm) ∘ funcEquivFin c.1 = pf' :=
+        funext fun _ => by simp
+      rwa [hw_eq, hpf_eq, hacc'] at hcomp
     · intro w pf ε hε0 hε1 hacc
-      exact isPCPPFor_longCodePCPPDesc_sound_pos c h0 w pf hε0 hε1 hacc
+      let w₀ : Fin c.1 → Bool := w ∘ Fin.cast (numInputs_longCodePCPPDesc c).symm
+      let pf₀ : Fin (2 ^ (2 ^ c.1)) → Bool := pf ∘ Fin.cast (proofLen_longCodePCPPDesc c).symm
+      have hcomp := acceptProb_longCodePCPPDesc_pos c h0 w₀ pf₀
+      have hcast_eq : Sum.elim (w₀ ∘ Fin.cast (numInputs_longCodePCPPDesc c))
+          (pf₀ ∘ Fin.cast (proofLen_longCodePCPPDesc c)) = Sum.elim w pf :=
+        funext fun s => by cases s <;> rfl
+      rw [hcast_eq] at hcomp
+      rw [hcomp] at hacc
+      obtain ⟨w'₀, hw'₀, hdist⟩ := hPCPP.sound w₀ (pf₀ ∘ funcEquivFin c.1) ε hε0 hε1 hacc
+      refine ⟨w'₀ ∘ Fin.cast (numInputs_longCodePCPPDesc c), ?_, ?_⟩
+      · exact (Finset.mem_filter.mp hw'₀).2
+      · have hhd : hammingDist w (w'₀ ∘ Fin.cast (numInputs_longCodePCPPDesc c)) =
+            hammingDist w₀ w'₀ :=
+          Finset.card_bij (fun i _ => Fin.cast (numInputs_longCodePCPPDesc c) i)
+            (fun _ hi => by simpa [w₀] using hi) (fun _ _ _ _ h => Fin.cast_injective _ h)
+            (fun j hj => ⟨Fin.cast (numInputs_longCodePCPPDesc c).symm j,
+              by simpa [w₀] using hj, by simp⟩)
+        rw [hhd, Fintype.card_fin, numInputs_longCodePCPPDesc]
+        simpa only [Fintype.card_fin] using hdist
 
 /-! ### Polynomial-time computability on padded inputs and double-exponential TM bound -/
 
@@ -966,30 +900,12 @@ private theorem computableInPolyTime_cappedPow6 :
     (par := Prod.fst) (list := fun p => List.range p.2)
     (step := fun cap acc _ => min cap (6 * acc))
     (fst encUnary encUnary) (range.comp (snd encUnary encUnary)) (const 1) hstep
-    (B := fun p => p.1 + 1)
-    (by
-      have h1 := (fst encUnary encUnary).polyBounded_length
-      have hadd := h1.add (.const 1)
-      simpa only [encUnary_apply, List.length_replicate] using hadd)
+    (B := fun p => p.1 + 1) (by growth_poly)
     (fun p i _ => by
       simp only [encUnary_apply, List.length_replicate]
       have htake : (List.range p.2).take i = List.range (min i p.2) := List.take_range
       rw [htake]
       exact cappedPow6_le p.1 (min i p.2))
-
-private theorem computableInPolyTime_mkCheck3 {α : Type} {encIn : α ↪ List Bool}
-    {p₀ p₁ p₂ : α → ℕ} {tbl : α → List Bool}
-    (h0 : ComputableInPolyTime p₀ encIn encNat)
-    (h1 : ComputableInPolyTime p₁ encIn encNat)
-    (h2 : ComputableInPolyTime p₂ encIn encNat)
-    (ht : ComputableInPolyTime tbl encIn encBits) :
-    ComputableInPolyTime (fun x => (⟨[p₀ x, p₁ x, p₂ x], tbl x⟩ : PCPPCheck))
-      encIn encPCPPCheck := by
-  have hqs : ComputableInPolyTime (fun x => [p₀ x, p₁ x, p₂ x]) encIn (encList encNat) := by
-    polytime
-  exact (of_eq (f := fun p : List ℕ × List Bool => (⟨p.1, p.2⟩ : PCPPCheck))
-    (encIn := encProd (encList encNat) encBits) (encOut := encPCPPCheck) fun _ => rfl).comp
-    (hqs.prod ht)
 
 private theorem computableInPolyTime_blrChecksRaw :
     ComputableInPolyTime (fun p : ℕ × ℕ => blrChecksRaw p.1 p.2)
@@ -1005,13 +921,9 @@ private theorem computableInPolyTime_blrChecksRaw :
       E2 encPCPPCheck := by
     have hn : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => q.1.1.1) E2 encNat :=
       unary_to_binary.comp ((fst _ _).comp ((fst _ _).comp (fst _ _)))
-    have hx : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => q.1.2) E2 encNat :=
-      (snd _ _).comp (fst _ _)
-    have hy : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => q.2) E2 encNat := snd _ _
     have hxor : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => q.1.2 ^^^ q.2) E2 encNat :=
-      binary_xor' hx hy
-    exact computableInPolyTime_mkCheck3
-      (binary_add' hn hx) (binary_add' hn hy) (binary_add' hn hxor) (const blrTable)
+      binary_xor' ((snd _ _).comp (fst _ _)) (snd _ _)
+    polytime
   have hrow := mapWithInput (f := fun (q : (ℕ × ℕ) × ℕ) (y : ℕ) =>
       (⟨[q.1.1 + q.2, q.1.1 + y, q.1.1 + (q.2 ^^^ y)], blrTable⟩ : PCPPCheck))
     (hrange.comp (fst E encNat)) hinner
@@ -1032,34 +944,22 @@ private theorem computableInPolyTime_naeChecksRaw :
   have hds : ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × ℕ) × ℕ => Cslib.Radix.baseDigits 6 q.1.1.2 q.2) E1 (encList encNat) :=
     baseDigits' (const 6) ((snd _ _).comp ((fst _ _).comp (fst _ _))) (snd _ _)
-  have hb0 : ComputableInPolyTime naeBit0 encNat encBool := by
-    change ComputableInPolyTime (fun d : ℕ => (d == 0) || (d == 1) || (d == 3)) encNat encBool
-    polytime
-  have hb1 : ComputableInPolyTime naeBit1 encNat encBool := by
-    change ComputableInPolyTime (fun d : ℕ => (d == 0) || (d == 2) || (d == 4)) encNat encBool
-    polytime
-  have hb2 : ComputableInPolyTime naeBit2 encNat encBool := by
-    change ComputableInPolyTime (fun d : ℕ => (d == 3) || (d == 4) || (d == 5)) encNat encBool
-    polytime
-  have hv0 : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ =>
-      BitString.binaryValue ((Cslib.Radix.baseDigits 6 q.1.1.2 q.2).map naeBit0).reverse)
-      E1 encNat :=
+  have hv (f : ℕ → Bool) (hf : ComputableInPolyTime f encNat encBool) :
+      ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ =>
+        BitString.binaryValue ((Cslib.Radix.baseDigits 6 q.1.1.2 q.2).map f).reverse) E1 encNat :=
     bitsBinaryValue.comp
-      (bitsReverse.comp (listToBits.comp ((ComputableInPolyTime.map hb0).comp hds)))
-  have hv1 : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ =>
-      BitString.binaryValue ((Cslib.Radix.baseDigits 6 q.1.1.2 q.2).map naeBit1).reverse)
-      E1 encNat :=
-    bitsBinaryValue.comp
-      (bitsReverse.comp (listToBits.comp ((ComputableInPolyTime.map hb1).comp hds)))
-  have hv2 : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ =>
-      BitString.binaryValue ((Cslib.Radix.baseDigits 6 q.1.1.2 q.2).map naeBit2).reverse)
-      E1 encNat :=
-    bitsBinaryValue.comp
-      (bitsReverse.comp (listToBits.comp ((ComputableInPolyTime.map hb2).comp hds)))
+      (bitsReverse.comp (listToBits.comp ((ComputableInPolyTime.map hf).comp hds)))
+  have hv0 := hv naeBit0 (by unfold naeBit0; polytime)
+  have hv1 := hv naeBit1 (by unfold naeBit1; polytime)
+  have hv2 := hv naeBit2 (by unfold naeBit2; polytime)
   have hn : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => q.1.1.1) E1 encNat :=
     unary_to_binary.comp ((fst _ _).comp ((fst _ _).comp (fst _ _)))
-  have hstep := computableInPolyTime_mkCheck3
-    (binary_add' hn hv0) (binary_add' hn hv1) (binary_add' hn hv2) (const naeTable)
+  have hstep : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ =>
+      let ds := Cslib.Radix.baseDigits 6 q.1.1.2 q.2
+      (⟨[q.1.1.1 + BitString.binaryValue (ds.map naeBit0).reverse,
+         q.1.1.1 + BitString.binaryValue (ds.map naeBit1).reverse,
+         q.1.1.1 + BitString.binaryValue (ds.map naeBit2).reverse], naeTable⟩ : PCPPCheck))
+      E1 encPCPPCheck := by polytime
   simpa only [naeChecksRaw, Function.comp_def] using
     mapWithInput (f := fun (p : (ℕ × ℕ) × ℕ) (idx : ℕ) =>
       let ds := Cslib.Radix.baseDigits 6 p.1.2 idx
@@ -1078,10 +978,8 @@ private theorem computableInPolyTime_scChecksRaw :
       E (encCircuit 1) := (fst _ _).comp (fst _ _)
   have hn_u : ComputableInPolyTime (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ => p.1.1.1)
       E encUnary := (Boolean.computableInPolyTime_arity_code 1).fst'.comp hc
-  have hN_u : ComputableInPolyTime (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ => p.1.2)
-      E encUnary := (snd _ _).comp (fst _ _)
   have hrangeN : ComputableInPolyTime (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ =>
-      List.range p.1.2) E (encList encNat) := range_binary' hN_u
+      List.range p.1.2) E (encList encNat) := range_binary' ((snd _ _).comp (fst _ _))
   have hbits : ComputableInPolyTime
       (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ =>
         (List.range p.1.2).map fun k =>
@@ -1101,12 +999,8 @@ private theorem computableInPolyTime_scChecksRaw :
           q.1.1.1.1 + q.2], scTable⟩ : PCPPCheck)) E1 encPCPPCheck := by
     have hn' : ComputableInPolyTime (fun q : (((Σ n, Circuit signature n 1) × ℕ) × ℕ) × ℕ =>
         q.1.1.1.1) E1 encNat := unary_to_binary.comp (hn_u.comp (fst E encNat))
-    have hind' := hindS.comp (fst E encNat)
-    have hy' : ComputableInPolyTime (fun q : (((Σ n, Circuit signature n 1) × ℕ) × ℕ) × ℕ =>
-        q.2) E1 encNat := snd E encNat
-    have hxor := binary_xor' hind' hy'
-    exact computableInPolyTime_mkCheck3
-      (binary_add' hn' hy') (binary_add' hn' hxor) (binary_add' hn' hy') (const scTable)
+    have hxor := binary_xor' (hindS.comp (fst E encNat)) (snd E encNat)
+    polytime
   simpa only [scChecksRaw, Function.comp_def] using
     mapWithInput (f := fun (p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ) (y : ℕ) =>
       (⟨[p.1.1.1 + y, p.1.1.1 + (circuitTruthTableNat p.1.1 p.1.2 ^^^ y), p.1.1.1 + y],
@@ -1135,13 +1029,8 @@ private theorem computableInPolyTime_lcChecksRaw :
           blrTable⟩ : PCPPCheck)) E2 encPCPPCheck := by
     have hn : ComputableInPolyTime (fun r : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ => r.1.1.1.1) E2 encNat :=
       unary_to_binary.comp ((fst _ _).comp ((fst _ _).comp ((fst _ _).comp (fst _ _))))
-    have hj : ComputableInPolyTime (fun r : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ => r.1.2) E2 encNat :=
-      (snd _ _).comp (fst _ _)
-    have hpj := hproj.comp (fst E1 encNat)
-    have hy : ComputableInPolyTime (fun r : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ => r.2) E2 encNat := snd _ _
-    have hxor := binary_xor' hpj hy
-    exact computableInPolyTime_mkCheck3
-      hj (binary_add' hn hy) (binary_add' hn hxor) (const blrTable)
+    have hxor := binary_xor' (hproj.comp (fst E1 encNat)) (snd _ _)
+    polytime
   have hrow := mapWithInput (f := fun (q : ((ℕ × ℕ) × ℕ) × ℕ) (y : ℕ) =>
       (⟨[q.2, q.1.1.1 + y, q.1.1.1 + (projNat q.1.1.2 q.2 ^^^ y)], blrTable⟩ : PCPPCheck))
     (range_binary' ((snd _ _).comp (fst E encNat))) hinner
@@ -1158,24 +1047,15 @@ private theorem computableInPolyTime_repeatChecks {α : Type} {encIn : α ↪ Li
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun x => (chks x).flatMap (List.replicate (k x)))
       encIn (encList encPCPPCheck) := by
+  have hrep : ComputableInPolyTime (fun p : α × PCPPCheck => List.replicate (k p.1) p.2)
+      (encProd encIn encPCPPCheck) (encList encPCPPCheck) := by polytime
   simpa only [List.flatMap_def, Function.comp_def] using
     (ComputableInPolyTime.flatten encPCPPCheck).comp
-      (mapWithInput (f := fun x chk => List.replicate (k x) chk) hchks
-        (ComputableInPolyTime.replicate (hk.comp (fst encIn encPCPPCheck))
-          (snd encIn encPCPPCheck)))
+      (mapWithInput (f := fun x chk => List.replicate (k x) chk) hchks hrep)
 
-private theorem computableInPolyTime_longCodePosChecks :
-    ComputableInPolyTime
-      (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ =>
-        (blrChecksRaw p.1.1.1 p.2).flatMap
-            (List.replicate (p.1.1.1 * cappedPow6 (p.2 * p.2 * p.2) p.1.2)) ++
-        (naeChecksRaw p.1.1.1 p.1.2 (cappedPow6 (p.2 * p.2 * p.2) p.1.2)).flatMap
-            (List.replicate (p.1.1.1 * (p.2 * p.2))) ++
-        (scChecksRaw p.1.1 p.1.2 p.2).flatMap
-            (List.replicate (2 * p.1.1.1 * p.2 * cappedPow6 (p.2 * p.2 * p.2) p.1.2)) ++
-        (lcChecksRaw p.1.1.1 p.1.2 p.2).flatMap
-            (List.replicate (4 * p.2 * cappedPow6 (p.2 * p.2 * p.2) p.1.2)))
-      (encProd (encProd (encCircuit 1) encUnary) encUnary) (encList encPCPPCheck) := by
+private theorem computableInPolyTime_longCodePCPPDescPadded :
+    ComputableInPolyTime longCodePCPPDescPadded
+      (encProd (encProd (encCircuit 1) encUnary) encUnary) encPCPPDesc := by
   let E := encProd (encProd (encCircuit 1) encUnary) encUnary
   have hc : ComputableInPolyTime (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ => p.1.1)
       E (encCircuit 1) := (fst _ _).comp (fst _ _)
@@ -1185,6 +1065,19 @@ private theorem computableInPolyTime_longCodePosChecks :
       E encUnary := (snd _ _).comp (fst _ _)
   have hℓ_u : ComputableInPolyTime (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ => p.2)
       E encUnary := snd _ _
+  have hn_b : ComputableInPolyTime (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ => p.1.1.1)
+      E encNat := unary_to_binary.comp hn_u
+  have hℓ_b : ComputableInPolyTime (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ => p.2)
+      E encNat := unary_to_binary.comp hℓ_u
+  have hout0 : ComputableInPolyTime
+      (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ =>
+        p.1.1.2.eval interpretation (BitString.ofList p.1.1.1 []) 0) E encBool :=
+    computableInPolyTime_evalCircuit hc (const [])
+  have htt : ComputableInPolyTime
+      (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ =>
+        List.replicate 8 (p.1.1.2.eval interpretation (BitString.ofList p.1.1.1 []) 0))
+      E encBits :=
+    listToBits.comp (ComputableInPolyTime.replicate (const 8) hout0)
   have hcap : ComputableInPolyTime
       (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ => p.2 * p.2 * p.2) E encUnary := by polytime
   have hB : ComputableInPolyTime
@@ -1217,67 +1110,10 @@ private theorem computableInPolyTime_longCodePosChecks :
       E (encList encPCPPCheck) :=
     computableInPolyTime_repeatChecks
       (computableInPolyTime_lcChecksRaw.comp ((hn_u.prod hN_u).prod hℓ_u)) (by polytime)
+  change ComputableInPolyTime (fun p => longCodePCPPDescPadded p) E encPCPPDesc
+  unfold longCodePCPPDescPadded
+  dsimp only
   polytime
-
-private theorem computableInPolyTime_longCodePCPPDescPadded :
-    ComputableInPolyTime longCodePCPPDescPadded
-      (encProd (encProd (encCircuit 1) encUnary) encUnary) encPCPPDesc := by
-  let E := encProd (encProd (encCircuit 1) encUnary) encUnary
-  have hc : ComputableInPolyTime (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ => p.1.1)
-      E (encCircuit 1) := (fst _ _).comp (fst _ _)
-  have hn_u : ComputableInPolyTime (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ => p.1.1.1)
-      E encUnary := (Boolean.computableInPolyTime_arity_code 1).fst'.comp hc
-  have hℓ_u : ComputableInPolyTime (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ => p.2)
-      E encUnary := snd _ _
-  have hpack : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × (ℕ × List PCPPCheck) => (⟨p.1.1, p.1.2, p.2.1, p.2.2⟩ : PCPPDesc))
-      (encProd (encProd encNat encNat) (encProd encNat (encList encPCPPCheck))) encPCPPDesc :=
-    of_eq fun _ => rfl
-  have hout0 : ComputableInPolyTime
-      (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ =>
-        p.1.1.2.eval interpretation (BitString.ofList p.1.1.1 []) 0) E encBool :=
-    computableInPolyTime_evalCircuit hc (const [])
-  have hzero : ComputableInPolyTime
-      (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ =>
-        (⟨0, 2, 3, [⟨[0, 0, 0], List.replicate 8
-          (p.1.1.2.eval interpretation (BitString.ofList p.1.1.1 []) 0)⟩]⟩ : PCPPDesc))
-      E encPCPPDesc := by
-    have htt : ComputableInPolyTime
-        (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ =>
-          List.replicate 8 (p.1.1.2.eval interpretation (BitString.ofList p.1.1.1 []) 0))
-        E encBits :=
-      listToBits.comp (ComputableInPolyTime.replicate (const 8) hout0)
-    have hchk := computableInPolyTime_mkCheck3 (const 0) (const 0) (const 0) htt
-    have hlist : ComputableInPolyTime
-        (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ =>
-          [(⟨[0, 0, 0], List.replicate 8
-            (p.1.1.2.eval interpretation (BitString.ofList p.1.1.1 []) 0)⟩ : PCPPCheck)])
-        E (encList encPCPPCheck) := by polytime
-    exact hpack.comp (((const 0).prod (const 2)).prod ((const 3).prod hlist))
-  have hpos := hpack.comp (((unary_to_binary.comp hn_u).prod (unary_to_binary.comp hℓ_u)).prod
-    ((const 3).prod computableInPolyTime_longCodePosChecks))
-  have hguard : ComputableInPolyTime
-      (fun p : ((Σ n, Circuit signature n 1) × ℕ) × ℕ => decide (p.1.1.1 = 0)) E encBool := by
-    polytime
-  have hite := ComputableInPolyTime.ite hguard hzero hpos
-  have heq : longCodePCPPDescPadded = fun p =>
-      if decide (p.1.1.1 = 0) = true then
-        ⟨0, 2, 3, [⟨[0, 0, 0], List.replicate 8
-          (p.1.1.2.eval interpretation (BitString.ofList p.1.1.1 []) 0)⟩]⟩
-      else
-        ⟨p.1.1.1, p.2, 3,
-          (blrChecksRaw p.1.1.1 p.2).flatMap
-              (List.replicate (p.1.1.1 * cappedPow6 (p.2 * p.2 * p.2) p.1.2)) ++
-          (naeChecksRaw p.1.1.1 p.1.2 (cappedPow6 (p.2 * p.2 * p.2) p.1.2)).flatMap
-              (List.replicate (p.1.1.1 * (p.2 * p.2))) ++
-          (scChecksRaw p.1.1 p.1.2 p.2).flatMap
-              (List.replicate (2 * p.1.1.1 * p.2 * cappedPow6 (p.2 * p.2 * p.2) p.1.2)) ++
-          (lcChecksRaw p.1.1.1 p.1.2 p.2).flatMap
-              (List.replicate (4 * p.2 * cappedPow6 (p.2 * p.2 * p.2) p.1.2))⟩ := by
-    funext p
-    simp only [longCodePCPPDescPadded, decide_eq_true_eq]
-  rw [heq]
-  exact hite
 
 private theorem double_pad_bound {L n t₁ e₁ t₂ e₂ t₃ c₁ d₁ c₂ d₂ c₃ d₃ D : ℕ}
     (ht₁ : t₁ ≤ c₁ * (L + 1) ^ d₁) (he₁ : e₁ ≤ (n + 1) * 2 ^ n)
@@ -1396,16 +1232,26 @@ theorem longCodePCPPReduction_reduce (c : Σ n, Circuit signature n 1) :
   simp only [longCodePCPPReduction]
 
 /-- **Exact-3-OR Long-Code PCPP reduction** (combining Theorem 7.18 and Exercise 7.12):
-a 3-query PCPP reduction with every check a logical OR of exactly three literals. -/
+a 3-query PCPP reduction with proof length `2 ^ (2 ^ c.1)` and every check a logical OR of
+exactly three literals. -/
 noncomputable def longCodeThreeORPCPPReduction :
-    PCPPReduction 3
-      (fun c => 2 ^ (2 ^ c.1) + 3 * 2 ^ 3 * (longCodePCPPDesc c).checks.length)
-      ((1 / 1000 : ℝ) / (3 * 2 ^ 3)) :=
+    PCPPReduction 3 (fun c => 2 ^ (2 ^ c.1)) ((1 / 1000 : ℝ) / (3 * 2 ^ 3)) :=
   longCodePCPPReduction.toThreeOR (by omega)
 
 /-- Every check emitted by `longCodeThreeORPCPPReduction` is a logical OR of 3 literals. -/
 theorem longCodeThreeORPCPPReduction_allThreeOR (c : Σ n, Circuit signature n 1) :
     (longCodeThreeORPCPPReduction.reduce c).AllThreeOR :=
   longCodePCPPReduction.toThreeOR_allThreeOR (by omega) c
+
+private def constZeroCircuit (b : Bool) : Σ n, Circuit signature n 1 :=
+  ⟨0, ⟨Program.gate .empty ⟨.const b, Fin.elim0⟩, fun _ => .gate (Fin.last 0)⟩⟩
+
+private example :
+    longCodePCPPDesc (constZeroCircuit true) =
+      ⟨0, 2, 3, [⟨[0, 0, 0], List.replicate 8 true⟩]⟩ ∧
+    longCodePCPPDesc (constZeroCircuit false) =
+      ⟨0, 2, 3, [⟨[0, 0, 0], List.replicate 8 false⟩]⟩ := by
+  simp only [longCodePCPPDesc, longCodePCPPDescPadded, constZeroCircuit, ↓reduceIte, Circuit.eval]
+  exact ⟨rfl, rfl⟩
 
 end Cslib.PCP

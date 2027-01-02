@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.PCP.LocalTest.Property
 public import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
@@ -20,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -41,8 +43,9 @@ Formalizes **Definition 7.17** and **Exercise 7.12** from
   `Cslib.PCP.PCPPReduction.toThreeOR`): given any `r`-query (`r ≥ 1`) PCPP reduction `R₁` with
   proof length `ℓ₁` and rejection rate `λ > 0`, constructs a 3-query PCPP reduction `R₂` whose
   checks are all logical ORs of exactly three literals (`PCPPDesc.AllThreeOR`), with proof length
-  at most `ℓ₁ + r * 2 ^ r * m` (where `m = (R₁.reduce c).checks.length` is the number of checks of
-  `R₁`'s output) and rejection rate at least `λ / (r * 2 ^ r)`.
+  at most `ℓ₁ + m * ((r - 3) * 2 ^ r)` (where `m = (R₁.reduce c).checks.length` is the number of
+  checks of `R₁`'s output; in particular, zero auxiliary bits when `r ≤ 3`) and rejection rate at
+  least `λ / (r * 2 ^ r)`.
 
 ## Main definitions
 
@@ -57,8 +60,9 @@ Formalizes **Definition 7.17** and **Exercise 7.12** from
 
 ## Main results
 
-* `Cslib.PCP.isPCPPFor_toThreeORPCPP`: Exercise 7.12 completeness, soundness, proof-length, and
-  3-OR preservation on any well-formed `PCPPDesc`.
+* `Cslib.PCP.proofLen_toThreeORPCPP`: exact proof length of `toThreeORPCPP d`.
+* `Cslib.PCP.isPCPPFor_toThreeORPCPP`: Exercise 7.12 completeness, soundness, and 3-OR preservation
+  on any well-formed `PCPPDesc`.
 * `Cslib.PCP.computableInPolyTime_toThreeORPCPP`: `toThreeORPCPP` is computable in polynomial time
   on a deterministic multi-tape Turing machine.
 * `Cslib.PCP.PCPPReduction.toThreeOR`: full Exercise 7.12 transformation on `PCPPReduction`.
@@ -105,27 +109,12 @@ structure PCPPDesc where
   deriving DecidableEq
 
 /-- Binary encoding of a `PCPPCheck` as `(queries, truthTable)`. -/
-@[expose]
-def encPCPPCheck : PCPPCheck ↪ List Bool where
-  toFun chk := encProd (encList encNat) encBits (chk.queries, chk.truthTable)
-  inj' a b h := by
-    have h' := (encProd (encList encNat) encBits).injective h
-    cases a; cases b
-    simp only [Prod.mk.injEq] at h'
-    rw [h'.1, h'.2]
+enc_structure encPCPPCheck : PCPPCheck where
+  queries : (encList encNat), truthTable : encBits
 
-/-- Binary encoding of a `PCPPDesc` as `((numInputs, proofLen), (arity, checks))`. -/
-@[expose]
-def encPCPPDesc : PCPPDesc ↪ List Bool where
-  toFun d :=
-    encProd (encProd encNat encNat) (encProd encNat (encList encPCPPCheck))
-      ((d.numInputs, d.proofLen), (d.arity, d.checks))
-  inj' a b h := by
-    have h' := (encProd (encProd encNat encNat)
-      (encProd encNat (encList encPCPPCheck))).injective h
-    cases a; cases b
-    simp only [Prod.mk.injEq] at h'
-    rw [h'.1.1, h'.1.2, h'.2.1, h'.2.2]
+/-- Binary encoding of a `PCPPDesc` as `(numInputs, (proofLen, (arity, checks)))`. -/
+enc_structure encPCPPDesc : PCPPDesc where
+  numInputs : encNat, proofLen : encNat, arity : encNat, checks : (encList encPCPPCheck)
 
 /-- Well-formedness of a `PCPPDesc`: at least one check, every check queries exactly `d.arity`
 in-range positions `< d.numInputs + d.proofLen`, and every truth table has length `2 ^ d.arity`. -/
@@ -336,8 +325,7 @@ theorem acceptProb_toLocalTest_eq_countP (d : PCPPDesc) (hwf : d.WellFormed)
 /-- Non-recursive Tseitin splitting of a clause `lits : List (ℕ × Bool)` of width `k ≥ 1` into
 exactly `max 1 (k - 2)` exact-3-OR checks, using fresh auxiliary variables in
 `[auxStart, auxStart + (k - 3))`. -/
-@[expose]
-def splitClauseChecks (auxStart : ℕ) (lits : List (ℕ × Bool)) : List PCPPCheck :=
+private def splitClauseChecks (auxStart : ℕ) (lits : List (ℕ × Bool)) : List PCPPCheck :=
   let k := lits.length
   let l0 := lits.getD 0 (0, false)
   let l1 := lits.getD 1 (0, false)
@@ -528,71 +516,6 @@ private theorem exists_lit_of_forall_splitClauseChecks {auxStart : ℕ} {lits : 
     · exact absurd h (hfalse (lits.length - 2) (by omega))
     · exact absurd h (hfalse (lits.length - 1) (by omega))
 
-private theorem splitClauseChecks_step_witness {auxStart t : ℕ} {lits : List (ℕ × Bool)}
-    {σ : ℕ → Bool} (hk : 4 ≤ lits.length) (ht : t < lits.length - 2)
-    (hsat : ∃ i < lits.length, σ (lits.getD i (0, false)).1 = (lits.getD i (0, false)).2)
-    (hwit : ∀ s < lits.length - 3,
-      σ (auxStart + s) =
-        !(decide (∃ i ≤ s + 1, i < lits.length ∧
-          σ (lits.getD i (0, false)).1 = (lits.getD i (0, false)).2))) :
-    (if t = 0 then
-        threeORCheck (lits.getD 0 (0, false)).1 (lits.getD 1 (0, false)).1 auxStart
-          (lits.getD 0 (0, false)).2 (lits.getD 1 (0, false)).2 true
-      else if t + 1 = lits.length - 2 then
-        threeORCheck (auxStart + t - 1) (lits.getD (lits.length - 2) (0, false)).1
-          (lits.getD (lits.length - 1) (0, false)).1 false
-          (lits.getD (lits.length - 2) (0, false)).2 (lits.getD (lits.length - 1) (0, false)).2
-      else
-        threeORCheck (auxStart + t - 1) (lits.getD (t + 1) (0, false)).1 (auxStart + t) false
-          (lits.getD (t + 1) (0, false)).2 true).passesOn σ := by
-  obtain ⟨i₀, hi₀_lt, hi₀_eq⟩ := hsat
-  split_ifs with ht0 htl
-  · rw [passesOn_threeORCheck]
-    by_cases hp0 : ∃ i ≤ 1, i < lits.length ∧
-        σ (lits.getD i (0, false)).1 = (lits.getD i (0, false)).2
-    · obtain ⟨i, hi1, _, hieq⟩ := hp0
-      rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · exact Or.inl hieq
-      · exact Or.inr (Or.inl hieq)
-    · right; right
-      have hw0 := hwit 0 (by omega)
-      simp only [Nat.add_zero, Nat.zero_add, decide_eq_false hp0, Bool.not_false] at hw0
-      exact hw0
-  · rw [passesOn_threeORCheck]
-    by_cases hi : i₀ ≤ t
-    · left
-      have hw := hwit (t - 1) (by omega)
-      have hsub : auxStart + t - 1 = auxStart + (t - 1) := by omega
-      have hp : ∃ i ≤ t - 1 + 1, i < lits.length ∧
-          σ (lits.getD i (0, false)).1 = (lits.getD i (0, false)).2 :=
-        ⟨i₀, by omega, hi₀_lt, hi₀_eq⟩
-      rw [hsub, hw, decide_eq_true hp]; rfl
-    · rcases (by omega : i₀ = lits.length - 2 ∨ i₀ = lits.length - 1) with rfl | rfl
-      · exact Or.inr (Or.inl hi₀_eq)
-      · exact Or.inr (Or.inr hi₀_eq)
-  · rw [passesOn_threeORCheck]
-    by_cases hprev : ∃ i ≤ t, i < lits.length ∧
-        σ (lits.getD i (0, false)).1 = (lits.getD i (0, false)).2
-    · left
-      have hw := hwit (t - 1) (by omega)
-      have hsub : auxStart + t - 1 = auxStart + (t - 1) := by omega
-      have hp : ∃ i ≤ t - 1 + 1, i < lits.length ∧
-          σ (lits.getD i (0, false)).1 = (lits.getD i (0, false)).2 := by
-        obtain ⟨i, hi1, hi2, hi3⟩ := hprev
-        exact ⟨i, by omega, hi2, hi3⟩
-      rw [hsub, hw, decide_eq_true hp]; rfl
-    · by_cases hcur : σ (lits.getD (t + 1) (0, false)).1 = (lits.getD (t + 1) (0, false)).2
-      · exact Or.inr (Or.inl hcur)
-      · right; right
-        have hw := hwit t (by omega)
-        have hnot : ¬∃ i ≤ t + 1, i < lits.length ∧
-            σ (lits.getD i (0, false)).1 = (lits.getD i (0, false)).2 := by
-          rintro ⟨i, hi1, hi2, hi3⟩
-          rcases Nat.eq_or_lt_of_le hi1 with rfl | hlt
-          · exact hcur hi3
-          · exact hprev ⟨i, by omega, hi2, hi3⟩
-        rw [hw, decide_eq_false hnot]; rfl
-
 /-- **Completeness of `splitClauseChecks`** with the closed-form prefix-satisfaction witness. -/
 private theorem forall_splitClauseChecks_of_witness {auxStart : ℕ} {lits : List (ℕ × Bool)}
     {σ : ℕ → Bool}
@@ -608,8 +531,8 @@ private theorem forall_splitClauseChecks_of_witness {auxStart : ℕ} {lits : Lis
   dsimp only at hchk
   split_ifs at hchk with h1 h2 h3
   · rw [List.mem_singleton.mp hchk, passesOn_threeORCheck]
-    have hi : i₀ = 0 := by omega
-    subst hi; exact Or.inl hi₀_eq
+    have hi0 : i₀ = 0 := by omega
+    exact Or.inl (hi0 ▸ hi₀_eq)
   · rw [List.mem_singleton.mp hchk, passesOn_threeORCheck]
     rcases (by omega : i₀ = 0 ∨ i₀ = 1) with rfl | rfl
     · exact Or.inl hi₀_eq
@@ -620,12 +543,49 @@ private theorem forall_splitClauseChecks_of_witness {auxStart : ℕ} {lits : Lis
     · exact Or.inr (Or.inl hi₀_eq)
     · exact Or.inr (Or.inr hi₀_eq)
   · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hchk
-    exact splitClauseChecks_step_witness (by omega) (List.mem_range.mp ht)
-      ⟨i₀, hi₀_lt, hi₀_eq⟩ hwit
+    have ht' : t < lits.length - 2 := List.mem_range.mp ht
+    have hprev_false {s : ℕ} (hs : s < lits.length - 3)
+        (hp : ∃ i ≤ s + 1, i < lits.length ∧
+          σ (lits.getD i (0, false)).1 = (lits.getD i (0, false)).2) :
+        σ (auxStart + s) = false := by
+      rw [hwit s hs, decide_eq_true hp]
+      rfl
+    split_ifs with ht0 htl
+    · rw [passesOn_threeORCheck]
+      by_cases hp0 : ∃ i ≤ 1, i < lits.length ∧
+          σ (lits.getD i (0, false)).1 = (lits.getD i (0, false)).2
+      · obtain ⟨i, hi1, _, hieq⟩ := hp0
+        rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
+        · exact Or.inl hieq
+        · exact Or.inr (Or.inl hieq)
+      · exact Or.inr (Or.inr (by
+          simpa only [Nat.add_zero, Nat.zero_add, decide_eq_false hp0, Bool.not_false] using
+            hwit 0 (by omega)))
+    · rw [passesOn_threeORCheck]
+      by_cases hi : i₀ ≤ t
+      · rw [show auxStart + t - 1 = auxStart + (t - 1) by omega]
+        exact Or.inl (hprev_false (by omega) ⟨i₀, by omega, hi₀_lt, hi₀_eq⟩)
+      · rcases (by omega : i₀ = lits.length - 2 ∨ i₀ = lits.length - 1) with rfl | rfl
+        · exact Or.inr (Or.inl hi₀_eq)
+        · exact Or.inr (Or.inr hi₀_eq)
+    · rw [passesOn_threeORCheck]
+      by_cases hprev : ∃ i ≤ t, i < lits.length ∧
+          σ (lits.getD i (0, false)).1 = (lits.getD i (0, false)).2
+      · obtain ⟨i, hi1, hi2, hi3⟩ := hprev
+        rw [show auxStart + t - 1 = auxStart + (t - 1) by omega]
+        exact Or.inl (hprev_false (by omega) ⟨i, by omega, hi2, hi3⟩)
+      · by_cases hcur : σ (lits.getD (t + 1) (0, false)).1 = (lits.getD (t + 1) (0, false)).2
+        · exact Or.inr (Or.inl hcur)
+        · have hnot : ¬∃ i ≤ t + 1, i < lits.length ∧
+              σ (lits.getD i (0, false)).1 = (lits.getD i (0, false)).2 := fun ⟨i, hi1, hi2, hi3⟩ =>
+            (Nat.eq_or_lt_of_le hi1).elim (fun he => hcur (he ▸ hi3))
+              (fun hlt => hprev ⟨i, by omega, hi2, hi3⟩)
+          exact Or.inr (Or.inr (by
+            rw [hwit t (by omega), decide_eq_false hnot]
+            rfl))
 
 /-- Tautological exact-3-OR check `(σ p = true) ∨ (σ p = false) ∨ (σ p = true)`. -/
-@[expose]
-def tautThreeORCheck (p : ℕ) : PCPPCheck :=
+private def tautThreeORCheck (p : ℕ) : PCPPCheck :=
   threeORCheck p p p true false true
 
 private theorem passesOn_tautThreeORCheck (p : ℕ) (σ : ℕ → Bool) :
@@ -636,8 +596,7 @@ private theorem passesOn_tautThreeORCheck (p : ℕ) (σ : ℕ → Bool) :
 /-- Expand a single `PCPPCheck` into `max 1 (chk.queries.length - 2) * chk.truthTable.length`
 exact-3-OR checks, allocating `(chk.queries.length - 3) * chk.truthTable.length` fresh auxiliary
 variables starting at `auxBase`. -/
-@[expose]
-def expandCheckToThreeOR (auxBase : ℕ) (chk : PCPPCheck) : List PCPPCheck :=
+private def expandCheckToThreeOR (auxBase : ℕ) (chk : PCPPCheck) : List PCPPCheck :=
   let r := chk.queries.length
   let k := max 1 (r - 2)
   let p0 := chk.queries.getD 0 0
@@ -650,7 +609,6 @@ def expandCheckToThreeOR (auxBase : ℕ) (chk : PCPPCheck) : List PCPPCheck :=
 
 /-- **Exercise 7.12 transformation** [O'Donnell, §7.5, p. 197][ODonnell2014]: converts any
 `r`-query (`r ≥ 1`) `PCPPDesc` into a 3-query exact-3-OR `PCPPDesc`. -/
-@[expose]
 def toThreeORPCPP (d : PCPPDesc) : PCPPDesc :=
   let chk0 := d.checks.getD 0 ⟨[], []⟩
   let rEff := chk0.queries.length
@@ -660,6 +618,16 @@ def toThreeORPCPP (d : PCPPDesc) : PCPPDesc :=
   let newChecks := d.checks.zipIdx.flatMap fun entry =>
     expandCheckToThreeOR (base + entry.2 * auxPerCheck) entry.1
   ⟨d.numInputs, d.proofLen + d.checks.length * auxPerCheck, 3, newChecks⟩
+
+/-- `toThreeORPCPP d` preserves `numInputs`. -/
+@[simp]
+theorem numInputs_toThreeORPCPP (d : PCPPDesc) : (toThreeORPCPP d).numInputs = d.numInputs := by
+  rfl
+
+/-- `toThreeORPCPP d` always has query arity `3`. -/
+@[simp]
+theorem arity_toThreeORPCPP (d : PCPPDesc) : (toThreeORPCPP d).arity = 3 := by
+  rfl
 
 private theorem length_expandCheckToThreeOR (auxBase : ℕ) (chk : PCPPCheck) :
     (expandCheckToThreeOR auxBase chk).length =
@@ -690,21 +658,16 @@ theorem allThreeOR_toThreeORPCPP (d : PCPPDesc) : (toThreeORPCPP d).AllThreeOR :
     exact isThreeOR_threeORCheck _ _ _ _ _ _
   · exact isThreeOR_of_mem_splitClauseChecks hmem'
 
-/-- Proof-length bound of Exercise 7.12:
-`(toThreeORPCPP d).proofLen ≤ d.proofLen + d.arity * 2 ^ d.arity * d.checks.length`. -/
-theorem proofLen_toThreeORPCPP_le {d : PCPPDesc} (hwf : d.WellFormed) :
-    (toThreeORPCPP d).proofLen ≤ d.proofLen + d.arity * 2 ^ d.arity * d.checks.length := by
+/-- Exact proof length of Exercise 7.12:
+`(toThreeORPCPP d).proofLen = d.proofLen + d.checks.length * ((d.arity - 3) * 2 ^ d.arity)`.
+In particular, when `d.arity ≤ 3`, no auxiliary proof bits are added. -/
+theorem proofLen_toThreeORPCPP {d : PCPPDesc} (hwf : d.WellFormed) :
+    (toThreeORPCPP d).proofLen =
+      d.proofLen + d.checks.length * ((d.arity - 3) * 2 ^ d.arity) := by
   have h0 : 0 < d.checks.length := List.length_pos_of_ne_nil hwf.1
   have hchk0 := hwf.2 d.checks[0] (List.getElem_mem h0)
   have hget0 : d.checks.getD 0 ⟨[], []⟩ = d.checks[0] := List.getD_eq_getElem _ _ h0
   simp only [toThreeORPCPP, hget0, hchk0.1, hchk0.2.2]
-  have hle : (d.arity - 3) * 2 ^ d.arity ≤ d.arity * 2 ^ d.arity :=
-    Nat.mul_le_mul_right _ (Nat.sub_le _ _)
-  have hmul : d.checks.length * ((d.arity - 3) * 2 ^ d.arity) ≤
-      d.arity * 2 ^ d.arity * d.checks.length := by
-    rw [Nat.mul_comm d.checks.length]
-    exact Nat.mul_le_mul_right _ hle
-  omega
 
 /-- Exact check count of `toThreeORPCPP d` for a well-formed `d`. -/
 theorem length_checks_toThreeORPCPP {d : PCPPDesc} (hwf : d.WellFormed) :
@@ -842,27 +805,6 @@ private theorem exists_failing_expanded_of_failing {d : PCPPDesc} (hwf : d.WellF
   rw [hev, hbit] at hi_eq
   exact (Bool.eq_not_self _).mp hi_eq
 
-private theorem getD_flatten_of_uniform_length {α : Type*} (x₀ : α) (K : ℕ) :
-    ∀ (L : List (List α)), (∀ l ∈ L, l.length = K) →
-      ∀ (a b : ℕ), a < L.length → b < K →
-        L.flatten.getD (a * K + b) x₀ = (L.getD a []).getD b x₀
-  | [], _, _, _, ha, _ => absurd ha (Nat.not_lt_zero _)
-  | l :: rest, hlen, 0, b, _, hb => by
-    have hl : l.length = K := hlen l List.mem_cons_self
-    rw [Nat.zero_mul, Nat.zero_add, List.flatten_cons, List.getD_eq_getElem?_getD,
-      List.getElem?_append_left (by omega : b < l.length), ← List.getD_eq_getElem?_getD]
-    rfl
-  | l :: rest, hlen, a + 1, b, ha, hb => by
-    have hl : l.length = K := hlen l List.mem_cons_self
-    have hsub : (a + 1) * K + b = l.length + (a * K + b) := by rw [hl]; ring
-    have hlen_r : ∀ l' ∈ rest, l'.length = K := fun l' hl' => hlen l' (List.mem_cons_of_mem l hl')
-    have hih := getD_flatten_of_uniform_length x₀ K rest hlen_r a b
-      (by simpa using ha) hb
-    rw [List.flatten_cons, hsub, List.getD_eq_getElem?_getD,
-      List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
-      ← List.getD_eq_getElem?_getD, hih]
-    rfl
-
 private theorem getD_checks_toThreeORPCPP {d : PCPPDesc} (hwf : d.WellFormed)
     (j : Fin d.checks.length) {t : ℕ} (ht : t < 2 ^ d.arity * max 1 (d.arity - 2)) :
     (toThreeORPCPP d).checks.getD (j.val * (2 ^ d.arity * max 1 (d.arity - 2)) + t) ⟨[], []⟩ =
@@ -883,7 +825,7 @@ private theorem getD_checks_toThreeORPCPP {d : PCPPDesc} (hwf : d.WellFormed)
     have hc := hwf.2 entry.1 (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp hentry))
     rw [length_expandCheckToThreeOR, hc.1, hc.2.2]
   have hjL : j.val < L.length := by simp [L]
-  rw [hchecks, getD_flatten_of_uniform_length _ _ L hblen j.val t hjL ht,
+  rw [hchecks, Cslib.ForMathlib.List.flatten_getD_of_length_eq L _ hblen j.val t ht ⟨[], []⟩,
     List.getD_eq_getElem _ _ hjL]
   simp [L]
 
@@ -1172,7 +1114,9 @@ an `r`-query (`1 ≤ r`) PCPP system for `C` with rejection rate `lam > 0`, then
 a 3-query exact-3-OR PCPP system for `C` with rejection rate `lam / (r * 2 ^ r)`. -/
 theorem isPCPPFor_toThreeORPCPP {d : PCPPDesc} {C : Set (Fin d.numInputs → Bool)} {lam : ℝ}
     (hr : 1 ≤ d.arity) (hPCPP : d.IsPCPPFor C lam) :
-    (toThreeORPCPP d).IsPCPPFor C (lam / (d.arity * 2 ^ d.arity)) := by
+    (toThreeORPCPP d).IsPCPPFor
+      {w | w ∘ Fin.cast (numInputs_toThreeORPCPP d).symm ∈ C}
+      (lam / (d.arity * 2 ^ d.arity)) := by
   obtain ⟨hwf, h⟩ := hPCPP
   refine ⟨wellFormed_toThreeORPCPP hwf hr, ?_⟩
   have hden : (0 : ℝ) < d.arity * 2 ^ d.arity := by positivity
@@ -1189,6 +1133,7 @@ theorem isPCPPFor_toThreeORPCPP {d : PCPPDesc} {C : Set (Fin d.numInputs → Boo
 
 /-! ### Polynomial-time computability of `toThreeORPCPP` and `PCPPReduction.toThreeOR` -/
 
+@[local fun_prop]
 private theorem computableInPolyTime_threeORTable {α : Type} {encIn : α ↪ List Bool}
     {b₀ b₁ b₂ : α → Bool}
     (h0 : ComputableInPolyTime b₀ encIn encBool)
@@ -1205,10 +1150,12 @@ private theorem computableInPolyTime_threeORTable {α : Type} {encIn : α ↪ Li
          (true == b₀ x) || (false == b₁ x) || (true == b₂ x),
          (false == b₀ x) || (true == b₁ x) || (true == b₂ x),
          (true == b₀ x) || (true == b₁ x) || (true == b₂ x)] := by
-    funext x; rfl
+    funext x
+    rfl
   rw [heq]
   exact listToBits.comp (by polytime)
 
+@[local fun_prop]
 private theorem computableInPolyTime_threeORCheck {α : Type} {encIn : α ↪ List Bool}
     {p₀ p₁ p₂ : α → ℕ} {b₀ b₁ b₂ : α → Bool}
     (hp0 : ComputableInPolyTime p₀ encIn encNat) (hp1 : ComputableInPolyTime p₁ encIn encNat)
@@ -1216,18 +1163,18 @@ private theorem computableInPolyTime_threeORCheck {α : Type} {encIn : α ↪ Li
     (hb1 : ComputableInPolyTime b₁ encIn encBool) (hb2 : ComputableInPolyTime b₂ encIn encBool) :
     ComputableInPolyTime
       (fun x => threeORCheck (p₀ x) (p₁ x) (p₂ x) (b₀ x) (b₁ x) (b₂ x)) encIn encPCPPCheck := by
-  have hqs : ComputableInPolyTime (fun x => [p₀ x, p₁ x, p₂ x]) encIn (encList encNat) := by
-    polytime
-  have htt := computableInPolyTime_threeORTable hb0 hb1 hb2
-  exact (of_eq (f := fun p : List ℕ × List Bool => (⟨p.1, p.2⟩ : PCPPCheck))
-    (encIn := encProd (encList encNat) encBits) (encOut := encPCPPCheck) fun _ => rfl).comp
-    (hqs.prod htt)
+  unfold threeORCheck
+  polytime
 
-private theorem computableInPolyTime_splitClauseStep {α : Type} {encIn : α ↪ List Bool}
+private theorem computableInPolyTime_splitClauseChecks {α : Type} {encIn : α ↪ List Bool}
     {auxStart : α → ℕ} {lits : α → List (ℕ × Bool)}
     (haux : ComputableInPolyTime auxStart encIn encNat)
     (hlits : ComputableInPolyTime lits encIn (encList (encProd encNat encBool))) :
-    ComputableInPolyTime
+    ComputableInPolyTime (fun x => splitClauseChecks (auxStart x) (lits x))
+      encIn (encList encPCPPCheck) := by
+  have hk_b : ComputableInPolyTime (fun x => (lits x).length) encIn encNat :=
+    unary_to_binary.comp (length_list' hlits)
+  have hstep : ComputableInPolyTime
       (fun p : α × ℕ =>
         let l := lits p.1
         let k := l.length
@@ -1243,64 +1190,23 @@ private theorem computableInPolyTime_splitClauseStep {α : Type} {encIn : α ↪
           threeORCheck (a + t - 1) (l.getD (t + 1) (0, false)).1 (a + t)
             false (l.getD (t + 1) (0, false)).2 true)
       (encProd encIn encNat) encPCPPCheck := by
-  let E := encProd encIn encNat
-  have hL : ComputableInPolyTime (fun p : α × ℕ => lits p.1) E
-      (encList (encProd encNat encBool)) := hlits.comp (fst _ _)
-  have hK : ComputableInPolyTime (fun p : α × ℕ => (lits p.1).length) E encNat :=
-    unary_to_binary.comp (length_list' hL)
-  have hA : ComputableInPolyTime (fun p : α × ℕ => auxStart p.1) E encNat := haux.comp (fst _ _)
-  have hT : ComputableInPolyTime (fun p : α × ℕ => p.2) E encNat := snd _ _
-  have hl0 : ComputableInPolyTime (fun p : α × ℕ => (lits p.1).getD 0 (0, false)) E
-      (encProd encNat encBool) := by polytime
-  have hl1 : ComputableInPolyTime (fun p : α × ℕ => (lits p.1).getD 1 (0, false)) E
-      (encProd encNat encBool) := by polytime
-  have hlm2 : ComputableInPolyTime (fun p : α × ℕ => (lits p.1).getD ((lits p.1).length - 2)
-      (0, false)) E (encProd encNat encBool) := by polytime
-  have hlm1 : ComputableInPolyTime (fun p : α × ℕ => (lits p.1).getD ((lits p.1).length - 1)
-      (0, false)) E (encProd encNat encBool) := by polytime
-  have hlt1 : ComputableInPolyTime (fun p : α × ℕ => (lits p.1).getD (p.2 + 1) (0, false)) E
-      (encProd encNat encBool) := by polytime
-  have hb1 := computableInPolyTime_threeORCheck ((fst _ _).comp hl0) ((fst _ _).comp hl1) hA
-    ((snd _ _).comp hl0) ((snd _ _).comp hl1) (const true)
-  have hb2 := computableInPolyTime_threeORCheck
-    (by polytime : ComputableInPolyTime (fun p : α × ℕ => auxStart p.1 + p.2 - 1) E encNat)
-    ((fst _ _).comp hlm2) ((fst _ _).comp hlm1) (const false)
-    ((snd _ _).comp hlm2) ((snd _ _).comp hlm1)
-  have hb3 := computableInPolyTime_threeORCheck
-    (by polytime : ComputableInPolyTime (fun p : α × ℕ => auxStart p.1 + p.2 - 1) E encNat)
-    ((fst _ _).comp hlt1)
-    (by polytime : ComputableInPolyTime (fun p : α × ℕ => auxStart p.1 + p.2) E encNat)
-    (const false) ((snd _ _).comp hlt1) (const true)
-  have hg1 : ComputableInPolyTime (fun p : α × ℕ => decide (p.2 = 0)) E encBool := by polytime
-  have hg2 : ComputableInPolyTime (fun p : α × ℕ => decide (p.2 + 1 = (lits p.1).length - 2))
-      E encBool := by polytime
-  simpa only [Function.comp_def, decide_eq_true_eq] using
-    ComputableInPolyTime.ite hg1 hb1 (ComputableInPolyTime.ite hg2 hb2 hb3)
-
-private theorem computableInPolyTime_splitClauseChecks {α : Type} {encIn : α ↪ List Bool}
-    {auxStart : α → ℕ} {lits : α → List (ℕ × Bool)}
-    (haux : ComputableInPolyTime auxStart encIn encNat)
-    (hlits : ComputableInPolyTime lits encIn (encList (encProd encNat encBool))) :
-    ComputableInPolyTime (fun x => splitClauseChecks (auxStart x) (lits x))
-      encIn (encList encPCPPCheck) := by
-  have hk_u : ComputableInPolyTime (fun x => (lits x).length) encIn encUnary := length_list' hlits
-  have hk_b : ComputableInPolyTime (fun x => (lits x).length) encIn encNat :=
-    unary_to_binary.comp hk_u
-  have hl0 : ComputableInPolyTime (fun x => (lits x).getD 0 (0, false))
-      encIn (encProd encNat encBool) := by polytime
-  have hl1 : ComputableInPolyTime (fun x => (lits x).getD 1 (0, false))
-      encIn (encProd encNat encBool) := by polytime
-  have hl2 : ComputableInPolyTime (fun x => (lits x).getD 2 (0, false))
-      encIn (encProd encNat encBool) := by polytime
-  have hc1 := computableInPolyTime_threeORCheck ((fst _ _).comp hl0) ((fst _ _).comp hl0)
-    ((fst _ _).comp hl0) ((snd _ _).comp hl0) ((snd _ _).comp hl0) ((snd _ _).comp hl0)
-  have hc2 := computableInPolyTime_threeORCheck ((fst _ _).comp hl0) ((fst _ _).comp hl1)
-    ((fst _ _).comp hl1) ((snd _ _).comp hl0) ((snd _ _).comp hl1) ((snd _ _).comp hl1)
-  have hc3 := computableInPolyTime_threeORCheck ((fst _ _).comp hl0) ((fst _ _).comp hl1)
-    ((fst _ _).comp hl2) ((snd _ _).comp hl0) ((snd _ _).comp hl1) ((snd _ _).comp hl2)
-  have hrange : ComputableInPolyTime (fun x => List.range ((lits x).length - 2))
-      encIn (encList encNat) := range_binary' (by polytime)
-  let stepFn : α → ℕ → PCPPCheck := fun x t =>
+    let E := encProd encIn encNat
+    have hL : ComputableInPolyTime (fun p : α × ℕ => lits p.1) E
+        (encList (encProd encNat encBool)) := hlits.comp (fst _ _)
+    have hK : ComputableInPolyTime (fun p : α × ℕ => (lits p.1).length) E encNat :=
+      hk_b.comp (fst _ _)
+    have hl0 : ComputableInPolyTime (fun p : α × ℕ => (lits p.1).getD 0 (0, false)) E
+        (encProd encNat encBool) := by polytime
+    have hl1 : ComputableInPolyTime (fun p : α × ℕ => (lits p.1).getD 1 (0, false)) E
+        (encProd encNat encBool) := by polytime
+    have hlm2 : ComputableInPolyTime (fun p : α × ℕ => (lits p.1).getD ((lits p.1).length - 2)
+        (0, false)) E (encProd encNat encBool) := by polytime
+    have hlm1 : ComputableInPolyTime (fun p : α × ℕ => (lits p.1).getD ((lits p.1).length - 1)
+        (0, false)) E (encProd encNat encBool) := by polytime
+    have hlt1 : ComputableInPolyTime (fun p : α × ℕ => (lits p.1).getD (p.2 + 1) (0, false)) E
+        (encProd encNat encBool) := by polytime
+    polytime
+  have hmap := mapWithInput (f := fun x t =>
     let l := lits x
     let k := l.length
     let a := auxStart x
@@ -1312,24 +1218,26 @@ private theorem computableInPolyTime_splitClauseChecks {α : Type} {encIn : α �
         false (l.getD (k - 2) (0, false)).2 (l.getD (k - 1) (0, false)).2
     else
       threeORCheck (a + t - 1) (l.getD (t + 1) (0, false)).1 (a + t)
-        false (l.getD (t + 1) (0, false)).2 true
-  have hmap := mapWithInput (f := stepFn) hrange (computableInPolyTime_splitClauseStep haux hlits)
-  have h1 : ComputableInPolyTime (fun x => decide ((lits x).length ≤ 1)) encIn encBool := by
-    polytime
-  have h2 : ComputableInPolyTime (fun x => decide ((lits x).length = 2)) encIn encBool := by
-    polytime
-  have h3 : ComputableInPolyTime (fun x => decide ((lits x).length = 3)) encIn encBool := by
-    polytime
-  simpa only [splitClauseChecks, stepFn, decide_eq_true_eq] using
-    ComputableInPolyTime.ite h1 (by polytime)
-      (ComputableInPolyTime.ite h2 (by polytime)
-        (ComputableInPolyTime.ite h3 (by polytime) hmap))
+        false (l.getD (t + 1) (0, false)).2 true)
+    (range_binary' (by polytime)) hstep
+  unfold splitClauseChecks
+  polytime
 
-private theorem computableInPolyTime_expandCheckStep {α : Type} {encIn : α ↪ List Bool}
+private theorem computableInPolyTime_expandCheckToThreeOR {α : Type} {encIn : α ↪ List Bool}
     {auxBase : α → ℕ} {chk : α → PCPPCheck}
     (haux : ComputableInPolyTime auxBase encIn encNat)
-    (hqs : ComputableInPolyTime (fun x => (chk x).queries) encIn (encList encNat)) :
-    ComputableInPolyTime
+    (hchk : ComputableInPolyTime chk encIn encPCPPCheck) :
+    ComputableInPolyTime (fun x => expandCheckToThreeOR (auxBase x) (chk x))
+      encIn (encList encPCPPCheck) := by
+  have hqs : ComputableInPolyTime (fun x => (chk x).queries) encIn (encList encNat) := by polytime
+  have httList : ComputableInPolyTime (fun x => (chk x).truthTable) encIn (encList encBool) :=
+    bitsToList.comp (by polytime)
+  have hzip : ComputableInPolyTime (fun x => (chk x).truthTable.zipIdx)
+      encIn (encList (encProd encBool encNat)) := by
+    simpa only [Function.comp_def, Prod.mk.eta, List.map_id'] using
+      (ComputableInPolyTime.map ((fst encBool encUnary).prod
+        (unary_to_binary.comp (snd encBool encUnary)))).comp ((zipIdx encBool).comp httList)
+  have hstep : ComputableInPolyTime
       (fun p : α × (Bool × ℕ) =>
         if p.2.1 then
           List.replicate (max 1 ((chk p.1).queries.length - 2))
@@ -1338,125 +1246,64 @@ private theorem computableInPolyTime_expandCheckStep {α : Type} {encIn : α ↪
           splitClauseChecks (auxBase p.1 + p.2.2 * ((chk p.1).queries.length - 3))
             ((chk p.1).queries.zipIdx.map fun q => (q.1, !(p.2.2.testBit q.2))))
       (encProd encIn (encProd encBool encNat)) (encList encPCPPCheck) := by
-  let E := encProd encIn (encProd encBool encNat)
-  have hqs' : ComputableInPolyTime (fun p : α × (Bool × ℕ) => (chk p.1).queries)
-      E (encList encNat) := hqs.comp (fst _ _)
-  have hru : ComputableInPolyTime (fun p : α × (Bool × ℕ) => (chk p.1).queries.length)
-      E encUnary := length_list' hqs'
-  have hrb : ComputableInPolyTime (fun p : α × (Bool × ℕ) => (chk p.1).queries.length)
-      E encNat := unary_to_binary.comp hru
-  have hk : ComputableInPolyTime (fun p : α × (Bool × ℕ) => max 1 ((chk p.1).queries.length - 2))
-      E encUnary := by polytime
-  have hp0 : ComputableInPolyTime (fun p : α × (Bool × ℕ) => (chk p.1).queries.getD 0 0)
-      E encNat := by polytime
-  have htaut : ComputableInPolyTime
-      (fun p : α × (Bool × ℕ) => tautThreeORCheck ((chk p.1).queries.getD 0 0)) E encPCPPCheck :=
-    computableInPolyTime_threeORCheck hp0 hp0 hp0 (const true) (const false) (const true)
-  have hrep := ComputableInPolyTime.replicate hk htaut
-  have hqzip : ComputableInPolyTime (fun p : α × (Bool × ℕ) => (chk p.1).queries.zipIdx)
-      E (encList (encProd encNat encNat)) := by
-    simpa only [Function.comp_def, Prod.mk.eta, List.map_id'] using
-      (ComputableInPolyTime.map ((fst encNat encUnary).prod
-        (unary_to_binary.comp (snd encNat encUnary)))).comp ((zipIdx encNat).comp hqs')
-  have hlits : ComputableInPolyTime
-      (fun p : α × (Bool × ℕ) =>
-        (chk p.1).queries.zipIdx.map fun q => (q.1, !(p.2.2.testBit q.2)))
-      E (encList (encProd encNat encBool)) :=
-    mapWithInput (f := fun p q => (q.1, !(p.2.2.testBit q.2))) hqzip
-      (by
-        simpa only [Function.comp_def] using
-          (((fst _ _).comp (snd _ _)).prod
-            (bool_not.comp (binary_testBit_binary
-              ((snd _ _).comp ((snd _ _).comp (fst _ _))) ((snd _ _).comp (snd _ _))))))
-  have haux' : ComputableInPolyTime
-      (fun p : α × (Bool × ℕ) => auxBase p.1 + p.2.2 * ((chk p.1).queries.length - 3))
-      E encNat := by
-    have hA : ComputableInPolyTime (fun p : α × (Bool × ℕ) => auxBase p.1) E encNat :=
-      haux.comp (fst encIn (encProd encBool encNat))
-    have hIdx : ComputableInPolyTime (fun p : α × (Bool × ℕ) => p.2.2) E encNat :=
-      (snd _ _).comp (snd _ _)
-    polytime
-  simpa only [Function.comp_def] using
-    ComputableInPolyTime.ite ((fst _ _).comp (snd _ _)) hrep
-      (computableInPolyTime_splitClauseChecks haux' hlits)
-
-private theorem computableInPolyTime_expandCheckToThreeOR {α : Type} {encIn : α ↪ List Bool}
-    {auxBase : α → ℕ} {chk : α → PCPPCheck}
-    (haux : ComputableInPolyTime auxBase encIn encNat)
-    (hchk : ComputableInPolyTime chk encIn encPCPPCheck) :
-    ComputableInPolyTime (fun x => expandCheckToThreeOR (auxBase x) (chk x))
-      encIn (encList encPCPPCheck) := by
-  have hunpack : ComputableInPolyTime (fun x => ((chk x).queries, (chk x).truthTable))
-      encIn (encProd (encList encNat) encBits) :=
-    (of_eq (f := fun c : PCPPCheck => (c.queries, c.truthTable))
-      (encIn := encPCPPCheck) (encOut := encProd (encList encNat) encBits) fun _ => rfl).comp hchk
-  have hqs := (fst (encList encNat) encBits).comp hunpack
-  have httList := bitsToList.comp ((snd (encList encNat) encBits).comp hunpack)
-  have hzip : ComputableInPolyTime (fun x => (chk x).truthTable.zipIdx)
-      encIn (encList (encProd encBool encNat)) := by
-    simpa only [Function.comp_def, Prod.mk.eta, List.map_id'] using
-      (ComputableInPolyTime.map ((fst encBool encUnary).prod
-        (unary_to_binary.comp (snd encBool encUnary)))).comp ((zipIdx encBool).comp httList)
-  let stepFn : α → Bool × ℕ → List PCPPCheck := fun x entry =>
-    if entry.1 then
-      List.replicate (max 1 ((chk x).queries.length - 2))
-        (tautThreeORCheck ((chk x).queries.getD 0 0))
-    else
-      splitClauseChecks (auxBase x + entry.2 * ((chk x).queries.length - 3))
-        ((chk x).queries.zipIdx.map fun q => (q.1, !(entry.2.testBit q.2)))
-  simpa only [expandCheckToThreeOR, stepFn, List.flatMap_def, Function.comp_def] using
-    (ComputableInPolyTime.flatten encPCPPCheck).comp
-      (mapWithInput (f := stepFn) hzip (computableInPolyTime_expandCheckStep haux hqs))
-
-private theorem computableInPolyTime_auxPerCheck :
-    ComputableInPolyTime
-      (fun d : PCPPDesc =>
-        ((d.checks.getD 0 ⟨[], []⟩).queries.length - 3) *
-          (d.checks.getD 0 ⟨[], []⟩).truthTable.length)
-      encPCPPDesc encNat := by
-  have hunpack : ComputableInPolyTime
-      (fun d : PCPPDesc => ((d.numInputs, d.proofLen), (d.arity, d.checks)))
-      encPCPPDesc (encProd (encProd encNat encNat) (encProd encNat (encList encPCPPCheck))) :=
-    of_eq fun _ => rfl
-  have hchks : ComputableInPolyTime (fun d : PCPPDesc => d.checks)
-      encPCPPDesc (encList encPCPPCheck) := (snd _ _).comp ((snd _ _).comp hunpack)
-  have hchk0 : ComputableInPolyTime (fun d : PCPPDesc => d.checks.getD 0 ⟨[], []⟩)
-      encPCPPDesc encPCPPCheck := by polytime
-  have hchk0_u : ComputableInPolyTime
-      (fun d : PCPPDesc => ((d.checks.getD 0 ⟨[], []⟩).queries,
-        (d.checks.getD 0 ⟨[], []⟩).truthTable))
-      encPCPPDesc (encProd (encList encNat) encBits) :=
-    (of_eq (f := fun c : PCPPCheck => (c.queries, c.truthTable))
-      (encIn := encPCPPCheck) (encOut := encProd (encList encNat) encBits) fun _ => rfl).comp hchk0
-  have hrEff : ComputableInPolyTime (fun d : PCPPDesc => (d.checks.getD 0 ⟨[], []⟩).queries.length)
-      encPCPPDesc encNat := unary_to_binary.comp (length_list' ((fst _ _).comp hchk0_u))
-  have httLen : ComputableInPolyTime
-      (fun d : PCPPDesc => (d.checks.getD 0 ⟨[], []⟩).truthTable.length) encPCPPDesc encNat :=
-    unary_to_binary.comp (length_bits_comp ((snd _ _).comp hchk0_u))
-  polytime
+    let E := encProd encIn (encProd encBool encNat)
+    have hqs' : ComputableInPolyTime (fun p : α × (Bool × ℕ) => (chk p.1).queries)
+        E (encList encNat) := hqs.comp (fst _ _)
+    have hrb : ComputableInPolyTime (fun p : α × (Bool × ℕ) => (chk p.1).queries.length)
+        E encNat := unary_to_binary.comp (length_list' hqs')
+    have hk : ComputableInPolyTime
+        (fun p : α × (Bool × ℕ) => max 1 ((chk p.1).queries.length - 2)) E encUnary := by
+      polytime
+    have htaut : ComputableInPolyTime
+        (fun p : α × (Bool × ℕ) => tautThreeORCheck ((chk p.1).queries.getD 0 0))
+        E encPCPPCheck := by
+      unfold tautThreeORCheck
+      polytime
+    have hqzip : ComputableInPolyTime (fun p : α × (Bool × ℕ) => (chk p.1).queries.zipIdx)
+        E (encList (encProd encNat encNat)) := by
+      simpa only [Function.comp_def, Prod.mk.eta, List.map_id'] using
+        (ComputableInPolyTime.map ((fst encNat encUnary).prod
+          (unary_to_binary.comp (snd encNat encUnary)))).comp ((zipIdx encNat).comp hqs')
+    have hlits : ComputableInPolyTime
+        (fun p : α × (Bool × ℕ) =>
+          (chk p.1).queries.zipIdx.map fun q => (q.1, !(p.2.2.testBit q.2)))
+        E (encList (encProd encNat encBool)) :=
+      mapWithInput (f := fun p q => (q.1, !(p.2.2.testBit q.2))) hqzip
+        (by
+          simpa only [Function.comp_def] using
+            (((fst _ _).comp (snd _ _)).prod
+              (bool_not.comp (binary_testBit_binary
+                ((snd _ _).comp ((snd _ _).comp (fst _ _))) ((snd _ _).comp (snd _ _))))))
+    have hsplit := computableInPolyTime_splitClauseChecks
+      (by polytime : ComputableInPolyTime
+        (fun p : α × (Bool × ℕ) => auxBase p.1 + p.2.2 * ((chk p.1).queries.length - 3))
+        E encNat) hlits
+    simpa only [Function.comp_def] using
+      ComputableInPolyTime.ite ((fst _ _).comp (snd _ _))
+        (ComputableInPolyTime.replicate hk htaut) hsplit
+  simpa only [expandCheckToThreeOR, List.flatMap_def, Function.comp_def] using
+    (ComputableInPolyTime.flatten encPCPPCheck).comp (mapWithInput hzip hstep)
 
 /-- **Polynomial-time computability of Exercise 7.12**: `toThreeORPCPP` is computable in
 polynomial time on a deterministic multi-tape Turing machine. -/
 theorem computableInPolyTime_toThreeORPCPP :
     ComputableInPolyTime toThreeORPCPP encPCPPDesc encPCPPDesc := by
-  have hunpack : ComputableInPolyTime
-      (fun d : PCPPDesc => ((d.numInputs, d.proofLen), (d.arity, d.checks)))
-      encPCPPDesc (encProd (encProd encNat encNat) (encProd encNat (encList encPCPPCheck))) :=
-    of_eq fun _ => rfl
-  have hn : ComputableInPolyTime (fun d : PCPPDesc => d.numInputs) encPCPPDesc encNat :=
-    (fst _ _).comp ((fst _ _).comp hunpack)
-  have hℓ : ComputableInPolyTime (fun d : PCPPDesc => d.proofLen) encPCPPDesc encNat :=
-    (snd _ _).comp ((fst _ _).comp hunpack)
   have hchks : ComputableInPolyTime (fun d : PCPPDesc => d.checks)
-      encPCPPDesc (encList encPCPPCheck) := (snd _ _).comp ((snd _ _).comp hunpack)
-  have hauxPer := computableInPolyTime_auxPerCheck
+      encPCPPDesc (encList encPCPPCheck) := by polytime
+  have hchk0 : ComputableInPolyTime (fun d : PCPPDesc => d.checks.getD 0 ⟨[], []⟩)
+      encPCPPDesc encPCPPCheck := by polytime
+  have hrEff : ComputableInPolyTime (fun d : PCPPDesc => (d.checks.getD 0 ⟨[], []⟩).queries.length)
+      encPCPPDesc encNat := unary_to_binary.comp (length_list' (by polytime))
+  have httLen : ComputableInPolyTime
+      (fun d : PCPPDesc => (d.checks.getD 0 ⟨[], []⟩).truthTable.length) encPCPPDesc encNat :=
+    unary_to_binary.comp (length_bits_comp (by polytime))
+  have hauxPer : ComputableInPolyTime
+      (fun d : PCPPDesc =>
+        ((d.checks.getD 0 ⟨[], []⟩).queries.length - 3) *
+          (d.checks.getD 0 ⟨[], []⟩).truthTable.length)
+      encPCPPDesc encNat := by polytime
   have hm : ComputableInPolyTime (fun d : PCPPDesc => d.checks.length) encPCPPDesc encNat :=
     unary_to_binary.comp (length_list' hchks)
-  have hnewℓ : ComputableInPolyTime
-      (fun d : PCPPDesc =>
-        d.proofLen + d.checks.length *
-          (((d.checks.getD 0 ⟨[], []⟩).queries.length - 3) *
-            (d.checks.getD 0 ⟨[], []⟩).truthTable.length)) encPCPPDesc encNat := by polytime
   have hzip : ComputableInPolyTime (fun d : PCPPDesc => d.checks.zipIdx)
       encPCPPDesc (encList (encProd encPCPPCheck encNat)) := by
     simpa only [Function.comp_def, Prod.mk.eta, List.map_id'] using
@@ -1468,35 +1315,29 @@ theorem computableInPolyTime_toThreeORPCPP :
           (((p.1.checks.getD 0 ⟨[], []⟩).queries.length - 3) *
             (p.1.checks.getD 0 ⟨[], []⟩).truthTable.length))
       (encProd encPCPPDesc (encProd encPCPPCheck encNat)) encNat := by
-    let E := encProd encPCPPDesc (encProd encPCPPCheck encNat)
-    have hn' : ComputableInPolyTime (fun p : PCPPDesc × (PCPPCheck × ℕ) => p.1.numInputs) E
-        encNat := hn.comp (fst encPCPPDesc (encProd encPCPPCheck encNat))
-    have hℓ' : ComputableInPolyTime (fun p : PCPPDesc × (PCPPCheck × ℕ) => p.1.proofLen) E
-        encNat := hℓ.comp (fst encPCPPDesc (encProd encPCPPCheck encNat))
     have haux' := hauxPer.comp (fst encPCPPDesc (encProd encPCPPCheck encNat))
-    have hj' : ComputableInPolyTime (fun p : PCPPDesc × (PCPPCheck × ℕ) => p.2.2) E encNat :=
-      (snd _ _).comp (snd _ _)
     polytime
-  let expFn : PCPPDesc → PCPPCheck × ℕ → List PCPPCheck := fun d entry =>
-    expandCheckToThreeOR
-      (d.numInputs + d.proofLen + entry.2 *
-        (((d.checks.getD 0 ⟨[], []⟩).queries.length - 3) *
-          (d.checks.getD 0 ⟨[], []⟩).truthTable.length))
-      entry.1
   have hnewChecks : ComputableInPolyTime
-      (fun d : PCPPDesc => d.checks.zipIdx.flatMap (expFn d))
+      (fun d : PCPPDesc =>
+        d.checks.zipIdx.flatMap fun entry =>
+          expandCheckToThreeOR
+            (d.numInputs + d.proofLen + entry.2 *
+              (((d.checks.getD 0 ⟨[], []⟩).queries.length - 3) *
+                (d.checks.getD 0 ⟨[], []⟩).truthTable.length))
+            entry.1)
       encPCPPDesc (encList encPCPPCheck) := by
     simpa only [List.flatMap_def, Function.comp_def] using
       (ComputableInPolyTime.flatten encPCPPCheck).comp
-        (mapWithInput (f := expFn) hzip
-          (computableInPolyTime_expandCheckToThreeOR hbase ((fst _ _).comp (snd _ _))))
+        (mapWithInput (f := fun d entry =>
+          expandCheckToThreeOR
+            (d.numInputs + d.proofLen + entry.2 *
+              (((d.checks.getD 0 ⟨[], []⟩).queries.length - 3) *
+                (d.checks.getD 0 ⟨[], []⟩).truthTable.length))
+            entry.1)
+          hzip (computableInPolyTime_expandCheckToThreeOR hbase ((fst _ _).comp (snd _ _))))
   change ComputableInPolyTime (fun d => toThreeORPCPP d) encPCPPDesc encPCPPDesc
-  simpa only [toThreeORPCPP, expFn, Function.comp_def] using
-    (of_eq
-      (f := fun p : (ℕ × ℕ) × (ℕ × List PCPPCheck) => (⟨p.1.1, p.1.2, p.2.1, p.2.2⟩ : PCPPDesc))
-      (encIn := encProd (encProd encNat encNat) (encProd encNat (encList encPCPPCheck)))
-      (encOut := encPCPPDesc) fun _ => rfl).comp
-      ((hn.prod hnewℓ).prod ((const 3).prod hnewChecks))
+  unfold toThreeORPCPP
+  polytime
 
 private theorem poly_comp_bound {C₁ D₁ cOut c d dMax B B₂ : ℕ}
     (hB : 1 ≤ B) (hBB₂ : B ≤ B₂) (hd : d ≤ dMax) (hD : D₁ ≤ (D₁ + 1) * (dMax + 1)) :
@@ -1506,7 +1347,8 @@ private theorem poly_comp_bound {C₁ D₁ cOut c d dMax B B₂ : ℕ}
   have hBp2 : B ^ D₁ ≤ B ^ (D₁ + 1) := Nat.pow_le_pow_right hB (Nat.le_succ D₁)
   have hlin : cOut * (C₁ * B ^ D₁ + 1) + 1 ≤ (cOut * (C₁ + 1) + 1) * B ^ (D₁ + 1) := by
     have h1 : C₁ * B ^ D₁ + 1 ≤ (C₁ + 1) * B ^ D₁ := by
-      rw [Nat.add_mul, Nat.one_mul]; omega
+      rw [Nat.add_mul, Nat.one_mul]
+      omega
     have h2 : cOut * (C₁ * B ^ D₁ + 1) ≤ cOut * ((C₁ + 1) * B ^ D₁) := Nat.mul_le_mul_left _ h1
     have h3 : cOut * ((C₁ + 1) * B ^ D₁) + 1 ≤ (cOut * (C₁ + 1) + 1) * B ^ D₁ := by nlinarith
     exact (Nat.add_le_add_right h2 1).trans (h3.trans (Nat.mul_le_mul_left _ hBp2))
@@ -1527,54 +1369,66 @@ private theorem poly_comp_bound {C₁ D₁ cOut c d dMax B B₂ : ℕ}
   rw [Nat.add_mul, Nat.mul_assoc]
   exact Nat.add_le_add hterm1 hterm2
 
+private theorem computable_toThreeOR {r : ℕ} {ℓ : (Σ n, Circuit signature n 1) → ℕ} {lam : ℝ}
+    (R : PCPPReduction r ℓ lam) :
+    ∃ C D : ℕ,
+      ComputableInOWithOutput (fun c => toThreeORPCPP (R.reduce c)) (encCircuit 1) encPCPPDesc
+        (fun c =>
+          C * ((encCircuit 1 c).length + (ℓ c + (R.reduce c).checks.length * ((r - 3) * 2 ^ r)) + 1)
+            ^ D)
+        (fun c =>
+          C * ((encCircuit 1 c).length + (ℓ c + (R.reduce c).checks.length * ((r - 3) * 2 ^ r)) + 1)
+            ^ D) := by
+  obtain ⟨C₁, D₁, hR⟩ := R.computable
+  obtain ⟨T₂, S₂, hT₂, hS₂, hM₂⟩ := computableInPolyTime_toThreeORPCPP.exists_computableInO
+  obtain ⟨c₂, d₂, hc₂⟩ := hT₂.exists_le
+  obtain ⟨c₂', d₂', hc₂'⟩ := hS₂.exists_le
+  obtain ⟨cOut, hcOut⟩ := hR.length_le
+  set dMax := max d₂ d₂'
+  set cMax := max c₂ c₂'
+  set D := (D₁ + 1) * (dMax + 1)
+  set C := C₁ + cMax * (cOut * (C₁ + 1) + 1) ^ (dMax + 1)
+  have hD : D₁ ≤ D := by
+    have : D₁ + 1 ≤ (D₁ + 1) * (dMax + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos dMax)
+    omega
+  refine ⟨C, D, (hM₂.comp hR).mono_le (fun c => ?_) (fun c => ?_)⟩
+  · have h2 : T₂ (R.reduce c) ≤
+        cMax * (cOut * (C₁ * ((encCircuit 1 c).length + ℓ c + 1) ^ D₁ + 1) + 1) ^ d₂ :=
+      (hc₂ _).trans (Nat.mul_le_mul (le_max_left c₂ c₂')
+        (Nat.pow_le_pow_left (Nat.add_le_add_right (hcOut c) 1) d₂))
+    exact (Nat.add_le_add_left h2 _).trans
+      (poly_comp_bound (by omega) (by omega) (le_max_left d₂ d₂') hD)
+  · have h2 : S₂ (R.reduce c) ≤
+        cMax * (cOut * (C₁ * ((encCircuit 1 c).length + ℓ c + 1) ^ D₁ + 1) + 1) ^ d₂' :=
+      (hc₂' _).trans (Nat.mul_le_mul (le_max_right c₂ c₂')
+        (Nat.pow_le_pow_left (Nat.add_le_add_right (hcOut c) 1) d₂'))
+    exact (Nat.add_le_add_left h2 _).trans
+      (poly_comp_bound (by omega) (by omega) (le_max_right d₂ d₂') hD)
+
 /-- **Exercise 7.12 (Full PCPP-reduction transformation)** [O'Donnell, §7.5, p. 197][ODonnell2014]:
 given any `r`-query (`1 ≤ r`) PCPP reduction `R` with proof length `ℓ` and rejection rate `lam`,
 returns a 3-query PCPP reduction with proof length at most
-`ℓ c + r * 2 ^ r * (R.reduce c).checks.length` and rejection rate `lam / (r * 2 ^ r)`, whose
-output checks are all logical ORs of exactly three literals (`allThreeOR_toThreeORPCPP`). -/
+`ℓ c + (R.reduce c).checks.length * ((r - 3) * 2 ^ r)` (in particular, unchanged when `r ≤ 3`) and
+rejection rate `lam / (r * 2 ^ r)`, whose output checks are all logical ORs of exactly three
+literals (`allThreeOR_toThreeORPCPP`). -/
 def PCPPReduction.toThreeOR {r : ℕ} {ℓ : (Σ n, Circuit signature n 1) → ℕ} {lam : ℝ}
     (R : PCPPReduction r ℓ lam) (hr : 1 ≤ r) :
-    PCPPReduction 3 (fun c => ℓ c + r * 2 ^ r * (R.reduce c).checks.length)
+    PCPPReduction 3 (fun c => ℓ c + (R.reduce c).checks.length * ((r - 3) * 2 ^ r))
       (lam / (r * 2 ^ r)) where
   reduce c := toThreeORPCPP (R.reduce c)
-  numInputs_eq c := R.numInputs_eq c
-  arity_eq _ := rfl
+  numInputs_eq c := (numInputs_toThreeORPCPP _).trans (R.numInputs_eq c)
+  arity_eq _ := arity_toThreeORPCPP _
   proofLen_le c := by
     obtain ⟨hwf, _⟩ := R.isPCPP c
-    have hle := proofLen_toThreeORPCPP_le hwf
-    rw [R.arity_eq c] at hle
+    have hEq := proofLen_toThreeORPCPP hwf
+    rw [R.arity_eq c] at hEq
     have hℓ := R.proofLen_le c
     omega
   isPCPP c := by
     have h := isPCPPFor_toThreeORPCPP (by rw [R.arity_eq c]; exact hr) (R.isPCPP c)
     rw [R.arity_eq c] at h
     exact h
-  computable := by
-    obtain ⟨C₁, D₁, hR⟩ := R.computable
-    obtain ⟨T₂, S₂, hT₂, hS₂, hM₂⟩ := computableInPolyTime_toThreeORPCPP.exists_computableInO
-    obtain ⟨c₂, d₂, hc₂⟩ := hT₂.exists_le
-    obtain ⟨c₂', d₂', hc₂'⟩ := hS₂.exists_le
-    obtain ⟨cOut, hcOut⟩ := hR.length_le
-    set dMax := max d₂ d₂'
-    set cMax := max c₂ c₂'
-    set D := (D₁ + 1) * (dMax + 1)
-    set C := C₁ + cMax * (cOut * (C₁ + 1) + 1) ^ (dMax + 1)
-    have hD : D₁ ≤ D := by
-      have : D₁ + 1 ≤ (D₁ + 1) * (dMax + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos dMax)
-      omega
-    refine ⟨C, D, (hM₂.comp hR).mono_le (fun c => ?_) (fun c => ?_)⟩
-    · have h2 : T₂ (R.reduce c) ≤
-          cMax * (cOut * (C₁ * ((encCircuit 1 c).length + ℓ c + 1) ^ D₁ + 1) + 1) ^ d₂ :=
-        (hc₂ _).trans (Nat.mul_le_mul (le_max_left c₂ c₂')
-          (Nat.pow_le_pow_left (Nat.add_le_add_right (hcOut c) 1) d₂))
-      exact (Nat.add_le_add_left h2 _).trans
-        (poly_comp_bound (by omega) (by omega) (le_max_left d₂ d₂') hD)
-    · have h2 : S₂ (R.reduce c) ≤
-          cMax * (cOut * (C₁ * ((encCircuit 1 c).length + ℓ c + 1) ^ D₁ + 1) + 1) ^ d₂' :=
-        (hc₂' _).trans (Nat.mul_le_mul (le_max_right c₂ c₂')
-          (Nat.pow_le_pow_left (Nat.add_le_add_right (hcOut c) 1) d₂'))
-      exact (Nat.add_le_add_left h2 _).trans
-        (poly_comp_bound (by omega) (by omega) (le_max_right d₂ d₂') hD)
+  computable := computable_toThreeOR R
 
 /-- The underlying reduction of `R.toThreeOR hr` applies `toThreeORPCPP` to `R.reduce c`. -/
 @[simp]
@@ -1588,5 +1442,21 @@ theorem PCPPReduction.toThreeOR_allThreeOR {r : ℕ} {ℓ : (Σ n, Circuit signa
     {lam : ℝ} (R : PCPPReduction r ℓ lam) (hr : 1 ≤ r) (c : Σ n, Circuit signature n 1) :
     ((R.toThreeOR hr).reduce c).AllThreeOR :=
   allThreeOR_toThreeORPCPP (R.reduce c)
+
+private def sampleParityCheck4 : PCPPCheck :=
+  ⟨[0, 1, 2, 3],
+    (List.range 16).map fun k =>
+      k.testBit 0 ^^ k.testBit 1 ^^ k.testBit 2 ^^ k.testBit 3⟩
+
+private def sampleParityDesc4 : PCPPDesc :=
+  ⟨4, 0, 4, [sampleParityCheck4]⟩
+
+private example :
+    (toThreeORPCPP sampleParityDesc4).arity = 3 ∧
+    (toThreeORPCPP sampleParityDesc4).numInputs = 4 ∧
+    (toThreeORPCPP sampleParityDesc4).proofLen = 16 ∧
+    (toThreeORPCPP sampleParityDesc4).checks.length = 32 ∧
+    (toThreeORPCPP sampleParityDesc4).checks.all (fun chk => chk.queries.length == 3) = true := by
+  decide
 
 end Cslib.PCP
