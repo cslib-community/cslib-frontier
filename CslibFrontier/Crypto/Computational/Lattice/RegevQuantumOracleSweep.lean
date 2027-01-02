@@ -23,11 +23,14 @@ import Mathlib.Data.List.GetD
 /-!
 # Deferred-Measurement Unknown-Width Sweep and Discretization for Quantum LWE Oracles
 
-Independent, unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]), providing
-fixed-width quantum-oracle wrappers for the unknown-width search-LWE sweep (`WidthSweep`) and
-rounded-Gaussian discretization (`RegevTorusSampler`), together with dimension-padding context
-re-indexing (`QuantumLWESolverCircuit.padDim`). This module is **not** registered in
-`CslibFrontierResults/` and claims no exact theorem-level correspondence with [Regev2009].
+Fixed-width quantum-oracle deferred-measurement wrappers for Regev's unknown-width search-LWE sweep
+(`WidthSweep`, [Regev2009], Lemma 3.7, p. 21) and rounded-Gaussian discretization
+(`RegevTorusSampler`, [Regev2009], Lemma 4.3, p. 31), together with dimension-padding context
+re-indexing (`QuantumLWESolverCircuit.padDim`). The quantum sweep and discretization corollaries
+(`exists_sweptQuantumLWESolverCircuit`, `succProb_sweptQuantumLWESolver_of_seven_eighths`, and
+`exists_discretizedQuantumLWESolverCircuit`) are registered in
+[CslibFrontierResults/Entries/RegevReduction.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierResults/Entries/RegevReduction.lean)
+(`regev-2009-unknown-width-sweep` and `regev-2009-discrete-to-continuous-lwe`).
 
 ## Scope and model boundaries
 
@@ -60,11 +63,11 @@ re-indexing (`QuantumLWESolverCircuit.padDim`). This module is **not** registere
 
 ## References
 
-Cited only as general background (internal section, theorem, and page locators were not separately
-audited against the primary PDF and are omitted):
-
 * [O. Regev, *On Lattices, Learning with Errors, Random Linear Codes, and
-  Cryptography*][Regev2009].
+  Cryptography*][Regev2009], author's version of May 2, 2009
+  (`https://cims.nyu.edu/~regev/papers/qcrypto.pdf`, 37 pp., SHA-256
+  `15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656`): Lemma 3.7 (p. 21) and
+  Lemma 4.3 (p. 31).
 -/
 
 public section

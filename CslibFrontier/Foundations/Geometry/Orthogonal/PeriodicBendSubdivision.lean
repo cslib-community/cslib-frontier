@@ -840,6 +840,11 @@ theorem BendSegmentCopy.subdivisionEdge_target_last {D : PeriodicDrawing G}
   simp only [BendSegmentCopy.subdivisionEdge, bendSegmentCopy, bendSegmentAt_bendSegmentIndex,
     add_sub_cancel_right]
 
+/-- A lifted subdivision edge is recovered by reindexing its original segment copy. -/
+@[simp] theorem subdivisionEdge_bendSegmentCopy (D : PeriodicDrawing G)
+    (e : D.bendSubdivisionGraph.EdgeCopy) : (D.bendSegmentCopy e).subdivisionEdge = e :=
+  D.bendSegmentCopy_injective (bendSegmentCopy_subdivisionEdge _)
+
 /-- Every original segment occurrence is represented by a lifted subdivision edge. -/
 theorem bendSegmentCopy_surjective (D : PeriodicDrawing G) :
     Function.Surjective D.bendSegmentCopy := fun s =>
@@ -996,6 +1001,18 @@ theorem bendSubdivisionDrawing_liftPoint_ne {D : PeriodicDrawing G} (hD : D.IsDr
   obtain ⟨hs, ht⟩ := bendSubdivisionDrawing_segmentEnds hD.endpoints e
   rw [← hs, ← ht]
   exact (D.bendSegmentCopy e).start_ne_finish hD
+
+/-- The displacement from either lifted segment endpoint to the other is nonzero. -/
+theorem bendSubdivisionIncidence_displacement_ne_zero {D : PeriodicDrawing G} (hD : D.IsDrawing)
+    (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) :
+    D.bendSubdivisionDrawing.liftPoint
+        (⟨i.edge, !i.atTarget⟩ : PeriodicGraph.Incidence _).vertexCopy -
+      D.bendSubdivisionDrawing.liftPoint i.vertexCopy ≠ 0 := by
+  apply sub_ne_zero.mpr
+  obtain ⟨e, t⟩ := i
+  cases t
+  · exact (bendSubdivisionDrawing_liftPoint_ne hD e).symm
+  · exact bendSubdivisionDrawing_liftPoint_ne hD e
 
 private theorem bendSubdivisionRay_injOn_of_contacts {D : PeriodicDrawing G} (hD : D.IsDrawing)
     (v : PeriodicGraph.VertexCopy (V ⊕ Bend D) d)
@@ -1211,6 +1228,31 @@ private theorem Bend.lifted_parent {D : PeriodicDrawing G} (b : Bend D) (z : Fin
     congrArg Subtype.val ((H.incidenceEquiv ⟨Sum.inr b, z⟩).apply_symm_apply ⟨i, hi⟩)
   rw [← he]
   exact b.liftIncidence_parent j.property z
+
+/-- Incidences at the same lifted bend belong to the same original lifted edge. -/
+theorem Bend.lifted_parent_eq {D : PeriodicDrawing G} (b : Bend D) {z : Fin d → ℤ}
+    {i j : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy}
+    (hi : i.vertexCopy = ⟨Sum.inr b, z⟩) (hj : j.vertexCopy = ⟨Sum.inr b, z⟩) :
+    (D.bendSegmentCopy i.edge).parent = (D.bendSegmentCopy j.edge).parent :=
+  (b.lifted_parent z i hi).trans (b.lifted_parent z j hj).symm
+
+/-- Each clockwise bend ray is realized by an incidence at every lifted copy of the bend. -/
+theorem Bend.exists_lifted_clockwiseRay [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D)
+    (z : Fin d → ℤ) (second : Bool) :
+    ∃ i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy,
+      i.vertexCopy = ⟨Sum.inr b, z⟩ ∧ D.bendSubdivisionRay i = b.clockwiseRay second := by
+  let ends := D.bendSubdivisionEndsClockwise (Sum.inr b)
+  have hs : second.toNat < ends.length := by
+    change second.toNat < (D.bendSubdivisionEndsClockwise (Sum.inr b)).length
+    rw [b.clockwise_length]
+    cases second <;> decide
+  let i := ends[second.toNat]
+  have hi : D.bendSubdivisionGraph.protoVertex i = Sum.inr b :=
+    mem_bendSubdivisionEndsClockwise.mp (List.getElem_mem hs)
+  exact ⟨D.bendSubdivisionGraph.liftIncidence i z,
+    (PeriodicGraph.liftIncidence_vertexCopy ..).trans
+      (congrArg (fun v => (⟨v, z⟩ : PeriodicGraph.VertexCopy (V ⊕ Bend D) d)) hi),
+    D.bendSubdivisionRay_liftIncidence i z⟩
 
 /-- Simplicity of the parent route makes both rays at an inserted bend distinct,
 so they determine a valid fan profile. -/

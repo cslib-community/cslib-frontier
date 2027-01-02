@@ -23,6 +23,8 @@ equivalent to the pointwise bound `∀ r, ρ * p r ≤ q r` (`hasDensity_iff_app
 
 ## Main results
 
+* `Cslib.Probability.PMF.mul_toOuterMeasure_le_mul_of_apply_le`: scaled pointwise bounds on an
+  event imply the corresponding bound on its probability.
 * `Cslib.Probability.PMF.hasDensity_iff_apply_le`: equivalence with pointwise domination
   `∀ r, ρ * p r ≤ q r`.
 
@@ -45,19 +47,24 @@ in `q` when `ρ · Pr[p ∈ S] ≤ Pr[q ∈ S]` for every event `S`. -/
 @[expose] def HasDensity (p q : PMF R) (ρ : ℝ≥0∞) : Prop :=
   ∀ S : Set R, ρ * p.toOuterMeasure S ≤ q.toOuterMeasure S
 
+/-- A scaled pointwise bound on an event also holds for its probability. -/
+theorem mul_toOuterMeasure_le_mul_of_apply_le {p q : PMF R} {a b : ℝ≥0∞}
+    (S : Set R) (h : ∀ r ∈ S, a * p r ≤ b * q r) :
+    a * p.toOuterMeasure S ≤ b * q.toOuterMeasure S := by
+  rw [p.toOuterMeasure_apply, q.toOuterMeasure_apply, ← tsum_subtype S p, ← tsum_subtype S q,
+    ← ENNReal.tsum_mul_left, ← ENNReal.tsum_mul_left]
+  exact tsum_le_tsum fun r => h r r.property
+
 /-- On discrete distributions, event-level relative density is equivalent to the pointwise bound
 `∀ r, ρ * p r ≤ q r`. -/
 theorem hasDensity_iff_apply_le {p q : PMF R} {ρ : ℝ≥0∞} :
     HasDensity p q ρ ↔ ∀ r : R, ρ * p r ≤ q r := by
-  classical
   constructor
   · intro h r
     simpa only [PMF.toOuterMeasure_apply_singleton] using h {r}
   · intro h S
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_left]
-    refine tsum_le_tsum fun r => ?_
-    by_cases hr : r ∈ S
-    · simpa [hr] using h r
-    · simp [hr]
+    simpa only [one_mul] using
+      mul_toOuterMeasure_le_mul_of_apply_le (p := p) (q := q) (a := ρ) (b := 1) S
+        (fun r _ => by simpa only [one_mul] using h r)
 
 end Cslib.Probability.PMF

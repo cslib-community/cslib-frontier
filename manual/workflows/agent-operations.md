@@ -161,8 +161,11 @@ Lean repairs since the latest common ancestor of `main` and `bump/next`, includi
 If that comparison is unavailable or covers more than 32 additional modules, it runs the two
 tests alone. A failure stops the job, so recheck the complete build after fixing it.
 On success the full build reuses the outputs.
-The [completion reporter](../../.github/workflows/bump-ci-result.yml) checks the live head
-and latest attempt again after collecting diagnostics. It reports failures in the same issue
+The [completion reporter](../../.github/workflows/bump-ci-result.yml) runs on completion.
+If GitHub misses that event for a bot dispatch, the reporter checks again at 06:17, 07:17,
+08:17 and 12:17 UTC. It skips results over a day old or already covered by a successful
+scheduled check. Both paths recheck the live head and latest attempt after collecting
+diagnostics. The reporter records failures in the same issue
 and can close a CI-only report on success. Pin, push, merge and tag problems stay with the
 daily job. Each day one tender checks the result when Lean CI finishes. The
 first full `python3 scripts/tender_report.py` sweep after 11:00 UTC is a useful fallback. Compare
@@ -183,11 +186,26 @@ gh run list -R cslib-community/cslib-frontier -w lean_action_ci.yml --branch bum
   issue or, if none exists yet, in a repair PR. Direct pushes need a claim in the tracking
   issue. If a missing import blocks many modules, repair it first. Search for other callers of
   the changed API and rebuild them to expose errors and warnings hidden by failed imports.
-  Split independent fixes into small PRs and recheck the combined branch.
+  For Lean-only edits on the failed commit, run `scripts/check.sh --focused --base <failed-sha>`
+  in the repair worktree. This checks affected callers without including the pin change against
+  `main`. [Exit 3](contributing.md#choose-a-local-check) means the planner could not select a
+  focused check. Split independent fixes into small PRs and recheck the combined branch.
   Follow the [branch rules](../../policy/build-and-files.md#the-bumpnext-branch). Only the job
   moves pins. Maintainers and agents working under their accounts can push repairs. Other
   contributors send Lean-only PRs into `bump/next` for a maintainer to read and merge.
-  After a repair push, check the new SHA and dispatch any missing run as above.
+  If the failed run saved a [retry artifact](../../scripts/cache/README.md#the-bumpnext-bucket),
+  the next dispatch can reuse it for two days when the failed commit is its first parent and
+  the pins match. After a repair push, check the new SHA and dispatch any missing run as above.
+- A changed Mathlib simp rule can break proofs that never name the lemma. Look for related
+  failures in the latest [Mathlib tip canary](https://github.com/cslib-community/cslib-frontier/actions/workflows/mathlib-canary.yml)
+  run summary, even when the workflow is green. It can report a failed build or a timeout.
+  The “ci: mathlib tip canary” issue lists up to 20 modules. The summary and the
+  `Failing modules` section of the log list up to 500.
+  The canary tests Mathlib `master`, which can differ from the staging pin. Before editing,
+  reproduce the failures together on the staging pins with
+  `scripts/build.sh <targets> --wfail --iofail` in a staging worktree. On a contributor
+  branch, use [the isolated preview](../../scripts/cache/README.md#preview-an-upgrade)
+  with the same targets and check the revision it selected.
 - Aim to land a tested upgrade each week and promptly after a Lean release once tags are ready.
   Check early in the week. If blocked, keep repairing daily, check again within 48 hours
   and retry as soon as the blocker clears. Keep the queue open during repairs.

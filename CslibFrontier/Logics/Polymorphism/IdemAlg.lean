@@ -72,10 +72,11 @@ The basic universal-algebraic constructions follow Chapter II of
 * `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_left`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_right`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.subtype`,
+  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_surjHom`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.pow`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.prod`,
-  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.pi`: projection, subalgebra, and finite-product
-  preservation of Taylor terms.
+  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.pi`: projection, subalgebra, surjective-image,
+  and finite-product preservation of Taylor terms.
 
 ## References
 
@@ -538,6 +539,20 @@ theorem HasTaylorTerm.subtype {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig 
   exact ⟨u, v, huv, fun x y => Subtype.ext <| by
     simpa only [IsSubalg.subtypeAlg_eval_val, Function.comp_def, apply_ite Subtype.val] using
       heq x.val y.val⟩
+
+/-- Pushing a Taylor term forward along a surjective algebra homomorphism. -/
+theorem HasTaylorTerm.of_surjHom {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    {A : IdemAlg sig α} {B : IdemAlg sig β} (ht : A.HasTaylorTerm)
+    (f : α → β) (hf : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → α),
+      f (A.op g x) = B.op g (f ∘ x)) (hsurj : Function.Surjective f) :
+    B.HasTaylorTerm := by
+  obtain ⟨k, t, hT⟩ := ht
+  refine ⟨k, t, fun i => ?_⟩
+  obtain ⟨u, v, huv, heq⟩ := hT i
+  refine ⟨u, v, huv, fun b₁ b₂ => ?_⟩
+  obtain ⟨a₁, rfl⟩ := hsurj b₁
+  obtain ⟨a₂, rfl⟩ := hsurj b₂
+  simpa only [map_eval f hf, Function.comp_def, apply_ite f] using congrArg f (heq a₁ a₂)
 
 /-- Every finite direct power `A.pow m` inherits a Taylor term from `A`. -/
 theorem HasTaylorTerm.pow {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α}
