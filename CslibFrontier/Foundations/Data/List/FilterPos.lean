@@ -288,13 +288,6 @@ theorem map_eq_of_strictMono_surj {β γ : Type*} {src : List β} {dst : List γ
   obtain ⟨_, hval⟩ := hvalid src[i] (List.getElem_mem hi₁)
   simp only [List.getElem_map, hval, hpos_i]
 
-private theorem exists_fin_idx_of_eq {α : Type*} {l₁ l₂ l : List α} (heq : l₁ = l₂)
-    (h : ∃ idx : Fin l₂.length → Fin l.length,
-      (∀ i, l₂[i.val] = l[(idx i).val]) ∧ (∀ i j, i.val < j.val → (idx i).val < (idx j).val)) :
-    ∃ idx : Fin l₁.length → Fin l.length,
-      (∀ i, l₁[i.val] = l[(idx i).val]) ∧ (∀ i j, i.val < j.val → (idx i).val < (idx j).val) := by
-  subst heq; exact h
-
 /-- Every filtered sublist `l.filter pred` embeds into `l` via a strictly monotone index map. -/
 theorem filter_strictMono_indices {α : Type*} (l : List α) (pred : α → Bool) :
     ∃ idx : Fin (l.filter pred).length → Fin l.length,
@@ -305,15 +298,16 @@ theorem filter_strictMono_indices {α : Type*} (l : List α) (pred : α → Bool
   | cons a rest ih =>
     obtain ⟨idx', hval', hmono'⟩ := ih
     by_cases hpa : pred a = true
-    · refine exists_fin_idx_of_eq (List.filter_cons_of_pos hpa)
-        ⟨Fin.cases ⟨0, Nat.zero_lt_succ _⟩ (fun i' => (idx' i').succ), ?_, ?_⟩
+    · rw [List.filter_cons_of_pos hpa]
+      refine ⟨Fin.cases ⟨0, Nat.zero_lt_succ _⟩ (fun i' => (idx' i').succ), ?_, ?_⟩
       · refine Fin.cases rfl fun i' => ?_
         simpa only [Fin.cases_succ, Fin.val_succ, List.getElem_cons_succ] using hval' i'
       · refine Fin.cases (Fin.cases (by simp) fun _ _ => Nat.zero_lt_succ _) fun i' =>
           Fin.cases (by simp) fun j' hij => ?_
         exact Nat.succ_lt_succ (hmono' i' j' (Nat.lt_of_succ_lt_succ hij))
-    · refine exists_fin_idx_of_eq (List.filter_cons_of_neg hpa)
-        ⟨fun i => (idx' i).succ, fun i => ?_, fun i j hij => Nat.succ_lt_succ (hmono' i j hij)⟩
+    · rw [List.filter_cons_of_neg hpa]
+      refine ⟨fun i => (idx' i).succ, fun i => ?_,
+        fun i j hij => Nat.succ_lt_succ (hmono' i j hij)⟩
       simpa only [Fin.val_succ, List.getElem_cons_succ] using hval' i
 
 end Cslib.ForMathlib.List
