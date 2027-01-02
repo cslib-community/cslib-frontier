@@ -250,9 +250,8 @@ private theorem S₂_no : (⟨S₂, 1⟩ : SetCoverInstance) ∈ (GapSetCover 3)
     decide
   exact mem_no_iff.mpr ⟨hcov, hopt, Nat.one_pos⟩
 
-open scoped Classical in
-example : 3 * #{T : Fin (2 ^ arity S₂) → Bool |
-    ofTable S₂ 1 T ∈ MultiMCSP Boolean.DeMorgan.interpretation} ≤ 2 ^ 2 ^ arity S₂ :=
+example : 3 * {T : Fin (2 ^ arity S₂) → Bool |
+    ofTable S₂ 1 T ∈ MultiMCSP Boolean.DeMorgan.interpretation}.ncard ≤ 2 ^ 2 ^ arity S₂ :=
   three_mul_card_ofTable_mem_le S₂_no
 
 end CslibFrontierTests.MultiMCSPReduction

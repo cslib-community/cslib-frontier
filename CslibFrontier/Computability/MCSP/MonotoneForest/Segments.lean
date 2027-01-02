@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.TwoCornerStructure
+public import Mathlib.Data.Set.Card
 import CslibFrontier.Tactic.FinsetCard
 /-!
 # Cut gates and dual segments for two-corner circuits
@@ -263,12 +264,12 @@ open scoped Classical in
 private theorem cornerCutNodes_subset (p : Program signature n g) (root : Wire n g) (b : Bool) :
     cornerCutNodes p root b ⊆ Finset.univ.filter (CutNode p root) :=
   fun _ h => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp h).2.1⟩
-open scoped Classical in
 /-- Counting the cut at both corners charges dual cut gates twice. -/
 theorem card_cornerCutNodes_add (p : Program signature n g) (root : Wire n g) :
     (cornerCutNodes p root false).card + (cornerCutNodes p root true).card ≤
-      (Finset.univ.filter (CutNode p root)).card + (dualCutNodes p root).card := by
-  rw [← Finset.card_union_add_card_inter]
+      {k : Fin g | CutNode p root k}.ncard + (dualCutNodes p root).card := by
+  classical
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred, ← Finset.card_union_add_card_inter]
   exact Nat.add_le_add_right (Finset.card_le_card
     (Finset.union_subset (cornerCutNodes_subset p root false)
       (cornerCutNodes_subset p root true))) _
@@ -336,13 +337,13 @@ private theorem card_badGatesTargets_add_badNot_le (p : Program signature n g) (
       _ = _ := by rw [hSplitSum]
   simp only [Finset.sum_const, smul_eq_mul, mul_one] at hCalc
   omega
-open scoped Classical in
 /-- Charge an anomaly read by a good dual gate at both corners. -/
 theorem card_enteredByOtherBad_le_tight (p : Program signature n g) (root : Wire n g)
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
-    2 * (Finset.univ.filter (EnteredByOtherBad p root)).card ≤
+    2 * {k : Fin g | EnteredByOtherBad p root k}.ncard ≤
       4 * (badGates p root).card + 5 * shared p root := by
   classical
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   let V := Finset.univ.filter (EnteredByOtherBad p root)
   let ST := (dualOtherBad p root).image fun j : Fin g => ((.gate j : Wire n g), true)
   let SF := (dualOtherBad p root).image fun j : Fin g => ((.gate j : Wire n g), false)
@@ -382,7 +383,6 @@ theorem card_enteredByOtherBad_le_tight (p : Program signature n g) (root : Wire
   have hDualOB := card_dualOtherBad_le_tight p root h0 h1
   dsimp only [V] at hV_leT hV_leF hSumT hSumF
   omega
-open scoped Classical in
 /-- The stop-gate budget counts unary anomalies together with their target wires. -/
 theorem card_stopGate_add_badNot_le_tight (p : Program signature n g) (root : Wire n g)
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
@@ -401,13 +401,14 @@ theorem card_stopGate_add_badNot_le_tight (p : Program signature n g) (root : Wi
   have hRepeat := card_hasRepeat_le p root
   have hBT := card_badGatesTargets_add_badNot_le p root
   omega
-open scoped Classical in
+
 /-- Bound the doubled cut-node and unary-anomaly budgets together. -/
 theorem card_cutNode_add_badNot_le_tight (p : Program signature n g) (root : Wire n g)
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
-    2 * (Finset.univ.filter (CutNode p root)).card + 2 * (badNot p root).card ≤
+    2 * {k : Fin g | CutNode p root k}.ncard + 2 * (badNot p root).card ≤
       26 * (badGates p root).card + 19 * shared p root := by
   classical
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   have hSub : Finset.univ.filter (CutNode p root) ⊆
       StopGate p root ∪ Finset.univ.filter (EnteredByOtherBad p root) := by
     intro k hk
@@ -416,15 +417,19 @@ theorem card_cutNode_add_badNot_le_tight (p : Program signature n g) (root : Wir
     · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hE⟩)
   have hU := (Finset.card_le_card hSub).trans (Finset.card_union_le ..)
   have hSG := card_stopGate_add_badNot_le_tight p root h0 h1
-  have hEB := card_enteredByOtherBad_le_tight p root h0 h1
+  have hEB : 2 * (Finset.univ.filter (EnteredByOtherBad p root)).card ≤
+      4 * (badGates p root).card + 5 * shared p root := by
+    simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using
+      card_enteredByOtherBad_le_tight p root h0 h1
   omega
-open scoped Classical in
+
 /-- A cut endpoint carrying both corner values is a dual anomaly, a repeat
 reader, a target of a bad gate, or a good dual reader of an anomaly. -/
 theorem card_dualCutNodes_le (p : Program signature n g) (root : Wire n g)
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
     2 * (dualCutNodes p root).card ≤
       12 * (badGates p root).card + 13 * shared p root := by
+  classical
   let repeatedReaders := Finset.univ.filter (HasRepeat p root)
   let targets := Finset.univ.filter fun k : Fin g => (.gate k : Wire n g) ∈ badGatesTargets p root
   let entered := Finset.univ.filter (EnteredByOtherBad p root)
@@ -447,8 +452,9 @@ theorem card_dualCutNodes_le (p : Program signature n g) (root : Wire n g)
   have hRepeat : repeatedReaders.card ≤ 2 * shared p root := card_hasRepeat_le p root
   have hBadTargets : (badGatesTargets p root).card ≤ 2 * (badGates p root).card :=
     card_gateTargets_le p (badGates p root)
-  have hEntered : 2 * entered.card ≤ 4 * (badGates p root).card + 5 * shared p root :=
-    card_enteredByOtherBad_le_tight p root h0 h1
+  have hEntered : 2 * entered.card ≤ 4 * (badGates p root).card + 5 * shared p root := by
+    simpa only [entered, Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using
+      card_enteredByOtherBad_le_tight p root h0 h1
   finset_card [dualCutNodes p root, dualOtherBad p root, repeatedReaders, targets, entered]
 open scoped Classical in
 /-- A gate outside the stop set lies outside the anomaly set. -/

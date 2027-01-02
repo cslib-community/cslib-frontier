@@ -352,7 +352,6 @@ theorem leafSize_le_one_of_mem_succinctWord {n : ℕ} {S : Finset (BitString n)}
   have h := congrArg List.length (evalWord_succinctWord n S s (fun _ => false))
   simpa only [length_evalWord, SuccinctMCSP.length_enc_ofFunction] using h
 
-open Classical in
 /-- **Leaf-size-preserving substitution into a language slice.** If every formula in
 `fs : List (Formula signature N)` has leaf size at most `1`, then membership of `evalWord fs T` in
 any language `L : Set (List Bool)` is computed by a De Morgan formula on `N` variables of leaf size
@@ -360,18 +359,18 @@ at most `formulaSize (Language.slice L fs.length)`. -/
 theorem exists_formula_of_evalWord {N : ℕ} (fs : List (Formula signature N))
     (hfs : ∀ F ∈ fs, F.leafSize ≤ 1) (L : Set (List Bool)) :
     ∃ F : Formula signature N,
-      (∀ T : BitString N, F.eval interpretation T = decide (evalWord fs T ∈ L)) ∧
+      (∀ T : BitString N, F.eval interpretation T = true ↔ evalWord fs T ∈ L) ∧
       F.leafSize ≤ formulaSize (Language.slice L fs.length) := by
+  classical
   obtain ⟨G, hG, hGleaf⟩ := exists_computes_leafSize_eq (Language.slice L fs.length)
   let sub : Fin fs.length → Formula signature N := fun i => fs[i.val]'i.isLt
   refine ⟨G.bind sub, fun T => ?_,
     (G.leafSize_bind_le fun i => hfs _ (List.getElem_mem i.isLt)).trans hGleaf.le⟩
   rw [Formula.eval_bind, hG]
-  change decide ((List.ofFn ((fun F => F.eval interpretation T) ∘ sub)) ∈ L) = _
-  rw [← List.map_ofFn, show List.ofFn sub = fs from List.ofFn_getElem]
+  change decide ((List.ofFn ((fun F => F.eval interpretation T) ∘ sub)) ∈ L) = true ↔ _
+  rw [← List.map_ofFn, show List.ofFn sub = fs from List.ofFn_getElem, decide_eq_true_eq]
   rfl
 
-open Classical in
 /-- **Single-query `SuccinctMCSP` formula projection for any agreeing language.** If
 `L : Language Bool` agrees with `SuccinctMCSP` along `SuccinctMCSP.enc`
 (`∀ x, x ∈ SuccinctMCSP ↔ SuccinctMCSP.enc x ∈ L`), then for any `n`, `S : Finset (BitString n)`,
@@ -383,19 +382,16 @@ theorem exists_formula_ofFunction_SuccinctMCSP_of_agrees {L : Language Bool}
     (n : ℕ) (S : Finset (BitString n)) (s : ℕ) :
     ∃ F : Formula signature (2 ^ n),
       (∀ T : BitString (2 ^ n),
-        F.eval interpretation T =
-          decide (SuccinctMCSP.Instance.ofFunction
-            ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP)) ∧
+        F.eval interpretation T = true ↔
+          SuccinctMCSP.Instance.ofFunction
+            ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP) ∧
       F.leafSize ≤
         formulaSize (L.slice (SuccinctMCSP.ofFunctionEncLength n S.card s)) := by
   obtain ⟨F, hFeval, hFleaf⟩ := exists_formula_of_evalWord (succinctWord n S s)
     (fun _ => leafSize_le_one_of_mem_succinctWord) L
-  exact ⟨F, fun T => by
-    rw [hFeval T, evalWord_succinctWord]
-    exact decide_eq_decide.mpr (hag _).symm,
+  exact ⟨F, fun T => (hFeval T).trans (by rw [evalWord_succinctWord]; exact (hag _).symm),
     length_succinctWord n S s ▸ hFleaf⟩
 
-open Classical in
 /-- **Single-query `SuccinctMCSP` formula projection.** For any `n`, `S : Finset (BitString n)`, and
 `s`, there is a De Morgan formula `F` on `2 ^ n` variables that decides whether
 `SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP` and has leaf
@@ -404,9 +400,9 @@ size at most the formula size of the `(ofFunctionEncLength n S.card s)`-bit slic
 theorem exists_formula_ofFunction_SuccinctMCSP (n : ℕ) (S : Finset (BitString n)) (s : ℕ) :
     ∃ F : Formula signature (2 ^ n),
       (∀ T : BitString (2 ^ n),
-        F.eval interpretation T =
-          decide (SuccinctMCSP.Instance.ofFunction
-            ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP)) ∧
+        F.eval interpretation T = true ↔
+          SuccinctMCSP.Instance.ofFunction
+            ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP) ∧
       F.leafSize ≤
         formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
           (SuccinctMCSP.ofFunctionEncLength n S.card s)) :=
@@ -415,7 +411,6 @@ theorem exists_formula_ofFunction_SuccinctMCSP (n : ℕ) (S : Finset (BitString 
 
 /-! ### Deterministic multi-query formula projection (building block for Stage 2) -/
 
-open Classical in
 /-- **Multi-query `SuccinctMCSP` conjunction formula for any agreeing language.** If
 `L : Language Bool` agrees with `SuccinctMCSP` along `SuccinctMCSP.enc`, then for any list
 `qs : List (Finset (BitString n) × ℕ)` of sample sets and thresholds, there is a De Morgan formula
@@ -426,9 +421,9 @@ theorem exists_formula_all_ofFunction_SuccinctMCSP_of_agrees {L : Language Bool}
     (qs : List (Finset (BitString n) × ℕ)) :
     ∃ F : Formula signature (2 ^ n),
       (∀ T : BitString (2 ^ n),
-        F.eval interpretation T =
-          decide (∀ p ∈ qs, SuccinctMCSP.Instance.ofFunction
-            ((MCSP.truthTable n).symm T) p.1 p.2 ∈ SuccinctMCSP)) ∧
+        F.eval interpretation T = true ↔
+          ∀ p ∈ qs, SuccinctMCSP.Instance.ofFunction
+            ((MCSP.truthTable n).symm T) p.1 p.2 ∈ SuccinctMCSP) ∧
       F.leafSize ≤
         (qs.map fun p =>
           formulaSize (L.slice (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))).sum := by
@@ -442,7 +437,6 @@ theorem exists_formula_all_ofFunction_SuccinctMCSP_of_agrees {L : Language Bool}
       by simpa only [Formula.leafSize_and, List.map_cons, List.sum_cons] using
         Nat.add_le_add hF₁leaf hF₂leaf⟩
 
-open Classical in
 /-- **Multi-query `SuccinctMCSP` conjunction formula.** Given any list
 `qs : List (Finset (BitString n) × ℕ)` of sample sets and thresholds, there is a De Morgan formula
 on `2 ^ n` variables that decides whether all queries `(S, s) ∈ qs` are in `SuccinctMCSP` and has
@@ -451,9 +445,9 @@ theorem exists_formula_all_ofFunction_SuccinctMCSP (n : ℕ)
     (qs : List (Finset (BitString n) × ℕ)) :
     ∃ F : Formula signature (2 ^ n),
       (∀ T : BitString (2 ^ n),
-        F.eval interpretation T =
-          decide (∀ p ∈ qs, SuccinctMCSP.Instance.ofFunction
-            ((MCSP.truthTable n).symm T) p.1 p.2 ∈ SuccinctMCSP)) ∧
+        F.eval interpretation T = true ↔
+          ∀ p ∈ qs, SuccinctMCSP.Instance.ofFunction
+            ((MCSP.truthTable n).symm T) p.1 p.2 ∈ SuccinctMCSP) ∧
       F.leafSize ≤
         (qs.map fun p =>
           formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
@@ -482,13 +476,12 @@ theorem exists_formula_separating_gapMCSP_of_queryList {s₁ s₂ : ℕ → ℕ}
         F.eval interpretation T = true) ∧
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.noSet s₂ →
         F.eval interpretation T = false) := by
-  classical
   obtain ⟨F, hFeval, hFleaf⟩ := exists_formula_all_ofFunction_SuccinctMCSP n qs
   refine ⟨F, hFleaf.trans (List.sum_map_le_length_mul hL), fun T hyes => ?_, fun T hnoT => ?_⟩
-  · rw [hFeval T, decide_eq_true_eq]
+  · rw [hFeval T]
     exact fun p hp => SuccinctMCSP.ofFunction_mem_of_complexity_le
       ((GapMCSP.ofFn_mem_yesSet_iff.mp hyes).trans (hs p hp)) p.1
-  · rw [hFeval T, decide_eq_false_iff_not, not_forall]
+  · rw [Bool.eq_false_iff, ne_eq, hFeval T, not_forall]
     obtain ⟨p, hp, hnot⟩ := hno T hnoT
     exact ⟨p, fun h => hnot (h hp)⟩
 
@@ -575,7 +568,6 @@ theorem exists_seed_tuple_of_one_sided_error_real {Ω : Type*} [Fintype Ω] [Non
   exists_seed_tuple_of_one_sided_error (one_le_natCeil_one_div hδ) no Good fun T hT =>
     le_natCeil_one_div_mul hδ (hgood T hT)
 
-open Classical in
 /-- **Stage 2 derandomization of an assumed one-sided sample projection (integer parameter `k`)**
 ([OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14]).
 Suppose `s₁ n ≤ s`, `S : Ω → Finset (BitString n)` is a family of sample sets indexed by a finite
@@ -590,9 +582,8 @@ theorem exists_formula_separating_gapMCSP_of_succinctMCSP {Ω : Type*} [Fintype 
     (S : Ω → Finset (BitString n))
     (hno : ∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.noSet s₂ →
       Fintype.card Ω ≤
-        k * (Finset.univ.filter fun ω =>
-          SuccinctMCSP.Instance.ofFunction
-            ((MCSP.truthTable n).symm T) (S ω) s ∉ SuccinctMCSP).card)
+        k * {ω : Ω | SuccinctMCSP.Instance.ofFunction
+            ((MCSP.truthTable n).symm T) (S ω) s ∉ SuccinctMCSP}.ncard)
     (hL : ∀ ω : Ω,
       formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
         (SuccinctMCSP.ofFunctionEncLength n (S ω).card s)) ≤ L) :
@@ -602,12 +593,15 @@ theorem exists_formula_separating_gapMCSP_of_succinctMCSP {Ω : Type*} [Fintype 
         F.eval interpretation T = true) ∧
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.noSet s₂ →
         F.eval interpretation T = false) := by
+  classical
   let noFinset : Finset (BitString (2 ^ n)) :=
     Finset.univ.filter fun T => List.ofFn T ∈ GapMCSP.noSet s₂
   obtain ⟨ωs, hωs⟩ := exists_seed_tuple_of_one_sided_error hk noFinset
     (fun T ω => SuccinctMCSP.Instance.ofFunction
       ((MCSP.truthTable n).symm T) (S ω) s ∉ SuccinctMCSP)
-    (fun T hT => hno T (Finset.mem_filter.mp hT).2)
+    (fun T hT => by
+      simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using
+        hno T (Finset.mem_filter.mp hT).2)
   simpa only [List.length_ofFn] using
     exists_formula_separating_gapMCSP_of_queryList (List.ofFn fun j => (S (ωs j), s))
       (by simp [hs])
@@ -616,7 +610,6 @@ theorem exists_formula_separating_gapMCSP_of_succinctMCSP {Ω : Type*} [Fintype 
         exact ⟨_, List.mem_ofFn.mpr ⟨j, rfl⟩, hj⟩)
       (by simp [hL])
 
-open Classical in
 /-- **Stage 2 derandomization of an assumed one-sided sample projection (real error `δ > 0`)**
 ([OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14]).
 If `S : Ω → Finset (BitString n)` rejects each `T ∈ GapMCSP.noSet s₂` with probability at least
@@ -629,9 +622,8 @@ theorem exists_formula_separating_gapMCSP_of_succinctMCSP_real
     (S : Ω → Finset (BitString n))
     (hno : ∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.noSet s₂ →
       δ * (Fintype.card Ω : ℝ) ≤
-        ((Finset.univ.filter fun ω =>
-          SuccinctMCSP.Instance.ofFunction
-            ((MCSP.truthTable n).symm T) (S ω) s ∉ SuccinctMCSP).card : ℝ))
+        ({ω : Ω | SuccinctMCSP.Instance.ofFunction
+            ((MCSP.truthTable n).symm T) (S ω) s ∉ SuccinctMCSP}.ncard : ℝ))
     (hL : ∀ ω : Ω,
       formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
         (SuccinctMCSP.ofFunctionEncLength n (S ω).card s)) ≤ L) :
@@ -644,7 +636,6 @@ theorem exists_formula_separating_gapMCSP_of_succinctMCSP_real
   exists_formula_separating_gapMCSP_of_succinctMCSP (one_le_natCeil_one_div hδ) hs S
     (fun T hT => le_natCeil_one_div_mul hδ (hno T hT)) hL
 
-open Classical in
 /-- **Contrapositive Stage 2 derandomization for `GapMCSP[s₁, s₂]`**
 ([OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14]). If every De Morgan formula separating
 `GapMCSP.yesSet s₁` and `GapMCSP.noSet s₂` on `2 ^ n`-bit inputs has leaf size strictly greater
@@ -656,9 +647,8 @@ theorem exists_lt_formulaSize_succinctMCSP_of_gapMCSP {Ω : Type*} [Fintype Ω] 
     (S : Ω → Finset (BitString n))
     (hno : ∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.noSet s₂ →
       Fintype.card Ω ≤
-        k * (Finset.univ.filter fun ω =>
-          SuccinctMCSP.Instance.ofFunction
-            ((MCSP.truthTable n).symm T) (S ω) s ∉ SuccinctMCSP).card)
+        k * {ω : Ω | SuccinctMCSP.Instance.ofFunction
+            ((MCSP.truthTable n).symm T) (S ω) s ∉ SuccinctMCSP}.ncard)
     (hged : ∀ F : Formula signature (2 ^ n),
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.yesSet s₁ →
         F.eval interpretation T = true) →
@@ -673,7 +663,6 @@ theorem exists_lt_formulaSize_succinctMCSP_of_gapMCSP {Ω : Type*} [Fintype Ω] 
     exists_formula_separating_gapMCSP_of_succinctMCSP hk hs S hno hle
   exact (hged F hyes hno').not_ge hFleaf
 
-open Classical in
 /-- **Stage 2 derandomization of an assumed one-sided sample projection phrased via `PartialMCSP`**
 ([OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14]).
 If `s₁ n ≤ s`, `S : Ω → Finset (BitString n)` rejects every `T : BitString (2 ^ n)` with
@@ -687,8 +676,7 @@ theorem exists_formula_separating_gapMCSP_of_partialMCSP {Ω : Type*} [Fintype �
     (S : Ω → Finset (BitString n))
     (hno : ∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.noSet s₂ →
       Fintype.card Ω ≤
-        k * (Finset.univ.filter fun ω =>
-          PartialMCSP.Instance.restrictTable T (S ω) s ∉ PartialMCSP).card)
+        k * {ω : Ω | PartialMCSP.Instance.restrictTable T (S ω) s ∉ PartialMCSP}.ncard)
     (hL : ∀ ω : Ω,
       formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
         (SuccinctMCSP.ofFunctionEncLength n (S ω).card s)) ≤ L) :
@@ -779,7 +767,6 @@ end ApproxMCSP
 
 namespace Circuits.Boolean
 
-open Classical in
 /-- **Oliveira–Santhanam Stage 1: random-sampling union bound over `computableFunctions n s`
 [OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14].**
 Suppose `1 ≤ k`, `(computableFunctions n s).ncard ≤ 2 ^ M`, and `q = k * (M + 2)`. If every function
@@ -794,9 +781,10 @@ theorem card_le_two_mul_filter_notMem_succinctMCSP {n s k M : ℕ} (hk : 1 ≤ k
     (hf : ∀ g ∈ computableFunctions n s,
       k * (Finset.univ.filter fun x => g x = f x).card ≤ (k - 1) * 2 ^ n) :
     Fintype.card (Fin (k * (M + 2)) → BitString n) ≤
-      2 * (Finset.univ.filter fun ω : Fin (k * (M + 2)) → BitString n =>
-        SuccinctMCSP.Instance.ofFunction f (Finset.univ.image ω) s ∉ SuccinctMCSP).card := by
+      2 * {ω : Fin (k * (M + 2)) → BitString n |
+        SuccinctMCSP.Instance.ofFunction f (Finset.univ.image ω) s ∉ SuccinctMCSP}.ncard := by
   classical
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   have hfin := (computableFunctions n s).toFinite
   set q := k * (M + 2)
   let BadFor (g : BooleanFunction n) : Finset (Fin q → BitString n) :=
@@ -835,7 +823,6 @@ theorem card_le_two_mul_filter_notMem_succinctMCSP {n s k M : ℕ} (hk : 1 ≤ k
   dsimp only [Bad] at h2Bad
   omega
 
-open Classical in
 /-- **Seed selection for the Oliveira–Santhanam reduction**
 [OliveiraSanthanam2018, Section 3.1, proof of Lemma 16, p. 14]. If `s₁ n ≤ s₂ n` and
 `(computableFunctions n (s₂ n)).ncard ≤ 2 ^ M`, there are `2 ^ n` tuples of `k n * (M + 2)` inputs
@@ -858,9 +845,10 @@ theorem exists_seeds_approxMCSP {s₁ s₂ k : ℕ → ℕ} {n M : ℕ}
     Finset.univ.filter fun ω => SuccinctMCSP.Instance.ofFunction
       ((MCSP.truthTable n).symm T) (Finset.univ.image ω) (s₂ n) ∉ SuccinctMCSP
   have hgood (T : BitString (2 ^ n)) (hT : List.ofFn T ∈ ApproxMCSP.noSet s₂ k) :
-      Fintype.card (Fin q → BitString n) ≤ 2 * (good T).card :=
+      Fintype.card (Fin q → BitString n) ≤ 2 * (good T).card := by
     let h := ApproxMCSP.ofFn_mem_noSet_iff.mp hT
-    card_le_two_mul_filter_notMem_succinctMCSP h.1 hcard h.2
+    simpa only [good, Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using
+      card_le_two_mul_filter_notMem_succinctMCSP h.1 hcard h.2
   have hyes (T : BitString (2 ^ n)) (hT : List.ofFn T ∈ GapMCSP.yesSet s₁) (S) :=
     SuccinctMCSP.ofFunction_mem_of_complexity_le ((GapMCSP.ofFn_mem_yesSet_iff.mp hT).trans hs) S
   rcases Nat.eq_zero_or_pos n with rfl | hn
@@ -926,9 +914,8 @@ theorem exists_formula_separating_approxMCSP_of_agrees
         simpa only [qs, List.length_ofFn, Nat.cast_id] using Nat.mul_le_mul_right B (Nat.le_succ _))
   refine ⟨F, hFleaf.trans hsum, fun T hT => by simp [hFeval T, qs, hyes T hT], fun T hT => ?_⟩
   obtain ⟨j, hj⟩ := hno T hT
-  simp only [hFeval T, decide_eq_false_iff_not, not_forall, qs, List.mem_ofFn, forall_exists_index,
-    forall_apply_eq_imp_iff]
-  exact ⟨j, hj⟩
+  rw [Bool.eq_false_iff, ne_eq, hFeval T, not_forall]
+  exact ⟨(Finset.univ.image (ωs j), s₂ n), fun h => hj (h (List.mem_ofFn.mpr ⟨j, rfl⟩))⟩
 
 /-- **End-to-end Oliveira–Santhanam formula construction for approximate `(1, 1 - 1 / k)-MCSP`
 [OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14].**
@@ -1206,7 +1193,6 @@ theorem card_filter_agreesOn_eq_two_pow (n : ℕ) (S : Finset (BitString n))
     card_filter_forall_mem_eq, Fintype.card_bool, Finset.card_compl]
   simp [BitString]
 
-open Classical in
 /-- **Oliveira–Santhanam Lemma 26 (finite-counting form)**
 [OliveiraSanthanam2018, Section 3.3, Lemma 26, p. 21]: for any fixed subset
 `S : Finset (BitString n)` of distinct `n`-bit inputs and any circuit-size threshold `s`, the number
@@ -1215,10 +1201,12 @@ size at most `s`
 (`SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP`) is at most
 `(computableFunctions n s).ncard * 2 ^ (2 ^ n - S.card)`. -/
 theorem card_filter_ofFunction_mem_succinctMCSP_le (n : ℕ) (S : Finset (BitString n)) (s : ℕ) :
-    (Finset.univ.filter fun T : BitString (2 ^ n) =>
+    {T : BitString (2 ^ n) |
       SuccinctMCSP.Instance.ofFunction
-        ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP).card ≤
+        ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP}.ncard ≤
     (computableFunctions n s).ncard * 2 ^ (2 ^ n - S.card) := by
+  classical
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   have hfin := (computableFunctions n s).toFinite
   let AgreeOn (g : BooleanFunction n) :=
     Finset.univ.filter fun T : BitString (2 ^ n) => ∀ y ∈ S, (MCSP.truthTable n).symm T y = g y
@@ -1236,7 +1224,6 @@ theorem card_filter_ofFunction_mem_succinctMCSP_le (n : ℕ) (S : Finset (BitStr
     _ = (computableFunctions n s).ncard * 2 ^ (2 ^ n - S.card) := by
         rw [Finset.sum_const, smul_eq_mul, Set.ncard_eq_toFinset_card _ hfin]
 
-open Classical in
 /-- **Oliveira–Santhanam Lemma 26 (exponential-tail form)**
 [OliveiraSanthanam2018, Section 3.3, Lemma 26, p. 21]: if `(computableFunctions n s).ncard ≤ 2 ^ M`
 (in particular for `M = computableFunctionsLogBound n s`) and `M + r ≤ S.card`, then at most
@@ -1247,9 +1234,9 @@ with a circuit of size at most `s` on `S`). -/
 theorem card_filter_ofFunction_mem_succinctMCSP_le_two_pow
     {n s M r : ℕ} {S : Finset (BitString n)}
     (hcard : (computableFunctions n s).ncard ≤ 2 ^ M) (hS : M + r ≤ S.card) :
-    (Finset.univ.filter fun T : BitString (2 ^ n) =>
+    {T : BitString (2 ^ n) |
       SuccinctMCSP.Instance.ofFunction
-        ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP).card ≤
+        ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP}.ncard ≤
     2 ^ (2 ^ n - r) := by
   have hScard : S.card ≤ 2 ^ n := (Finset.card_le_univ S).trans (by simp [BitString])
   calc _ ≤ (computableFunctions n s).ncard * 2 ^ (2 ^ n - S.card) :=
@@ -1265,7 +1252,6 @@ the zero-error average-case formula magnification of
 def avgCaseMCSPQueryEncLength (n s r : ℕ) : ℕ :=
   SuccinctMCSP.ofFunctionEncLength n (computableFunctionsLogBound n s + r) s
 
-open Classical in
 /-- **Zero-error average-case formula projection for a given sample set `S`**
 ([OliveiraSanthanam2018, Section 3.3, Lemma 26 and Theorem 27, p. 21]).
 If `L : Language Bool` agrees with `SuccinctMCSP` along `SuccinctMCSP.enc` and
@@ -1291,13 +1277,13 @@ theorem exists_formula_zero_error_average_case_of_sample
   obtain ⟨F, hFeval, hFleaf⟩ :=
     exists_formula_ofFunction_SuccinctMCSP_of_agrees hag n S (s n)
   refine ⟨F, hFleaf, fun T hyes => ?_, ?_⟩
-  · simp only [hFeval T, decide_eq_true_eq]
+  · rw [hFeval T]
     exact SuccinctMCSP.ofFunction_mem_of_complexity_le (GapMCSP.ofFn_mem_yesSet_iff.mp hyes) S
-  · simpa only [hFeval, decide_eq_true_eq] using
-      card_filter_ofFunction_mem_succinctMCSP_le_two_pow
-        (card_computableFunctions_le_two_pow n (s n)) hS
+  · have hbound := card_filter_ofFunction_mem_succinctMCSP_le_two_pow
+      (card_computableFunctions_le_two_pow n (s n)) hS
+    rw [← Set.toFinset_ofPred, ← Set.ncard_eq_toFinset_card']
+    simpa only [hFeval] using hbound
 
-open Classical in
 /-- **Zero-error average-case formula projection at exact query length `avgCaseMCSPQueryEncLength`**
 [OliveiraSanthanam2018, Section 3.3, Theorem 27, p. 21].
 Whenever `computableFunctionsLogBound n (s n) + r ≤ 2 ^ n`, choosing a subset
@@ -1320,7 +1306,6 @@ theorem exists_formula_zero_error_average_case_of_agrees
   rw [avgCaseMCSPQueryEncLength, ← hScard]
   exact exists_formula_zero_error_average_case_of_sample hag S hScard.ge
 
-open Classical in
 /-- **Zero-error average-case formula projection for `SuccinctMCSP.enc '' SuccinctMCSP`**
 [OliveiraSanthanam2018, Section 3.3, Theorem 27, p. 21]. -/
 theorem exists_formula_zero_error_average_case_of_succinctMCSP
@@ -1337,7 +1322,6 @@ theorem exists_formula_zero_error_average_case_of_succinctMCSP
   exists_formula_zero_error_average_case_of_agrees
     (fun _ => SuccinctMCSP.enc.injective.mem_set_image.symm) ht
 
-open Classical in
 /-- **Contrapositive zero-error average-case formula magnification (Oliveira–Santhanam Theorem 27 at
 a single input length `n`)** [OliveiraSanthanam2018, Section 3.3, Theorem 27, p. 21].
 If `computableFunctionsLogBound n (s n) + r ≤ 2 ^ n` and every De Morgan formula `F` on `2 ^ n`
@@ -1360,7 +1344,6 @@ theorem lt_formulaSize_succinctMCSP_of_zero_error_average_case
     exists_formula_zero_error_average_case_of_succinctMCSP ht
   exact (hhard F hyes hcard).trans_le hFleaf
 
-open Classical in
 /-- **One-sided zero-error average-case formula magnification (Oliveira–Santhanam Theorem 27, for
 `SuccinctMCSP`)**
 [OliveiraSanthanam2018, Section 3.3, Theorem 27, p. 21; compare Section 1.2, Theorem 5, p. 8].
@@ -1388,7 +1371,6 @@ theorem not_succinctMCSP_mem_FormulaPolyOn_of_zero_error_average_case_hard
     exists_formula_zero_error_average_case_of_agrees hag ht
   exact (hn F hyes hcard).not_ge (hFleaf.trans (hL _))
 
-open Classical in
 /-- **One-sided zero-error average-case formula magnification (Oliveira–Santhanam Theorem 27,
 `NP ⊄ Formula[poly]`)**
 [OliveiraSanthanam2018, Section 3.3, Theorem 27, p. 21; compare Section 1.2, Theorem 5, p. 8].

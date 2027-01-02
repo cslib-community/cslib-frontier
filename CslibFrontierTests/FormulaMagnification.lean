@@ -126,9 +126,9 @@ example :
     (Finset.univ.filter fun T : BitString (2 ^ 1) =>
       ∀ y ∈ ({![false]} : Finset (BitString 1)),
         (MCSP.truthTable 1).symm T y = y 0).card = 2 ∧
-    (Finset.univ.filter fun T : BitString (2 ^ 1) =>
+    {T : BitString (2 ^ 1) |
       SuccinctMCSP.Instance.ofFunction
-        ((MCSP.truthTable 1).symm T) Finset.univ 0 ∈ SuccinctMCSP).card ≤ 2 ∧
+        ((MCSP.truthTable 1).symm T) Finset.univ 0 ∈ SuccinctMCSP}.ncard ≤ 2 ∧
     computableFunctionsLogBound 2 3 = 36 ∧
     computableFunctionsLogBound 4 0 + 1 ≤ 2 ^ 4 := by
   have hle := card_filter_ofFunction_mem_succinctMCSP_le 1 Finset.univ 0
@@ -139,7 +139,6 @@ example :
     by simpa using card_filter_agreesOn_eq_two_pow 1 {![false]} (fun x => x 0),
     hle.trans card_computableFunctions_one_zero_le, by decide, by decide⟩
 
-open Classical in
 example :
     ∃ F : Formula signature (2 ^ 4),
       F.leafSize ≤
@@ -154,13 +153,12 @@ example :
 
 -- Direct check of `exists_formula_ofFunction_SuccinctMCSP_of_agrees` with an explicit agreeing
 -- language (`SuccinctMCSP.enc '' SuccinctMCSP`).
-open Classical in
 example :
     ∃ F : Formula signature (2 ^ 1),
       (∀ T : BitString (2 ^ 1),
-        F.eval interpretation T =
-          decide (SuccinctMCSP.Instance.ofFunction
-            ((MCSP.truthTable 1).symm T) Finset.univ 0 ∈ SuccinctMCSP)) ∧
+        F.eval interpretation T = true ↔
+          SuccinctMCSP.Instance.ofFunction
+            ((MCSP.truthTable 1).symm T) Finset.univ 0 ∈ SuccinctMCSP) ∧
       F.leafSize ≤
         formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
           (SuccinctMCSP.ofFunctionEncLength 1 (Finset.univ : Finset (BitString 1)).card 0)) :=

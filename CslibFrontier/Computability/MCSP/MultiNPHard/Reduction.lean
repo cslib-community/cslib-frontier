@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.Randomized
 public import CslibFrontier.Computability.MCSP.Multi
 public import CslibFrontier.Computability.MCSP.MultiNPHard.WindowCount
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.ApproxReduction
+public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import Mathlib.Data.List.GetD
@@ -282,12 +283,13 @@ theorem reduce_mem_of_yes {x : SetCoverInstance} (hyes : x ∈ (GapSetCover 3).y
     (Nat.sub_le _ _).trans (le_min (hcard ▸ hopt) hCt)
   omega
 
-open scoped Classical in
 /-- **Soundness, as a count of tables.** For a no-instance of `GapSetCover 3`, at most a third of
 the tables give a yes-instance of Multi-MCSP. -/
 theorem three_mul_card_ofTable_mem_le {S : SetSystem} {k : ℕ}
     (hno : (⟨S, k⟩ : SetCoverInstance) ∈ (GapSetCover 3).no) :
-    3 * #{T : Fin (2 ^ arity S) → Bool | ofTable S k T ∈ MultiMCSP I} ≤ 2 ^ 2 ^ arity S := by
+    3 * {T : Fin (2 ^ arity S) → Bool | ofTable S k T ∈ MultiMCSP I}.ncard ≤ 2 ^ 2 ^ arity S := by
+  classical
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   obtain ⟨hcov, hopt', hk1⟩ := mem_no_iff.mp hno
   dsimp only at hcov hopt' hk1
   -- The optimum is at most the number of sets, so `min k t = k`.
@@ -347,11 +349,12 @@ theorem two_pow_arity_le_seedLength (x : SetCoverInstance) :
   exact (two_pow_arity_le x.system).trans
     (Nat.mul_le_mul_left 64 (Nat.pow_le_pow_left (by simp only [bound]; omega) 6))
 
-open scoped Classical in
 /-- At most a third of the random strings give a yes-instance on a no-instance. -/
 theorem three_mul_card_reduce_mem_le {x : SetCoverInstance} (hno : x ∈ (GapSetCover 3).no)
     {q : ℕ} (hq : 2 ^ arity x.system ≤ q) :
-    3 * #{r : Fin q → Bool | reduce (x, List.ofFn r) ∈ MultiMCSP I} ≤ 2 ^ q := by
+    3 * {r : Fin q → Bool | reduce (x, List.ofFn r) ∈ MultiMCSP I}.ncard ≤ 2 ^ q := by
+  classical
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   obtain ⟨S, k⟩ := x
   have hS := ground_ne_nil_of_mem_no hno
   -- The table is the first `2^p` bits of the random string.
@@ -361,12 +364,16 @@ theorem three_mul_card_reduce_mem_le {x : SetCoverInstance} (hno : x ∈ (GapSet
     simpa only [g, reduce_of_ground_ne_nil hS, List.getD_eq_getElem?_getD,
       List.getElem?_take_of_lt, Fin.is_lt, List.getElem?_ofFn, ↓reduceDIte,
       Option.getD_some] using BitString.card_filter_take hq g
+  have htable : 3 * #{T : Fin (2 ^ arity S) → Bool | ofTable S k T ∈ MultiMCSP I} ≤
+      2 ^ 2 ^ arity S := by
+    simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using
+      three_mul_card_ofTable_mem_le (I := I) hno
   rw [hcard]
   calc 3 * (2 ^ (q - 2 ^ arity S) * #{T : Fin (2 ^ arity S) → Bool | ofTable S k T ∈ MultiMCSP I})
       = 2 ^ (q - 2 ^ arity S) * (3 * #{T : Fin (2 ^ arity S) → Bool |
           ofTable S k T ∈ MultiMCSP I}) := by ring
     _ ≤ 2 ^ (q - 2 ^ arity S) * 2 ^ 2 ^ arity S :=
-        Nat.mul_le_mul_left _ (three_mul_card_ofTable_mem_le hno)
+        Nat.mul_le_mul_left _ htable
     _ = 2 ^ q := by rw [← pow_add, Nat.sub_add_cancel hq]
 
 /-- **The randomized reduction, given its running time.** If `reduce` runs in polynomial time,
@@ -387,8 +394,9 @@ theorem rpReducible_of_computableInPolyTime
     ⟨seedLength, reduce, hpoly, fun x hyes r => ?_, fun x hno => ?_⟩
   · exact Set.mem_inter (reduce_mem_of_yes hyes _) (reduce_positive _)
   · set q := seedLength.eval (encSetCover x).length
-    have hbad : 3 * #{r : Fin q → Bool | reduce (x, List.ofFn r) ∈ MultiMCSP I} ≤ 2 ^ q :=
-      three_mul_card_reduce_mem_le hno (two_pow_arity_le_seedLength x)
+    have hbad : 3 * #{r : Fin q → Bool | reduce (x, List.ofFn r) ∈ MultiMCSP I} ≤ 2 ^ q := by
+      simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using
+        three_mul_card_reduce_mem_le (I := I) hno (two_pow_arity_le_seedLength x)
     have hsplit : #{r : Fin q → Bool | reduce (x, List.ofFn r) ∈ MultiMCSP I} +
         #{r : Fin q → Bool | reduce (x, List.ofFn r) ∉ MultiMCSP I} = 2 ^ q := by
       rw [card_filter_add_card_filter_not, card_univ, Fintype.card_fun, Fintype.card_bool,

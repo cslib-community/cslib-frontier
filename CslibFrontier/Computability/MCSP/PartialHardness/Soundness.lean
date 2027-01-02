@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.PartialHardness.Knowledge
+public import Mathlib.Data.Set.Card
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Combinatorics.WeightedTail
@@ -294,7 +295,6 @@ private theorem log_le_of_parts {l2 l3 Q η g γ X lam θ s L M n Bt : ℝ} (hl2
   rw [h2]
   linarith
 
-open scoped Classical in
 /-- **No soundness of the CMMSA table.** Let `k` be odd, `0 ≤ δ₀ ≤ 1 / 2` with
 `(1 - 2 δ₀) ^ k ≤ 1 / (2 Δ ²)`, and `g (log 2 - H(δ₀)) > 8 (1 + 2 / P) log 2`, that is
 `g > 8 (1 + 2 / P) / (1 - H₂(δ₀))` with the binary entropy `H₂` in bits. There is a constant `λ₀`
@@ -311,8 +311,9 @@ theorem three_mul_card_toInstance_mem_PartialMCSP_le (Δ k P : ℕ) (hP : 0 < P)
     ∃ lam₀ : ℕ, ∀ I ∈ (GapCMMSA Δ g 1).no, ∀ N : ℕ, I.formulas.length ≤ N →
       I.weights.length ≤ N → (∀ w ∈ I.weights, w ≤ N) →
       ∀ lam, lam₀ * (N + 1) ^ 2 ≤ lam →
-        3 * #{f : VarFunctions I lam | toInstance I Δ k lam P f ∈ PartialMCSP} ≤
+        3 * {f : VarFunctions I lam | toInstance I Δ k lam P f ∈ PartialMCSP}.ncard ≤
           Fintype.card (VarFunctions I lam) := by
+  classical
   have hl2 : 0 < Real.log 2 := Real.log_pos one_lt_two
   have hP' : (0 : ℝ) < P := by exact_mod_cast hP
   have hQ : 0 < 1 + 2 / (P : ℝ) := by positivity
@@ -439,6 +440,7 @@ theorem three_mul_card_toInstance_mem_PartialMCSP_le (Δ k P : ℕ) (hP : 0 < P)
   have hlog := log_le_of_parts hl2.le hη rfl hMr hM1 hM2 hM3 hn' hBθ
   rw [hγ] at hc0 hlog
   have hfin := (computableFunctions (inputLength I Δ k lam) (sizeThreshold I lam P)).toFinite
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   exact three_mul_card_le_of_log_le hI hk hΔ hδ₀ hδ₀' hkδ hfin.toFinset
     (by rw [← Set.ncard_eq_toFinset_card _ hfin]; exact card_computableFunctions_le_two_pow _ _)
     (fun f => toInstance I Δ k lam P f ∈ PartialMCSP)

@@ -295,7 +295,7 @@ example : ∃ lam₀ : ℕ,
     ∀ I ∈ (GapCMMSA 1 (25 * Real.log 2 / (Real.log 2 - Real.binEntropy (1 / 4))) 1).no,
       ∀ N : ℕ, I.formulas.length ≤ N → I.weights.length ≤ N → (∀ w ∈ I.weights, w ≤ N) →
         ∀ lam, lam₀ * (N + 1) ^ 2 ≤ lam →
-          3 * #{f : VarFunctions I lam | toInstance I 1 1 lam 1 f ∈ PartialMCSP} ≤
+          3 * {f : VarFunctions I lam | toInstance I 1 1 lam 1 f ∈ PartialMCSP}.ncard ≤
             Fintype.card (VarFunctions I lam) := by
   have hγ : 0 < Real.log 2 - Real.binEntropy (1 / 4) :=
     sub_pos.2 (Real.binEntropy_lt_log_two.2 (by norm_num))
