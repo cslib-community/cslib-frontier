@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NoncommutativeRank.ShrunkSubspace
 public import CslibFrontier.Init
-import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker -- shake: keep
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank -- shake: keep
 
 /-!
@@ -68,9 +66,7 @@ into `B^{[d * d']}`, and the concrete `3 × 3` skew-symmetric separation witness
 Builds on `CslibFrontier/Foundations/LinearAlgebra/Matrix/Rank.lean` (Samuel Schlesinger,
 Karn Seth, Sam McGuire), `CslibFrontier/Foundations/LinearAlgebra/Matrix/Kronecker.lean`
 (Karn Seth), `CslibFrontier/Foundations/LinearAlgebra/Matrix/KroneckerRank.lean`
-(Samuel Schlesinger), `CslibFrontier/Foundations/LinearAlgebra/Matrix/PolynomialDegree.lean`
-(Mayank Rathee), `CslibFrontier/Foundations/Algebra/Polynomial/RootCount.lean`
-(Erik Demaine, Samuel Schlesinger), and `CslibFrontier/Foundations/LinearAlgebra/FinrankMap.lean`
+(Samuel Schlesinger), and `CslibFrontier/Foundations/LinearAlgebra/FinrankMap.lean`
 (Daniel M. Borkhus, Samuel Schlesinger).
 -/
 
@@ -78,7 +74,7 @@ public section
 
 namespace Cslib.NoncommutativeRank
 
-open Matrix Polynomial
+open Matrix
 open scoped BigOperators Kronecker
 
 /-! ### Second generalized Wong sequence: monotonicity and stabilization -/
@@ -413,59 +409,20 @@ theorem exists_add_smul_rank_gt_of_not_wongSeqLimit_le (A₀ C : Matrix α α K)
     (hcard : ((A₀.rank + 1 : ℕ) : ℕ∞) < ENat.card K) :
     ∃ t : K, A₀.rank < (A₀ + t • C).rank := by
   obtain ⟨l, _, c, hescape⟩ := exists_escaping_wongPreChain (fun _ : Unit => C) A₀ hnot
-  obtain ⟨w, hli⟩ := Cslib.ForMathlib.Matrix.linearIndependent_snoc_of_not_mem_range A₀ hescape
-  let col0 : Fin (A₀.rank + 1) → (α → K) := Fin.snoc (fun j => A₀ *ᵥ w j) c.out
-  let col1 : Fin (A₀.rank + 1) → (α → K) := Fin.snoc (fun j => C *ᵥ w j) 0
-  let B0 : Matrix α (Fin (A₀.rank + 1)) K := Matrix.of fun x k => col0 k x
-  obtain ⟨row', hdet0'⟩ := Cslib.ForMathlib.Matrix.exists_row_submatrix_det_ne_zero B0
-    ((show B0.col = col0 from rfl) ▸ hli)
-  let d : Fin (A₀.rank + 1) → ℕ := Fin.snoc (fun _ => 1) 0
-  let N : Matrix (Fin (A₀.rank + 1)) (Fin (A₀.rank + 1)) K[X] := Matrix.of fun a k =>
-    if k.val < A₀.rank then
-      Polynomial.C (col0 k (row' a)) - Polynomial.C (col1 k (row' a)) * Polynomial.X
-    else Polynomial.C (col0 k (row' a))
-  have hp_deg : N.det.natDegree ≤ A₀.rank := by
-    simpa [Fin.sum_univ_castSucc, d] using Cslib.ForMathlib.Matrix.natDegree_det_le_sum N d
-      fun a k => Fin.lastCases (by simp [N, d]) (fun j => by
-        simp only [N, d, Matrix.of_apply, Fin.val_castSucc, j.isLt, ↓reduceIte, Fin.snoc_castSucc]
-        exact (Polynomial.natDegree_sub_le _ _).trans (max_le (by simp)
-          ((Polynomial.natDegree_C_mul_le _ _).trans Polynomial.natDegree_X_le))) k
-  have hp0 : (Polynomial.evalRingHom 0) N.det ≠ 0 := by
-    have hmap0 : (Polynomial.evalRingHom 0).mapMatrix N = B0.submatrix row' id :=
-      Matrix.ext fun a k =>
-        Fin.lastCases (by simp [N, B0]) (fun j => by simp [N, B0, j.isLt]) k
-    exact (RingHom.map_det (Polynomial.evalRingHom 0) N).symm ▸ hmap0.symm ▸ hdet0'
-  have hq_deg : (Polynomial.X * N.det).natDegree ≤ A₀.rank + 1 := Polynomial.natDegree_mul_le.trans
-    ((Nat.add_le_add Polynomial.natDegree_X_le hp_deg).trans_eq (Nat.add_comm 1 A₀.rank))
-  obtain ⟨t, htq⟩ := Cslib.ForMathlib.Polynomial.exists_eval_ne_zero_of_natDegree_lt_card
-    (mul_ne_zero Polynomial.X_ne_zero fun h0 => hp0 (by simp [h0]))
-    (lt_of_le_of_lt (Nat.cast_le.mpr hq_deg) hcard)
-  let vLast : α → K := (-(t ^ l))⁻¹ • ∑ j : Fin l, t ^ j.val • c.vec j
-  have hvLast : (A₀ - t • C) *ᵥ vLast = c.out := by
-    have ht0 : t ≠ 0 := fun h0 => htq (by simp [h0])
-    simp only [vLast, Matrix.mulVec_smul, wongChain_telescope A₀ C c t, smul_smul,
-      inv_mul_cancel₀ (neg_ne_zero.mpr (pow_ne_zero l ht0)), one_smul]
-  let Vmat : Matrix α (Fin (A₀.rank + 1)) K :=
-    Matrix.of fun x k => Fin.snoc (α := fun _ => _) w vLast k x
-  have hsub_eq :
-      ((A₀ - t • C) * Vmat).submatrix row' id = (Polynomial.evalRingHom t).mapMatrix N := by
-    ext a k
-    change ((A₀ - t • C) *ᵥ Fin.snoc (α := fun _ => α → K) w vLast k) (row' a) = _
-    refine Fin.lastCases (by simp [hvLast, N, col0]) (fun j => ?_) k
-    simp only [RingHom.mapMatrix_apply, Matrix.map_apply, Fin.snoc_castSucc, Matrix.sub_mulVec,
-      Matrix.smul_mulVec, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, N, Matrix.of_apply,
-      Fin.val_castSucc, j.isLt, ↓reduceIte, col0, col1, Polynomial.coe_evalRingHom,
-      Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
-    ring
-  have heval : ((Polynomial.evalRingHom t).mapMatrix N).det ≠ 0 :=
-    (RingHom.map_det (Polynomial.evalRingHom t) N).symm ▸
-      fun h0 => htq (by simp [show N.det.eval t = 0 from h0])
-  refine ⟨-t, ?_⟩
-  rw [neg_smul, ← sub_eq_add_neg]
-  exact (Nat.lt_succ_self A₀.rank).trans_le <|
-    (show A₀.rank + 1 = (((A₀ - t • C) * Vmat).submatrix row' id).rank by
-      rw [hsub_eq, Matrix.rank_of_det_ne_zero heval, Fintype.card_fin]).trans_le
-      ((Matrix.rank_submatrix_le_of_finite_width _ _ _).trans (Matrix.rank_mul_le_left _ _))
+  obtain ⟨t, ht0, ht⟩ := exists_eval_pencil_rank_gt A₀ (-C) c.out hescape {0}
+    (fun t => t⁻¹ • (-(t⁻¹ ^ l))⁻¹ • ∑ j : Fin l, (t⁻¹) ^ j.val • c.vec j)
+    (fun t hmem => by
+      have ht0 : t ≠ 0 := by simpa using hmem
+      have hfac : t • A₀ + (-C) = t • (A₀ - t⁻¹ • C) := by
+        rw [smul_sub, smul_smul, mul_inv_cancel₀ ht0, one_smul, sub_eq_add_neg]
+      rw [hfac, Matrix.smul_mulVec, Matrix.mulVec_smul, Matrix.mulVec_smul,
+        wongChain_telescope A₀ C c t⁻¹, smul_smul, mul_inv_cancel₀ ht0, one_smul, smul_smul,
+        inv_mul_cancel₀ (neg_ne_zero.mpr (pow_ne_zero l (inv_ne_zero ht0))), one_smul])
+    (by simpa using hcard)
+  have ht0' : t ≠ 0 := by simpa using ht0
+  have hfac : t • A₀ + (-C) = t • (A₀ + (-t⁻¹) • C) := by
+    rw [smul_add, smul_smul, mul_neg, mul_inv_cancel₀ ht0', neg_one_smul]
+  exact ⟨-t⁻¹, ht.trans_le (hfac ▸ Matrix.rank_smul_le t _)⟩
 
 /-- **IKQS Fact 11 / IQS Fact 2.2 (full equivalence)** over any field with `|K| > |α|`:
 some linear combination `A₀ + t • C` exceeds `A₀.rank` if and only if the second Wong limit of `C`
@@ -873,47 +830,24 @@ theorem ncRank_skewSym3 : ncRank (skewSym3 K) = 3 := by
 the block matrix `[[S₀, S₂], [S₁, S₀]]`. -/
 theorem blowUpRank_skewSym3_two : blowUpRank (skewSym3 K) 2 2 = 6 := by
   refine le_antisymm (by simpa using blowUpRank_le_left (skewSym3 K) 2 2) ?_
-  let T : Fin 3 → Matrix (Fin 2) (Fin 2) K := fun i =>
-    match i with
-    | ⟨0, _⟩ => !![1, 0; 0, 1]
-    | ⟨1, _⟩ => !![0, 0; 1, 0]
-    | ⟨2, _⟩ => !![0, 1; 0, 0]
-  have hinj : LinearMap.ker (blowUp (skewSym3 K) T).mulVecLin = ⊥ := by
-    rw [eq_bot_iff]
-    intro v hv
-    have h : ∀ (a : Fin 2) (x : Fin 3), (blowUp (skewSym3 K) T *ᵥ v) (a, x) = 0 := fun a x =>
-      congrFun hv (a, x)
-    have h00 : v (0, 1) = 0 := by
-      simpa [Matrix.mulVec, dotProduct, blowUp_apply, T, Fintype.sum_prod_type, Fin.sum_univ_two,
-        Fin.sum_univ_three] using h 0 0
-    have h01 : -v (0, 0) + v (1, 2) = 0 := by
-      simpa [Matrix.mulVec, dotProduct, blowUp_apply, T, Fintype.sum_prod_type, Fin.sum_univ_two,
-        Fin.sum_univ_three] using h 0 1
-    have h02 : -v (1, 1) = 0 := by
-      simpa [Matrix.mulVec, dotProduct, blowUp_apply, T, Fintype.sum_prod_type, Fin.sum_univ_two,
-        Fin.sum_univ_three] using h 0 2
-    have h10 : v (0, 2) + v (1, 1) = 0 := by
-      simpa [Matrix.mulVec, dotProduct, blowUp_apply, T, Fintype.sum_prod_type, Fin.sum_univ_two,
-        Fin.sum_univ_three] using h 1 0
-    have h11 : -v (1, 0) = 0 := by
-      simpa [Matrix.mulVec, dotProduct, blowUp_apply, T, Fintype.sum_prod_type, Fin.sum_univ_two,
-        Fin.sum_univ_three] using h 1 1
-    have h12 : -v (0, 0) = 0 := by
-      simpa [Matrix.mulVec, dotProduct, blowUp_apply, T, Fintype.sum_prod_type, Fin.sum_univ_two,
-        Fin.sum_univ_three] using h 1 2
-    have hv00 : v (0, 0) = 0 := neg_eq_zero.mp h12
-    have hv11 : v (1, 1) = 0 := neg_eq_zero.mp h02
-    have hv10 : v (1, 0) = 0 := neg_eq_zero.mp h11
-    have hv02 : v (0, 2) = 0 := by simpa [hv11] using h10
-    have hv12 : v (1, 2) = 0 := by simpa [hv00] using h01
+  let T : Fin 3 → Matrix (Fin 2) (Fin 2) K :=
+    ![!![1, 0; 0, 1], !![0, 0; 1, 0], !![0, 1; 0, 0]]
+  let inv (w : Fin 2 × Fin 3 → K) : Fin 2 × Fin 3 → K
+    | (0, 0) => -w (1, 2)
+    | (0, 1) => w (0, 0)
+    | (0, 2) => w (1, 0) + w (0, 2)
+    | (1, 0) => -w (1, 1)
+    | (1, 1) => -w (0, 2)
+    | (1, 2) => w (0, 1) - w (1, 2)
+  have hinv (v : Fin 2 × Fin 3 → K) : inv (blowUp (skewSym3 K) T *ᵥ v) = v := by
     funext ⟨a, x⟩
-    fin_cases a <;> fin_cases x
-    · exact hv00
-    · exact h00
-    · exact hv02
-    · exact hv10
-    · exact hv11
-    · exact hv12
+    fin_cases a <;> fin_cases x <;>
+      simp [inv, Matrix.mulVec, dotProduct, blowUp_apply, T, Fintype.sum_prod_type,
+        Fin.sum_univ_two, Fin.sum_univ_three]
+  have hinj : LinearMap.ker (blowUp (skewSym3 K) T).mulVecLin = ⊥ :=
+    LinearMap.ker_eq_bot.mpr fun v₁ v₂ h => by
+      rw [← hinv v₁, ← hinv v₂]
+      exact congrArg inv h
   have hrk : (blowUp (skewSym3 K) T).rank = 6 := by
     have hrn := LinearMap.finrank_range_add_finrank_ker (blowUp (skewSym3 K) T).mulVecLin
     rw [Matrix.finrank_range_mulVecLin, hinj, finrank_bot, add_zero,
