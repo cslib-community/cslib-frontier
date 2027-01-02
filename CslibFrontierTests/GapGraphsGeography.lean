@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 
 import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography
+import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography.Restricted
 import CslibFrontier.Computability.Complexity.Problems.CliqueCover
 import CslibFrontier.Computability.Complexity.Problems.FeedbackArcSetGap
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEndpoints
@@ -24,7 +25,8 @@ vertex cover, hitting set, set cover, and feedback vertex and arc sets at the co
 hardness theorems. Small instances of Generalized Geography won and lost by the first player,
 including undeclared targets and revisits. The fixtures also cover members and non-members of
 `TQBFCNF`, including a formula with a free variable, and their images under the reduction to
-Generalized Geography.
+Generalized Geography and to Restricted Generalized Geography, for either player, including
+formulas without clauses and with an empty clause.
 -/
 
 set_option linter.privateModule false
@@ -395,6 +397,43 @@ example :
   ⟨(GeneralizedGeography.reduce_mem_iff _).2 mem_TQBFCNF_ex,
     fun h => notMem_TQBFCNF_all ((GeneralizedGeography.reduce_mem_iff _).1 h),
     fun h => notMem_TQBFCNF_free ((GeneralizedGeography.reduce_mem_iff _).1 h)⟩
+
+example :
+    RestrictedGeography.reduce false ⟨[(0, 1)], [[(0, true)]]⟩ ∈ RestrictedGeography ∧
+    RestrictedGeography.reduce true ⟨[(0, 1)], [[(0, true)]]⟩ ∈ RestrictedGeographySecond ∧
+    RestrictedGeography.reduce false ⟨[(0, 1)], [[(1, true)]]⟩ ∉ RestrictedGeography ∧
+    RestrictedGeography.reduce true ⟨[(0, 1)], [[(2, false)]]⟩ ∉ RestrictedGeographySecond :=
+  ⟨(RestrictedGeography.reduce_false_mem_RestrictedGeography_iff _).2 mem_TQBFCNF_ex,
+    (RestrictedGeography.reduce_true_mem_RestrictedGeographySecond_iff _).2 mem_TQBFCNF_ex,
+    fun h => notMem_TQBFCNF_all
+      ((RestrictedGeography.reduce_false_mem_RestrictedGeography_iff _).1 h),
+    fun h => notMem_TQBFCNF_free
+      ((RestrictedGeography.reduce_true_mem_RestrictedGeographySecond_iff _).1 h)⟩
+
+/-- `∃ x₀, ∀ x₁, ⊤`, without clauses, is true. -/
+private theorem mem_TQBFCNF_nil :
+    (⟨[(0, 1)], []⟩ : PrenexCNF) ∈ TQBFCNF := by
+  rw [mk_mem_TQBFCNF, mem_TQBF]
+  decide
+
+/-- `∃ x₀, ∀ x₁, ⊥`, with an empty clause, is false. -/
+private theorem notMem_TQBFCNF_empty :
+    (⟨[(0, 1)], [[]]⟩ : PrenexCNF) ∉ TQBFCNF := by
+  rw [mk_mem_TQBFCNF, mem_TQBF]
+  decide
+
+-- Formulas without clauses or with an empty clause go to fixed restricted instances.
+example :
+    RestrictedGeography.reduce false ⟨[(0, 1)], []⟩ ∈ RestrictedGeography ∧
+    RestrictedGeography.reduce true ⟨[(0, 1)], []⟩ ∈ RestrictedGeographySecond ∧
+    RestrictedGeography.reduce false ⟨[(0, 1)], [[]]⟩ ∉ RestrictedGeography ∧
+    RestrictedGeography.reduce true ⟨[(0, 1)], [[]]⟩ ∉ RestrictedGeographySecond :=
+  ⟨(RestrictedGeography.reduce_false_mem_RestrictedGeography_iff _).2 mem_TQBFCNF_nil,
+    (RestrictedGeography.reduce_true_mem_RestrictedGeographySecond_iff _).2 mem_TQBFCNF_nil,
+    fun h => notMem_TQBFCNF_empty
+      ((RestrictedGeography.reduce_false_mem_RestrictedGeography_iff _).1 h),
+    fun h => notMem_TQBFCNF_empty
+      ((RestrictedGeography.reduce_true_mem_RestrictedGeographySecond_iff _).1 h)⟩
 
 /-- `encGeneralizedGeography` exposes global `fun_prop` lemmas for projections and constructor. -/
 example : ComputableInPolyTime (fun x : GeneralizedGeographyInstance => x.graph)
