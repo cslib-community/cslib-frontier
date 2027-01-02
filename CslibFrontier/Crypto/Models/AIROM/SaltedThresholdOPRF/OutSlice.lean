@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.Defs
+public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.OracleFactor
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.SliceTrack
 import Mathlib.Tactic.Linarith
 
@@ -42,6 +43,8 @@ consumed by `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.BFROM`.
   bridge.
 * `Cslib.Crypto.AIROM.SaltedThresholdOPRF.abs_cylinderAcc_oprfLoop_sub_le`: `cylinderAcc`
   difference bound between real and ideal loops on an unfixed salt `a`.
+* `Cslib.Crypto.AIROM.SaltedThresholdOPRF.exists_extractOutLog_getElem?_of_any`: index witness in
+  `extractOutLog a log` for any logged salt-`a` `.hashOut` query within length `N`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedThresholdOPRF
@@ -585,6 +588,21 @@ public theorem sum_toReal_plantOutSlice_eq [Fintype Salt] [DecidableEq Salt]
   conv_lhs => rw [← hpmf]
   exact sum_toReal_bind_map_eq O.toPMF (uniformOracle (X × G) (OPRFOReply G Out))
     (plantOutSlice a) φ
+
+omit [AddCommGroup G] in
+/-- If a salt-`a` `.hashOut` query `(xStar, target)` appears in `log` and
+`(extractOutLog a log).length <= N`, some index `idxOut : Fin N` witnesses
+`(extractOutLog a log)[idxOut.val]? = some (xStar, target)`. -/
+public theorem exists_extractOutLog_getElem?_of_any [DecidableEq Salt] [DecidableEq X]
+    [DecidableEq G] (a : Salt)
+    (log : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out))
+    (xStar : X) (target : G) {N : ℕ} (hlen : (extractOutLog a log).length ≤ N)
+    (hhit : (log.any fun entry =>
+      decide (entry.1 = (a, OPRFORequest.hashOut xStar target))) = true) :
+    ∃ idxOut : Fin N, (extractOutLog a log)[idxOut.val]? = some (xStar, target) := by
+  obtain ⟨k, hk, hget⟩ :=
+    List.mem_iff_getElem.mp ((mem_extractOutLog_iff a log xStar target).mpr hhit)
+  exact ⟨⟨k, lt_of_lt_of_le hk hlen⟩, by simp [List.getElem?_eq_getElem hk, hget]⟩
 
 end OutSlice
 
