@@ -96,6 +96,8 @@ class SweepTests(unittest.TestCase):
     def test_a_comparison_that_cannot_run_is_not_a_different_change(self):
         for codes, expected in (((0, 0), True), ((0, 1), False), ((0, 2), None), ((1,), None)):
             def run(command, codes=iter(codes), check=False, **_):
+                if command[0] == "git":
+                    self.assertIn("+refs/heads/main:refs/remotes/origin/main", command)
                 result = subprocess.CompletedProcess(command, next(codes))
                 if check:
                     result.check_returncode()

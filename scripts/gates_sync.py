@@ -48,7 +48,9 @@ CARRIED = re.compile(r"^Carried from [0-9a-f]{12}: ")
 @cache
 def same_change(approved: str, new: str) -> bool:
     """Whether `new` makes exactly the change that `approved` made (scripts/check_restack.py)."""
-    subprocess.run(["git", "fetch", "--quiet", "--no-tags", "origin", approved, new],
+    # `new` may contain a `main` newer than the one this sweep checked out.
+    subprocess.run(["git", "fetch", "--quiet", "--no-tags", "origin",
+                    "+refs/heads/main:refs/remotes/origin/main", approved, new],
                    cwd=ROOT, check=True)
     command = [sys.executable, "scripts/check_restack.py", approved, new]
     compared = subprocess.run(command, cwd=ROOT, check=False)
