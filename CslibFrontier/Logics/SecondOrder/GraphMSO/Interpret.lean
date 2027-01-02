@@ -15,13 +15,13 @@ import CslibFrontier.Logics.SecondOrder.TreeMSO.ToRegular
 import Mathlib.Tactic.Ring
 
 /-!
-# Syntactic `MSO₂`-to-`TreeMSO` Interpretation and Courcelle's Recognizability Theorem
+# Syntactic `MSO₂`-to-`TreeMSO` Interpretation and Parse-Tree Regularity
 
 This module constructs the computable syntactic interpretation translating two-sorted graph
 monadic second-order logic (`MSO₂`) and one-sorted graph monadic second-order logic (`MSO₁`) into
 monadic second-order logic over finite ranked parse trees (`Cslib.Logic.TreeMSO`) on the
-width-`w` boundaried parse-tree alphabet `ParseAlpha w` [Courcelle1990, Theorem 4.4],
-[CourcelleEngelfriet2012, Theorem 5.68(2) and Section 6.3.5], [Kreutzer2011, Lemma 3.28].
+width-`w` boundaried parse-tree alphabet `ParseAlpha w` [Kreutzer2011, Lemma 3.28],
+[CourcelleEngelfriet2012, Section 6.3.5].
 
 Given a parse-tree certificate `C : ParseTreeCert G w`:
 
@@ -32,21 +32,25 @@ Given a parse-tree certificate `C : ParseTreeCert G w`:
 * graph incidence `inc e x` is translated by `incFormula` into the lowest-strict-prefix-`forget`
   tree predicate matching `ParseTreeCert.mem_edge_iff`.
 
-To keep the interpretation 100% computable, we first equip `Cslib.Logic.TreeMSO.Formula` with
-syntax-tree `size`, quantifier depth `qdepth`, computable list conjunction/disjunction
-`iInfList`/`iSupList`, and the computable prefix formula `isPrefixFin` (replacing `Finset.toList`
-in `TreeMSO.Formula.isPrefix` with `List.finRange`), proved equivalent to
-`TreeMSO.Formula.isPrefix`. Composing the interpretation with
-`Cslib.Logic.TreeMSO.Sentence.isRegular_language` directly yields Courcelle's Recognizability
-Theorem for both `MSO₂` and `MSO₁` parse-tree languages.
+The translation builds directly on the computable `Cslib.Logic.TreeMSO.Formula.{iSupList,
+isPrefix, size, qdepth}` API in `CslibFrontier/Logics/SecondOrder/TreeMSO/Basic.lean`. Composing
+the translation with `Cslib.Logic.TreeMSO.Sentence.isRegular_language` yields regularity
+(`Cslib.Automata.Tree.IsRegular`) of `mso2ParseLanguage w φ := (translateSentence w φ).language`
+and `mso1ParseLanguage w φ := (translateMSO1Sentence w φ).language` over all ranked trees
+`RTree (ParseAlpha w)`.
+
+**Scope and deviation from algebraic recognizability:** `mso2ParseLanguage w φ` and
+`mso1ParseLanguage w φ` are languages of *all* `ParseAlpha w` ranked trees (including
+syntactically ill-formed trees that do not arise from a `ParseTreeCert`), agreeing with graph
+satisfaction of `φ` on every valid `ParseTreeCert G w` via `mem_mso2ParseLanguage_iff` and
+`mem_mso1ParseLanguage_iff`. Thus `isRegular_mso2ParseLanguage` and `isRegular_mso1ParseLanguage`
+are direct corollaries of `Cslib.Logic.TreeMSO.Sentence.isRegular_language` on the translated
+parse-tree sentences, and are distinct from the algebraic HR-recognizability of `MSO₂`-definable
+graph classes proved in [Courcelle1990, Theorem 4.4] and
+[CourcelleEngelfriet2012, Theorem 5.68(2)] (cited below as background context only).
 
 ## Main definitions
 
-* `Cslib.Logic.TreeMSO.Formula.size`, `Cslib.Logic.TreeMSO.Formula.qdepth`: syntax-tree size and
-  quantifier depth of tree MSO formulas.
-* `Cslib.Logic.TreeMSO.Formula.iInfList`, `Cslib.Logic.TreeMSO.Formula.iSupList`,
-  `Cslib.Logic.TreeMSO.Formula.isPrefixFin`: computable finite conjunction/disjunction and
-  computable prefix-order formula in `TreeMSO`.
 * `Cslib.Logic.GraphMSO.isForgetFormula`, `Cslib.Logic.GraphMSO.isIntroEdgeFormula`,
   `Cslib.Logic.GraphMSO.isLowestStrictPrefixForgetFormula`, `Cslib.Logic.GraphMSO.incFormula`:
   computable `TreeMSO` formulas expressing vertex positions, edge positions, lowest strict
@@ -54,287 +58,45 @@ Theorem for both `MSO₂` and `MSO₁` parse-tree languages.
 * `Cslib.Logic.GraphMSO.translateMSO2`, `Cslib.Logic.GraphMSO.translateMSO1`,
   `Cslib.Logic.GraphMSO.translateSentence`, `Cslib.Logic.GraphMSO.translateMSO1Sentence`:
   computable syntactic interpretations from `MSO₂` and `MSO₁` into `TreeMSO` over `ParseAlpha w`.
-* `Cslib.Logic.GraphMSO.mso2ParseLanguage`, `Cslib.Logic.GraphMSO.mso1ParseLanguage`: parse-tree
-  languages defined by `MSO₂` and `MSO₁` sentences at width `w`.
+* `Cslib.Logic.GraphMSO.mso2ParseLanguage`, `Cslib.Logic.GraphMSO.mso1ParseLanguage`: languages of
+  all `ParseAlpha w` ranked trees satisfying `translateSentence w φ` and
+  `translateMSO1Sentence w φ` (agreeing with graph satisfaction of `φ` on `ParseTreeCert` trees).
 
 ## Main results
 
-* `Cslib.Logic.TreeMSO.Formula.realize_isPrefixFin_iff_isPrefix`,
-  `Cslib.Logic.TreeMSO.Formula.realize_isPrefixFin`: semantic equivalence of computable
-  `isPrefixFin` with `TreeMSO.Formula.isPrefix` and list-prefix order.
 * `Cslib.Logic.GraphMSO.realize_translateMSO2_iff`,
   `Cslib.Logic.GraphMSO.realize_translateMSO1_iff`,
   `Cslib.Logic.GraphMSO.realize_translateSentence_iff`,
   `Cslib.Logic.GraphMSO.realize_translateMSO1Sentence_iff`: fundamental interpretation equivalence
   between graph MSO satisfaction on `G` and `TreeMSO` satisfaction on `C.tree`
   [Kreutzer2011, Lemma 3.28], [CourcelleEngelfriet2012, Section 6.3.5].
+* `Cslib.Logic.GraphMSO.mem_mso2ParseLanguage_iff`,
+  `Cslib.Logic.GraphMSO.mem_mso1ParseLanguage_iff`: on valid `ParseTreeCert G w` trees, membership
+  in `mso2ParseLanguage w φ` / `mso1ParseLanguage w φ` agrees with graph satisfaction of `φ`.
 * `Cslib.Logic.GraphMSO.isRegular_mso2ParseLanguage`,
-  `Cslib.Logic.GraphMSO.isRegular_mso1ParseLanguage`: **Courcelle's Recognizability Theorem**
-  for width-`w` boundaried graph parse trees [Courcelle1990, Theorem 4.4],
-  [CourcelleEngelfriet2012, Theorem 5.68(2)].
+  `Cslib.Logic.GraphMSO.isRegular_mso1ParseLanguage`: regularity (`Cslib.Automata.Tree.IsRegular`)
+  of `(translateSentence w φ).language` and `(translateMSO1Sentence w φ).language` over all
+  `ParseAlpha w` ranked trees (distinct from algebraic HR-recognizability of `MSO₂`-definable
+  graph classes in [Courcelle1990, Theorem 4.4] and [CourcelleEngelfriet2012, Theorem 5.68(2)]).
 * `Cslib.Logic.GraphMSO.size_translateMSO2_le`, `Cslib.Logic.GraphMSO.qdepth_translateMSO2_le`,
   `Cslib.Logic.GraphMSO.size_translateMSO1_le`, `Cslib.Logic.GraphMSO.qdepth_translateMSO1_le`:
   explicit syntax-size and quantifier-depth upper bounds for the interpretation.
 
 ## References
 
-* [B. Courcelle, *The Monadic Second-Order Logic of Graphs. I. Recognizable Sets of Finite
-  Graphs*, Theorem 4.4][Courcelle1990]
-* [B. Courcelle, J. Engelfriet, *Graph Structure and Monadic Second-Order Logic: A
-  Language-Theoretic Approach*, Theorem 5.68(2) and Section 6.3.5][CourcelleEngelfriet2012]
 * [S. Kreutzer, *Algorithmic Meta-Theorems*, Lemma 3.28][Kreutzer2011]
+* [B. Courcelle, J. Engelfriet, *Graph Structure and Monadic Second-Order Logic: A
+  Language-Theoretic Approach*, Section 6.3.5][CourcelleEngelfriet2012] (background context on
+  algebraic HR-recognizability: Theorem 5.68(2))
+* [B. Courcelle, *The Monadic Second-Order Logic of Graphs. I. Recognizable Sets of Finite
+  Graphs*, Theorem 4.4][Courcelle1990] (background context on algebraic HR-recognizability)
 * Builds directly on in-repo modules by Christian Reitwiessner and Samuel Schlesinger
   (`CslibFrontier/Logics/SecondOrder/TreeMSO/Basic.lean`,
   `CslibFrontier/Logics/SecondOrder/TreeMSO/ToRegular.lean`) and by Edward Lockhart and
-  Samuel Schlesinger (`CslibFrontier/Logics/SecondOrder/GraphMSO/ParseTree.lean`); in particular,
-  `Cslib.Logic.TreeMSO.Formula.isPrefixFin` adapts `Cslib.Logic.TreeMSO.Formula.isPrefix` from
-  `CslibFrontier/Logics/SecondOrder/TreeMSO/Basic.lean` into a computable form via `List.finRange`.
+  Samuel Schlesinger (`CslibFrontier/Logics/SecondOrder/GraphMSO/ParseTree.lean`).
 -/
 
 public section
-
-universe u
-
-/-! ### Computable `TreeMSO` size, quantifier depth, list connectives, and `isPrefixFin` -/
-
-namespace Cslib.Logic.TreeMSO.Formula
-
-open Cslib.Automata.Tree
-
-variable {A : RankedAlphabet.{u}}
-
-/-- Syntax-tree size of a `TreeMSO` formula (always at least `1`). -/
-@[expose] def size : {m n : ℕ} → Formula A m n → ℕ
-  | _, _, symbol _ _ | _, _, child _ _ _ | _, _, eq _ _ | _, _, mem _ _ | _, _, falsum => 1
-  | _, _, imp φ ψ => 1 + φ.size + ψ.size
-  | _, _, ex φ | _, _, exSet φ => 1 + φ.size
-
-/-- Quantifier depth of a `TreeMSO` formula. -/
-@[expose] def qdepth : {m n : ℕ} → Formula A m n → ℕ
-  | _, _, symbol _ _ | _, _, child _ _ _ | _, _, eq _ _ | _, _, mem _ _ | _, _, falsum => 0
-  | _, _, imp φ ψ => max φ.qdepth ψ.qdepth
-  | _, _, ex φ | _, _, exSet φ => φ.qdepth + 1
-
-section SizeAndDepth
-
-variable {m n : ℕ}
-
-@[simp, scoped grind =] theorem size_symbol (f : A.Symbol) (x : Fin m) :
-    (symbol f x : Formula A m n).size = 1 := rfl
-@[simp, scoped grind =] theorem size_child (k : Fin A.maxRank) (x y : Fin m) :
-    (child k x y : Formula A m n).size = 1 := rfl
-@[simp, scoped grind =] theorem size_eq (x y : Fin m) :
-    (eq x y : Formula A m n).size = 1 := rfl
-@[simp, scoped grind =] theorem size_mem (x : Fin m) (X : Fin n) :
-    (mem x X : Formula A m n).size = 1 := rfl
-@[simp, scoped grind =] theorem size_falsum : (falsum : Formula A m n).size = 1 := rfl
-@[simp, scoped grind =] theorem size_imp (φ ψ : Formula A m n) :
-    (imp φ ψ).size = 1 + φ.size + ψ.size := rfl
-@[simp, scoped grind =] theorem size_ex (φ : Formula A (m + 1) n) :
-    (ex φ).size = 1 + φ.size := rfl
-@[simp, scoped grind =] theorem size_exSet (φ : Formula A m (n + 1)) :
-    (exSet φ).size = 1 + φ.size := rfl
-
-/-- Every `TreeMSO` formula has size at least `1`. -/
-theorem size_pos (φ : Formula A m n) : 1 ≤ φ.size := by
-  cases φ <;> dsimp [size] <;> omega
-
-scoped grind_pattern size_pos => φ.size
-
-@[simp, scoped grind =] theorem size_not (φ : Formula A m n) :
-    (not φ).size = φ.size + 2 := by
-  dsimp [not, size]
-  omega
-
-@[simp, scoped grind =] theorem size_top : (top : Formula A m n).size = 3 := rfl
-
-@[simp, scoped grind =] theorem size_and (φ ψ : Formula A m n) :
-    (and φ ψ).size = φ.size + ψ.size + 5 := by
-  dsimp [and, not, size]
-  omega
-
-@[simp, scoped grind =] theorem size_or (φ ψ : Formula A m n) :
-    (or φ ψ).size = φ.size + ψ.size + 3 := by
-  dsimp [or, not, size]
-  omega
-
-@[simp, scoped grind =] theorem size_all (φ : Formula A (m + 1) n) :
-    (all φ).size = φ.size + 5 := by
-  dsimp [all, not, size]
-  omega
-
-@[simp, scoped grind =] theorem size_allSet (φ : Formula A m (n + 1)) :
-    (allSet φ).size = φ.size + 5 := by
-  dsimp [allSet, not, size]
-  omega
-
-@[simp, scoped grind =] theorem qdepth_symbol (f : A.Symbol) (x : Fin m) :
-    (symbol f x : Formula A m n).qdepth = 0 := rfl
-@[simp, scoped grind =] theorem qdepth_child (k : Fin A.maxRank) (x y : Fin m) :
-    (child k x y : Formula A m n).qdepth = 0 := rfl
-@[simp, scoped grind =] theorem qdepth_eq (x y : Fin m) :
-    (eq x y : Formula A m n).qdepth = 0 := rfl
-@[simp, scoped grind =] theorem qdepth_mem (x : Fin m) (X : Fin n) :
-    (mem x X : Formula A m n).qdepth = 0 := rfl
-@[simp, scoped grind =] theorem qdepth_falsum : (falsum : Formula A m n).qdepth = 0 := rfl
-@[simp, scoped grind =] theorem qdepth_imp (φ ψ : Formula A m n) :
-    (imp φ ψ).qdepth = max φ.qdepth ψ.qdepth := rfl
-@[simp, scoped grind =] theorem qdepth_ex (φ : Formula A (m + 1) n) :
-    (ex φ).qdepth = φ.qdepth + 1 := rfl
-@[simp, scoped grind =] theorem qdepth_exSet (φ : Formula A m (n + 1)) :
-    (exSet φ).qdepth = φ.qdepth + 1 := rfl
-
-/-- The quantifier depth of a `TreeMSO` formula is strictly less than its syntax-tree size. -/
-theorem qdepth_lt_size {m n : ℕ} (φ : Formula A m n) : φ.qdepth < φ.size := by
-  induction φ <;> simp only [qdepth, size] <;> omega
-
-scoped grind_pattern qdepth_lt_size => φ.qdepth
-
-@[simp, scoped grind =] theorem qdepth_not (φ : Formula A m n) :
-    (not φ).qdepth = φ.qdepth := by
-  simp [not]
-
-@[simp, scoped grind =] theorem qdepth_top : (top : Formula A m n).qdepth = 0 := rfl
-
-@[simp, scoped grind =] theorem qdepth_and (φ ψ : Formula A m n) :
-    (and φ ψ).qdepth = max φ.qdepth ψ.qdepth := by
-  simp [and]
-
-@[simp, scoped grind =] theorem qdepth_or (φ ψ : Formula A m n) :
-    (or φ ψ).qdepth = max φ.qdepth ψ.qdepth := by
-  simp [or]
-
-@[simp, scoped grind =] theorem qdepth_all (φ : Formula A (m + 1) n) :
-    (all φ).qdepth = φ.qdepth + 1 := by
-  simp [all]
-
-@[simp, scoped grind =] theorem qdepth_allSet (φ : Formula A m (n + 1)) :
-    (allSet φ).qdepth = φ.qdepth + 1 := by
-  simp [allSet]
-
-end SizeAndDepth
-
-section ListConnectives
-
-variable {m n : ℕ}
-
-/-- Computable finite conjunction over a list of `TreeMSO` formulas. -/
-@[expose] def iInfList (l : List (Formula A m n)) : Formula A m n :=
-  l.foldr and top
-
-/-- Computable finite disjunction over a list of `TreeMSO` formulas. -/
-@[expose] def iSupList (l : List (Formula A m n)) : Formula A m n :=
-  l.foldr or falsum
-
-@[simp, scoped grind =] theorem iInfList_nil :
-    (iInfList ([] : List (Formula A m n))) = top := rfl
-@[simp, scoped grind =] theorem iInfList_cons (φ : Formula A m n) (l : List (Formula A m n)) :
-    iInfList (φ :: l) = and φ (iInfList l) := rfl
-
-@[simp, scoped grind =] theorem iSupList_nil :
-    (iSupList ([] : List (Formula A m n))) = falsum := rfl
-@[simp, scoped grind =] theorem iSupList_cons (φ : Formula A m n) (l : List (Formula A m n)) :
-    iSupList (φ :: l) = or φ (iSupList l) := rfl
-
-@[simp, scoped grind =] theorem realize_iInfList {t : RTree A} {v : Fin m → t.Pos}
-    {V : Fin n → Set t.Pos} (l : List (Formula A m n)) :
-    (iInfList l).Realize t v V ↔ ∀ φ ∈ l, φ.Realize t v V := by
-  induction l with
-  | nil => simp
-  | cons φ l ih => simp [ih]
-
-@[simp, scoped grind =] theorem realize_iSupList {t : RTree A} {v : Fin m → t.Pos}
-    {V : Fin n → Set t.Pos} (l : List (Formula A m n)) :
-    (iSupList l).Realize t v V ↔ ∃ φ ∈ l, φ.Realize t v V := by
-  induction l with
-  | nil => simp
-  | cons φ l ih => simp [ih]
-
-@[simp, scoped grind =] theorem size_iInfList (l : List (Formula A m n)) :
-    (iInfList l).size = (l.map size).sum + 5 * l.length + 3 := by
-  induction l with
-  | nil => simp
-  | cons φ l ih =>
-    simp only [iInfList_cons, size_and, ih, List.map_cons, List.sum_cons, List.length_cons]
-    omega
-
-@[simp, scoped grind =] theorem size_iSupList (l : List (Formula A m n)) :
-    (iSupList l).size = (l.map size).sum + 3 * l.length + 1 := by
-  induction l with
-  | nil => simp
-  | cons φ l ih =>
-    simp only [iSupList_cons, size_or, ih, List.map_cons, List.sum_cons, List.length_cons]
-    omega
-
-/-- Upper bound characterization for the quantifier depth of `iInfList`. -/
-theorem qdepth_iInfList_le_iff {l : List (Formula A m n)} {d : ℕ} :
-    (iInfList l).qdepth ≤ d ↔ ∀ φ ∈ l, φ.qdepth ≤ d := by
-  induction l with
-  | nil => simp
-  | cons φ l ih =>
-    simp only [iInfList_cons, qdepth_and, Nat.max_le, ih, List.mem_cons, forall_eq_or_imp]
-
-/-- Upper bound characterization for the quantifier depth of `iSupList`. -/
-theorem qdepth_iSupList_le_iff {l : List (Formula A m n)} {d : ℕ} :
-    (iSupList l).qdepth ≤ d ↔ ∀ φ ∈ l, φ.qdepth ≤ d := by
-  induction l with
-  | nil => simp
-  | cons φ l ih =>
-    simp only [iSupList_cons, qdepth_or, Nat.max_le, ih, List.mem_cons, forall_eq_or_imp]
-
-/-- Computable prefix (ancestor) formula in `TreeMSO`: `x` is a prefix of `y`. This replaces
-`Finset.toList` in `Formula.isPrefix` with `List.finRange A.maxRank`. -/
-@[expose] def isPrefixFin (x y : Fin m) : Formula A m n :=
-  allSet (imp
-    (and (mem x (Fin.last n))
-      (all (all (imp
-        (and (mem (Fin.castSucc (Fin.last m)) (Fin.last n))
-          (iSupList ((List.finRange A.maxRank).map fun k : Fin A.maxRank =>
-            child k (Fin.castSucc (Fin.last m)) (Fin.last (m + 1)))))
-        (mem (Fin.last (m + 1)) (Fin.last n))))))
-    (mem y (Fin.last n)))
-
-/-- Computable `isPrefixFin` has identical semantics to `TreeMSO.Formula.isPrefix`. -/
-theorem realize_isPrefixFin_iff_isPrefix {t : RTree A} {v : Fin m → t.Pos}
-    {V : Fin n → Set t.Pos} (x y : Fin m) :
-    (isPrefixFin x y : Formula A m n).Realize t v V ↔
-      (isPrefix x y : Formula A m n).Realize t v V := by
-  simp only [isPrefixFin, isPrefix, realize_allSet, realize_imp, realize_and, realize_mem,
-    realize_all, realize_iSupList, realize_iSup, List.mem_map, List.mem_finRange, true_and,
-    exists_exists_eq_and, Finset.mem_univ]
-
-/-- `isPrefixFin x y` characterizes the tree prefix (ancestor) relation
-`(v x).val <+: (v y).val`. -/
-@[simp, scoped grind =] theorem realize_isPrefixFin {t : RTree A} {v : Fin m → t.Pos}
-    {V : Fin n → Set t.Pos} (x y : Fin m) :
-    (isPrefixFin x y : Formula A m n).Realize t v V ↔ (v x).val <+: (v y).val :=
-  (realize_isPrefixFin_iff_isPrefix x y).trans (realize_isPrefix x y)
-
-/-- Exact syntax-tree size of `isPrefixFin x y`: `4 * A.maxRank + 32`. -/
-@[simp, scoped grind =] theorem size_isPrefixFin (x y : Fin m) :
-    (isPrefixFin x y : Formula A m n).size = 4 * A.maxRank + 32 := by
-  simp only [isPrefixFin, size_allSet, size_imp, size_and, size_mem, size_all, size_iSupList,
-    List.map_map, Function.comp_def, size_child, List.map_const', List.sum_replicate, smul_eq_mul,
-    List.length_map, List.length_finRange]
-  omega
-
-/-- Exact quantifier depth of `isPrefixFin x y`: `3`. -/
-@[simp, scoped grind =] theorem qdepth_isPrefixFin (x y : Fin m) :
-    (isPrefixFin x y : Formula A m n).qdepth = 3 := by
-  let sups : Formula A (m + 2) (n + 1) :=
-    iSupList ((List.finRange A.maxRank).map fun k : Fin A.maxRank =>
-      child k (Fin.castSucc (Fin.last m)) (Fin.last (m + 1)))
-  have hsup : sups.qdepth = 0 :=
-    Nat.eq_zero_of_le_zero (qdepth_iSupList_le_iff.mpr fun _ h => by
-      obtain ⟨_, _, rfl⟩ := List.mem_map.mp h
-      exact le_rfl)
-  simp only [isPrefixFin, qdepth_allSet, qdepth_imp, qdepth_and, qdepth_mem, qdepth_all]
-  change max 0 (max 0 (max (max 0 sups.qdepth) 0 + 1 + 1)) + 1 = 3
-  omega
-
-end ListConnectives
-
-end Cslib.Logic.TreeMSO.Formula
 
 /-! ### Syntactic `MSO₂` and `MSO₁` interpretation into `TreeMSO` over `ParseAlpha w` -/
 
@@ -370,11 +132,11 @@ boundary slot `c` as either endpoint. -/
 @[expose] def isLowestStrictPrefixForgetFormula (w : ℕ) (c : Fin (w + 1)) (x y : Fin m) :
     TreeMSO.Formula (ParseAlpha w) m n :=
   TreeMSO.Formula.and (TreeMSO.Formula.symbol (.forget c) x)
-    (TreeMSO.Formula.and (TreeMSO.Formula.isPrefixFin x y)
+    (TreeMSO.Formula.and (TreeMSO.Formula.isPrefix x y)
       (TreeMSO.Formula.and (TreeMSO.Formula.not (TreeMSO.Formula.eq x y))
         (TreeMSO.Formula.all (TreeMSO.Formula.imp
-          (TreeMSO.Formula.and (TreeMSO.Formula.isPrefixFin x.castSucc (Fin.last m))
-            (TreeMSO.Formula.and (TreeMSO.Formula.isPrefixFin (Fin.last m) y.castSucc)
+          (TreeMSO.Formula.and (TreeMSO.Formula.isPrefix x.castSucc (Fin.last m))
+            (TreeMSO.Formula.and (TreeMSO.Formula.isPrefix (Fin.last m) y.castSucc)
               (TreeMSO.Formula.and
                 (TreeMSO.Formula.not (TreeMSO.Formula.eq (Fin.last m) x.castSucc))
                 (TreeMSO.Formula.not (TreeMSO.Formula.eq (Fin.last m) y.castSucc)))))
@@ -417,7 +179,7 @@ parse tree via the lowest-strict-prefix-`forget` characterization. -/
       IsLowestStrictPrefixForget t c (v x) (v y) := by
   simp only [isLowestStrictPrefixForgetFormula, isLowestStrictPrefixForget_iff,
     TreeMSO.Formula.realize_and, TreeMSO.Formula.realize_symbol,
-    TreeMSO.Formula.realize_isPrefixFin, TreeMSO.Formula.realize_not, TreeMSO.Formula.realize_eq,
+    TreeMSO.Formula.realize_isPrefix, TreeMSO.Formula.realize_not, TreeMSO.Formula.realize_eq,
     TreeMSO.Formula.realize_all, TreeMSO.Formula.realize_imp, Fin.snoc_last, Fin.snoc_castSucc,
     and_imp]
 
@@ -481,7 +243,7 @@ parse tree via the lowest-strict-prefix-`forget` characterization. -/
     (isLowestStrictPrefixForgetFormula w c x y : TreeMSO.Formula (ParseAlpha w) m n).size =
       169 := by
   simp only [isLowestStrictPrefixForgetFormula, TreeMSO.Formula.size_and,
-    TreeMSO.Formula.size_symbol, TreeMSO.Formula.size_isPrefixFin, maxRank_parseAlpha,
+    TreeMSO.Formula.size_symbol, TreeMSO.Formula.size_isPrefix, maxRank_parseAlpha,
     TreeMSO.Formula.size_not, TreeMSO.Formula.size_eq, TreeMSO.Formula.size_all,
     TreeMSO.Formula.size_imp]
 
@@ -517,7 +279,7 @@ parse tree via the lowest-strict-prefix-`forget` characterization. -/
     (isLowestStrictPrefixForgetFormula w c x y : TreeMSO.Formula (ParseAlpha w) m n).qdepth =
       4 := by
   simp only [isLowestStrictPrefixForgetFormula, TreeMSO.Formula.qdepth_and,
-    TreeMSO.Formula.qdepth_symbol, TreeMSO.Formula.qdepth_isPrefixFin, TreeMSO.Formula.qdepth_not,
+    TreeMSO.Formula.qdepth_symbol, TreeMSO.Formula.qdepth_isPrefix, TreeMSO.Formula.qdepth_not,
     TreeMSO.Formula.qdepth_eq, TreeMSO.Formula.qdepth_all, TreeMSO.Formula.qdepth_imp]
   omega
 
@@ -616,8 +378,8 @@ private theorem exists_subset_iff_exists_image {α β : Type*} {P : β → Prop}
 private theorem exists_elem_iff_exists_val {α β : Type*} {P : β → Prop}
     (e : α ≃ {p : β // P p}) (Q : β → Prop) :
     (∃ p : β, P p ∧ Q p) ↔ ∃ a : α, Q (e a).val :=
-  ⟨fun ⟨p, hp, hQ⟩ => ⟨e.symm ⟨p, hp⟩, by simpa using hQ⟩,
-    fun ⟨a, hQ⟩ => ⟨(e a).val, (e a).property, hQ⟩⟩
+  (by simp [Subtype.exists] : (∃ p : β, P p ∧ Q p) ↔ ∃ p : {p : β // P p}, Q p.val).trans
+    (e.exists_congr fun _ => Iff.rfl).symm
 
 /-- Fundamental semantic equivalence for `translateMSO2Aux` under any consistent assignment
 correspondence on a `ParseTreeCert G w`. -/
@@ -745,17 +507,21 @@ if and only if `φ` holds in `G`. -/
 
 end SyntacticTranslation
 
-/-! ### Courcelle's Recognizability Theorem -/
+/-! ### Regularity of translated parse-tree languages -/
 
 section Recognizability
 
-/-- The language of width-`w` boundaried parse trees over `ParseAlpha w` satisfying the translated
-`MSO₂` sentence `φ`. -/
+/-- The language of all `ParseAlpha w` ranked trees satisfying `translateSentence w φ`. This
+includes syntactically ill-formed `ParseAlpha w` trees that do not arise from a `ParseTreeCert`; on
+valid `ParseTreeCert G w` trees, membership agrees with graph satisfaction of `φ` via
+`mem_mso2ParseLanguage_iff`. -/
 @[expose] def mso2ParseLanguage (w : ℕ) (φ : MSO2.Sentence) : Set (RTree (ParseAlpha w)) :=
   (translateSentence w φ).language
 
-/-- The language of width-`w` boundaried parse trees over `ParseAlpha w` satisfying the translated
-`MSO₁` sentence `φ`. -/
+/-- The language of all `ParseAlpha w` ranked trees satisfying `translateMSO1Sentence w φ`. This
+includes syntactically ill-formed `ParseAlpha w` trees that do not arise from a `ParseTreeCert`; on
+valid `ParseTreeCert G w` trees, membership agrees with graph satisfaction of `φ` via
+`mem_mso1ParseLanguage_iff`. -/
 @[expose] def mso1ParseLanguage (w : ℕ) (φ : MSO1.Sentence) : Set (RTree (ParseAlpha w)) :=
   (translateMSO1Sentence w φ).language
 
@@ -771,15 +537,29 @@ section Recognizability
     C.tree ∈ mso1ParseLanguage w φ ↔ φ.Realize G Fin.elim0 Fin.elim0 :=
   realize_translateMSO1Sentence_iff C φ
 
-/-- **Courcelle's Recognizability Theorem (`MSO₂`)** [Courcelle1990, Theorem 4.4],
-[CourcelleEngelfriet2012, Theorem 5.68(2)]: for every width `w` and `MSO₂` sentence `φ`, the
-language of width-`w` parse trees satisfying `translateSentence w φ` is regular. -/
+/-- Regularity of the translated `MSO₂` parse-tree language: for every width `w` and `MSO₂`
+sentence `φ`, `mso2ParseLanguage w φ = (translateSentence w φ).language` is a regular tree language
+(`Cslib.Automata.Tree.IsRegular`) over all `ParseAlpha w` ranked trees, agreeing with `φ` on valid
+`ParseTreeCert G w` trees via `mem_mso2ParseLanguage_iff`.
+
+Note that this is a direct corollary of `Cslib.Logic.TreeMSO.Sentence.isRegular_language` on the
+translated sentence over all `ParseAlpha w` trees (including ill-formed trees), and is distinct
+from the algebraic HR-recognizability of `MSO₂`-definable graph classes proved in
+[Courcelle1990, Theorem 4.4] and [CourcelleEngelfriet2012, Theorem 5.68(2)] (cited here as
+background context). -/
 theorem isRegular_mso2ParseLanguage (w : ℕ) (φ : MSO2.Sentence) :
     IsRegular (mso2ParseLanguage w φ) :=
   (translateSentence w φ).isRegular_language
 
-/-- **Courcelle's Recognizability Theorem (`MSO₁`)**: for every width `w` and `MSO₁` sentence `φ`,
-the language of width-`w` parse trees satisfying `translateMSO1Sentence w φ` is regular. -/
+/-- Regularity of the translated `MSO₁` parse-tree language: for every width `w` and `MSO₁`
+sentence `φ`, `mso1ParseLanguage w φ = (translateMSO1Sentence w φ).language` is a regular tree
+language (`Cslib.Automata.Tree.IsRegular`) over all `ParseAlpha w` ranked trees, agreeing with `φ`
+on valid `ParseTreeCert G w` trees via `mem_mso1ParseLanguage_iff`.
+
+As with `isRegular_mso2ParseLanguage`, this is a direct corollary of
+`Cslib.Logic.TreeMSO.Sentence.isRegular_language` on all `ParseAlpha w` trees (including ill-formed
+trees) rather than algebraic HR-recognizability of `MSO₁`-definable graph classes
+([Courcelle1990, Theorem 4.4], [CourcelleEngelfriet2012, Theorem 5.68(2)]). -/
 theorem isRegular_mso1ParseLanguage (w : ℕ) (φ : MSO1.Sentence) :
     IsRegular (mso1ParseLanguage w φ) :=
   (translateMSO1Sentence w φ).isRegular_language
@@ -914,11 +694,11 @@ end SizeAndDepthBounds
 section Witnesses
 
 private example :
-    (TreeMSO.Formula.isPrefixFin (A := ParseAlpha 0) (n := 0)
+    (TreeMSO.Formula.isPrefix (A := ParseAlpha 0) (n := 0)
       (0 : Fin 2) (1 : Fin 2)).size = 40 := rfl
 
 private example :
-    (TreeMSO.Formula.isPrefixFin (A := ParseAlpha 0) (n := 0)
+    (TreeMSO.Formula.isPrefix (A := ParseAlpha 0) (n := 0)
       (0 : Fin 2) (1 : Fin 2)).qdepth = 3 := by decide
 
 private example : (translateSentence 0 MSO2.Formula.falsum).size = 1 := rfl
