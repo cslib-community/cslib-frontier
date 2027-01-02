@@ -19,8 +19,8 @@ import CslibFrontier.Tactic.PolyTime
 An independent formulation and proof, with the following sources as background; neither source
 endpoint is claimed. [Lichtenstein and Sipser][LichtensteinSipser1980], Corollary, p. 396,
 sketch in two sentences how to make the graph of their reduction from true quantified Boolean
-formulas (`Cslib.Complexity.GeneralizedGeography.formulaGraph`) planar, bipartite and of maximum
-degree 3; planarity is not formalized here. [Galliot][Galliot2025], Theorem 2.6, states
+formulas, Sipser's diamond construction, planar, bipartite and of maximum degree 3; planarity is
+not formalized here. [Galliot][Galliot2025], Theorem 2.6, states
 `PSPACE`-completeness on bipartite graphs of girth at least 6 with the degrees of the restricted
 instances (`Cslib.Complexity.GeneralizedGeographyInstance.IsRestricted`); the girth condition is
 not formalized here, and only hardness is proved. The restricted graph of a formula
