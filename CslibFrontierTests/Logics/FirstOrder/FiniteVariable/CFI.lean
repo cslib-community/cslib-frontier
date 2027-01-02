@@ -689,7 +689,9 @@ private theorem realize_oddNonIsolatedSentence_top {n : ℕ} (hn : 2 ≤ n) :
   let _ := (⊤ : SimpleGraph (Fin n)).structure
   simp only [oddNonIsolatedSentence, GenFormula.realize_quant, GenFormula.realize_ex,
     GenFormula.realize_rel]
-  change Odd (Nat.card {c : Fin n // ∃ d : Fin n, (⊤ : SimpleGraph (Fin n)).Adj c d}) ↔ Odd n
+  change Odd (@Fintype.card {c : Fin n // ∃ d : Fin n, (⊤ : SimpleGraph (Fin n)).Adj c d}
+    (Fintype.ofFinite _)) ↔ Odd n
+  rw [← @Nat.card_eq_fintype_card _ (Fintype.ofFinite _)]
   have hcard : Nat.card {c : Fin n // ∃ d : Fin n, (⊤ : SimpleGraph (Fin n)).Adj c d} = n := by
     rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
     have hall : ∀ c : Fin n, ∃ d : Fin n, (⊤ : SimpleGraph (Fin n)).Adj c d := fun c => by
