@@ -3755,6 +3755,8 @@ Both traces are original implementations of the table recurrences.
 [ThreadTables.lean](../CslibFrontier/Algorithms/PRAM/ComponentLabeling/ThreadTables.lean) iterates the phase on tables given the earlier reports and reads the output, which is the report at the last phase.
 It uses `(c + 1) ^ 2` in place of `c ^ 2` for the length test, a power of two for the bounds `c = 2 ^ k - 1` of a thread.
 This can change individual reports while retaining the guarantee that the reports are Borůvka stages.
+[MinimumSpanningForest.lean](../CslibFrontier/Algorithms/PRAM/MinimumSpanningForest.lean) assembles a dyadic overlapping schedule on a synchronous CREW PRAM (`program_spec`) achieving `O(log(n + m + 2))` time and `O((n + m + 2) log(n + m + 2))` processors and live words on arbitrary undirected multigraphs with distinct bounded unsigned integer weights (`bits n m ≤ 9 * logSize n m`).
+Whereas both Corollary 6.1 (p. 318) and Theorem 6.1 (p. 320) of `ChongHanLam2001` are uniform EREW PRAM comparison-model results on simple graphs with real weights, `MinimumSpanningForest.program_spec` runs under `.crew` (no exclusive-read check), sorts bounded unsigned words by digit sorting, and supplies a separate non-uniform lane program `program n m` per dimension pair `(n, m)`.
 [Dyadic.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Dyadic.lean) gives an original variant of the threads in §§3–5.
 A binary tree shares each parent’s lists between its two children.
 Each child uses the prefix of reports required for its own interval.

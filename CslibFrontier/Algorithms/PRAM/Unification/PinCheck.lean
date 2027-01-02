@@ -144,7 +144,7 @@ private theorem report_spec (memory : Memory M w) (width : M ≤ 2 ^ w) (lanes :
 end
 
 /-- The original graph's tag column can be reused when saturation ends. -/
-private def tags {n s M : ℕ} (l : FinishLayout n s M) : Block n M :=
+@[expose] def tags {n s M : ℕ} (l : FinishLayout n s M) : Block n M :=
   ⟨l.round.graph.base + 2 * n, by have := l.round.graph.capacity; omega⟩
 
 variable {n s k M w P e : ℕ} {rule : WriteRule} {L : Language}
@@ -256,13 +256,17 @@ def program (publish : Publisher layout.round.graph scratch rule P w) : Program 
 
 /-- Mark the pins, publish one representative per class, and test
 the resulting table. The reduction buffer precedes the original graph.
-Publication scratch starts after the last peeling mark. -/
+Publication scratch starts after the last peeling mark. Only the reused
+tag column, the anchor column, publication scratch, and the reduction
+buffer are modified. -/
 theorem program_spec (publish : Publisher layout.round.graph scratch rule P w)
     (room : ∀ a ∈ scratch, layout.base + 4 * n ≤ a.val)
     (early : buffer.base + 2 ^ e ≤ layout.round.graph.base) (size : k < 2 ^ e)
     (lanes : max n (2 ^ e) ≤ P) (width : M ≤ 2 ^ w)
     (binary : BinarySolveResult layout G arrow requests before waves) :
-    (program layout pins buffer publish).FramedSpec rule before Set.univ
+    (program layout pins buffer publish).FramedSpec rule before
+      (Set.range (tags layout).cell ∪ (Set.range layout.round.graph.anchors.cell ∪ scratch) ∪
+        Set.range buffer.cell)
       (limit n M e publish.limit)
       (fun m => Result layout pins buffer G arrow requests m waves) := by
   obtain ⟨label, flat, _⟩ := binary.shared
@@ -311,7 +315,7 @@ theorem program_spec (publish : Publisher layout.round.graph scratch rule P w)
       l = label := by
     funext i
     exact Fin.ext ((h.1 i).symm.trans ((kept_labels kept reads).1 i))
-  refine ⟨_, Program.run_seq (Program.run_seq init pub) run, fun x h => (h (Set.mem_univ x)).elim,
+  refine ⟨_, Program.run_seq (Program.run_seq init pub) run, (frame.union frame').union final,
     Usage.thenDo_mono (Usage.thenDo_mono cost cost') bound, keep_result kept current, ?_, ?_⟩
   · intro l h
     simp only [RoundLayout.Published, eq h, anchors]
