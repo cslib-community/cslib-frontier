@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletion
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FacePotential
-import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 
 /-!
 # Extending face-even labels across an edge deletion
@@ -27,6 +26,22 @@ namespace Cslib.Complexity.Graph.RotationSystem
 
 open Equiv
 
+/-- A face-dart potential extends over two removed points with zero differences there
+and the original differences on retained darts. The input permutation is the one before
+skipping the two points, not necessarily the original rotation's face permutation. -/
+theorem exists_extend_facePotential {G : Graph} {r : RotationSystem G}
+    {x : Fin G.edges.length → Bool} {p : Dart G → Bool}
+    (hp : ∀ d, x d.1 = (p d ^^ p (r.faceNext d))) (g : Perm (Option (Option (Dart G))))
+    (hg : r.faceNext = removeNone (removeNone g)) :
+    ∃ P : Option (Option (Dart G)) → Bool,
+      P (g none) = P none ∧ P (g (some none)) = P (some none) ∧
+      ∀ d, x d.1 = (P (some (some d)) ^^ P (g (some (some d)))) := by
+  let q := Perm.extendRemoveNone (removeNone g) p false
+  refine ⟨Perm.extendRemoveNone g q false, (Perm.extendRemoveNone_none g q false).symm,
+    Perm.extendRemoveNone_extendRemoveNone_apply_some_none g p false false, fun d => ?_⟩
+  simpa only [q, Perm.extendRemoveNone_some,
+    Perm.extendRemoveNone_extendRemoveNone_apply_some_some, ← hg] using hp d
+
 /-- Every face-even labeling of the actual deleted graph extends to a face-even labeling
 of the original graph, retaining every old edge position. The bit on the removed edge is
 constructed from face-dart potentials; no lifting or embedding provider is a premise. -/
@@ -39,16 +54,7 @@ theorem exists_faceEven_extension_deleteLastEdge {G : Graph} {u v : ℕ}
   let e := lastEdgeDartEquiv G u v
   let f := e.permCongr r.faceNext
   let g := f * swap (some none) none
-  let q := Perm.extendRemoveNone (removeNone g) p false
-  let P := Perm.extendRemoveNone g q false
-  have houter : P (g none) = P none := (Perm.extendRemoveNone_none g q false).symm
-  have hinner : P (g (some none)) = P (some none) :=
-    Perm.extendRemoveNone_extendRemoveNone_apply_some_none g p false false
-  have hold (a : Dart G) : P (some (some a)) = p a := rfl
-  have hnext (a : Dart G) : P (g (some (some a))) = p (r.deleteLastEdge.faceNext a) := by
-    rw [show P (g (some (some a))) = p (removeNone (removeNone g) a) from
-      Perm.extendRemoveNone_extendRemoveNone_apply_some_some g p false false a,
-      r.faceNext_deleteLastEdge]
+  obtain ⟨P, houter, hinner, hretained⟩ := exists_extend_facePotential hp g r.faceNext_deleteLastEdge
   have hrestore (z : Option (Option (Dart G))) : f z = g (swap (some none) none z) := by
     simp only [g, Perm.coe_mul, Function.comp_apply, swap_apply_self]
   let bit := P (some none) ^^ P none
@@ -74,7 +80,7 @@ theorem exists_faceEven_extension_deleteLastEdge {G : Graph} {u v : ℕ}
   · rw [swap_apply_right, hinner, hyOuter]
     exact Bool.xor_comm _ _
   · rw [swap_apply_left, houter, hyInner]
-  · rw [swap_apply_of_ne_of_ne (by simp) (by simp), hnext, hold, hyOld]
-    exact hp a
+  · rw [swap_apply_of_ne_of_ne (by simp) (by simp), hyOld]
+    exact hretained a
 
 end Cslib.Complexity.Graph.RotationSystem
