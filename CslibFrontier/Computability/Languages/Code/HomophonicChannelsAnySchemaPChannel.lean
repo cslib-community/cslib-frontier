@@ -67,17 +67,6 @@ theorem IsEncoding.mono (hFF : ∀ a, ∀ w ∈ F a, w ∈ F' a) {x : AnySchema 
   · obtain ⟨y', rfl, φ, hφ, j, hj⟩ := h
     exact ⟨y', rfl, φ, fun i => hFF _ _ (hφ i), j, hj⟩
 
-private theorem isEncoding_fin_reverse {l : List α} {v : List β}
-    (h : WordSchema.IsEncoding F (.fin l) (.fin v)) :
-    WordSchema.IsEncoding (fun a => (F a).reverse) (.fin l.reverse) (.fin v.reverse) := by
-  obtain ⟨w, hw, hwv⟩ := WordSchema.isEncoding_fin_iff.mp h
-  cases hwv
-  obtain ⟨vs, hvs, rfl⟩ := Language.mem_substWord_iff.mp hw
-  refine WordSchema.isEncoding_fin_iff.mpr ⟨_, Language.mem_substWord_iff.mpr
-    ⟨(vs.map List.reverse).reverse, ?_, List.reverse_flatten.symm⟩, rfl⟩
-  rw [List.forall₂_reverse_iff, List.forall₂_map_right_iff]
-  exact hvs.imp fun a y hy => show y.reverse.reverse ∈ F a by rwa [List.reverse_reverse]
-
 private theorem eq_nil_of_isEncoding_nil (hF : ∀ a, [] ∉ F a) {x : AnySchema α}
     (h : IsEncoding F x nil) : x = nil := by
   rcases x with (l | s) | s | x
@@ -123,7 +112,7 @@ private theorem append_eq_neg (hF : ∀ a, [] ∉ F a) {sa : ωSequence α}
     simp only [append, reverse, Option.some.injEq] at h
     subst h
     refine ⟨_, rfl, isEncoding_neg_iff.mpr ?_⟩
-    exact (isEncoding_fin_reverse hv).append hFr
+    exact (WordSchema.isEncoding_fin_reverse hv).append hFr
       ((WordSchema.isEncoding_inf_iff hFr).mpr ⟨κa, hκa, rfl⟩) (.inl trivial)
   · obtain ⟨z, rfl, hz⟩ := hb
     obtain ⟨κb, hκb, rfl⟩ := (WordSchema.isEncoding_inf_iff hF).mp hz
@@ -287,14 +276,14 @@ private theorem exists_align (hK : IsZetaCode (Set.range g)) {x : AnySchema α} 
   obtain ⟨c, hc⟩ := exists_isPlacement_flatten_zero φ
   obtain ⟨c', hc'⟩ := hc.of_equiv hφy
   rw [show {k | φ.InDom 0 k} = {k | χ.InDom 0 k} from Set.ext fun k => (hdom k).symm] at hc'
-  have hco := hc'.congr (w' := fun k => groupWord (fun p => g (χ.flatten.get p)) (σ k)
-      (χ.get k).length) fun k hk => by
+  set ρ : ℤ → List β := fun p => g (χ.flatten.get p)
+  have hco := hc'.congr (w' := fun k => groupWord ρ (σ k) (χ.get k).length) fun k hk => by
     rw [hχ k hk]
     exact (groupWord_eq_flatMap fun j hj => by
-      simp only [AnySchema.get, hσ.get k hk j hj, Option.getD_some]).symm
+      simp only [ρ, AnySchema.get, hσ.get k hk j hj, Option.getD_some]).symm
   obtain ⟨d, hd⟩ := hσ.refine hco
   have hρ : IsEncoding (fun a => {g a}) χ.flatten y :=
-    (isEncoding_iff_exists_isPlacement hg).mpr ⟨fun p => g (χ.flatten.get p), d, fun p _ => rfl, hd⟩
+    (isEncoding_iff_exists_isPlacement hg).mpr ⟨ρ, d, fun p _ => rfl, hd⟩
   obtain ⟨w₁, hw₁, he₁⟩ := (isEncoding_iff_withFactors hg).mp hx
   obtain ⟨w₂, hw₂, he₂⟩ := (isEncoding_iff_withFactors hg).mp hρ
   have hrange : ∀ {z : AnySchema α} {w : ℤ → List β},
@@ -351,7 +340,7 @@ private theorem hasAdmissibleFactorizationsOnInputs_generated_aux
     (hK : IsZetaCode (Set.range g)) (hf : ∀ a, [] ∉ f a) :
     (generated g f).HasAdmissibleFactorizationsOnInputs := by
   have hg0 : ∀ a, g a ≠ [] := fun a h0 => hK.1 ⟨a, h0⟩
-  intro y y' hy Y hY hYin φ hφY hφ hφy
+  intro y y' hy Y hY hYin φ hφY _ hφy
   obtain ⟨x, hgx, hfx⟩ := mem_outputs_generated.mp hy
   obtain ⟨χ, hdom, hne, hχget⟩ := exists_sourceWords hg0 hY hYin hφY
   obtain ⟨s, hs⟩ := exists_align hK hgx hφy hdom hχget
@@ -375,11 +364,10 @@ private theorem hasAdmissibleFactorizationsOnInputs_generated_aux
         rw [(hs (-s + p)).1, neg_add_cancel_comm]] at this
   have hco := hσ.coarsen hne hu'
   set W : ℤ → List β := fun k => groupWord (fun p => u (-s + p)) (σ k) (χ.get k).length
-  have hdomp := inDom_withFactors φ fun k => (List.range (χ.get k).length).map fun j : ℕ =>
+  set P : ℤ → List (α × List β) := fun k => (List.range (χ.get k).length).map fun j : ℕ =>
     (x.get (-s + (σ k + j)), u (-s + (σ k + j)))
-  have hgetp := fun k (hk : φ.InDom 0 k) => get_withFactors φ (fun k =>
-    (List.range (χ.get k).length).map fun j : ℕ =>
-      (x.get (-s + (σ k + j)), u (-s + (σ k + j)))) hk
+  have hdomp := inDom_withFactors φ P
+  have hgetp := fun k (hk : φ.InDom 0 k) => get_withFactors φ P hk
   have hadm : (generated g f).IsAdmissible y φ y' (φ.withFactors W) :=
     isAdmissible_generated_of_pairs hg0 hf _ (fun k => (hdomp k).symm)
       (fun i => (inDom_withFactors φ W i).symm) (fun k hk c hc => by
@@ -390,11 +378,11 @@ private theorem hasAdmissibleFactorizationsOnInputs_generated_aux
         have hk' := (hdom k).mpr ((hdomp k).mp hk)
         rw [hgetp k ((hdomp k).mp hk), hχget k hk', ← groupWord_eq_flatMap
           (v := fun q => g (x.get (-s + q))) (p := σ k) fun j hj => (hpos k hk' j hj).2]
-        simp only [groupWord, List.flatMap_def, List.map_map]
+        simp only [P, groupWord, List.flatMap_def, List.map_map]
         rfl)
       (fun k hk => by
         rw [get_withFactors φ W ((hdomp k).mp hk), hgetp k ((hdomp k).mp hk)]
-        simp only [W, groupWord, List.flatMap_def, List.map_map]
+        simp only [W, P, groupWord, List.flatMap_def, List.map_map]
         rfl)
   obtain ⟨e, he⟩ := exists_isPlacement_flatten_zero (φ.withFactors W)
   rw [show {k | (φ.withFactors W).InDom 0 k} = {k | χ.InDom 0 k} from
