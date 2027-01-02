@@ -318,7 +318,8 @@ whenever multivariate division of `f` by `G` produces remainder `0`). -/
 section BuchbergerHelpers
 variable {n : ℕ} {K : Type u} [Field K]
 
-private lemma sPolynomial_mem_span (ord : MonomialOrder (Fin n))
+/-- S-polynomials of two generators lie in their generated ideal. -/
+theorem sPolynomial_mem_span (ord : MonomialOrder (Fin n))
     {G : Finset (MvPolynomial (Fin n) K)} {g₁ g₂ : MvPolynomial (Fin n) K}
     (hg₁ : g₁ ∈ G) (hg₂ : g₂ ∈ G) :
     ord.sPolynomial g₁ g₂ ∈ Ideal.span (G : Set (MvPolynomial (Fin n) K)) :=

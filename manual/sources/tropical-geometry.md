@@ -72,3 +72,8 @@ The output is reduced, and `remainder_spec` proves that the difference is a sum 
 Only the remainder is computed, with the quotient polynomials supplied existentially in the proof.
 A zero result gives `HasZeroRem` for the Buchberger criterion.
 For a Gröbner basis the remainder agrees with the canonical normal form, while in general the divisor order can affect the result.
+
+[Criterion.lean](../../CslibFrontier/Algorithms/Lean/Groebner/Criterion.lean) searches ordered pairs for a nonzero S-polynomial remainder.
+For nonzero generators, `obstruction?_eq_none_iff` proves that the search returns `none` exactly for Gröbner bases of their generated ideal.
+A returned polynomial is reduced, nonzero and in that ideal, so it can be added without changing the ideal.
+For example, `2x - y` and `x` yield the obstruction `-y`, and the enlarged list passes the check.

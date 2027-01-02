@@ -7,8 +7,8 @@ Authors: Brandon Weeks
 module
 -- upstream: local-only (executable regression checks)
 
-import CslibFrontier.Algorithms.Lean.Groebner.Division
-meta import CslibFrontier.Algorithms.Lean.Groebner.Division
+import CslibFrontier.Algorithms.Lean.Groebner.Criterion
+meta import CslibFrontier.Algorithms.Lean.Groebner.Criterion
 
 /-! Executable checks for sparse rational polynomial algorithms. -/
 
@@ -59,3 +59,17 @@ private def squareRem := remainder [[], [⟨x, 3⟩, ⟨x, -3⟩], halfStep] [�
 -- Two applicable divisors can give different answers outside a Gröbner basis.
 #guard coefficient y (remainder [halfStep, [⟨x, 1⟩]] [⟨x, 1⟩]) == 1/2
 #guard (remainder [[⟨x, 1⟩], halfStep] [⟨x, 1⟩]).isEmpty
+
+-- S(2x - y, 3y) = -3y², which reduces to zero.
+#guard coefficient (y + y) (sPoly halfStep [⟨y, 3⟩]) == -3
+#guard (obstruction? [halfStep, [⟨y, 3⟩]]).isNone
+#guard (obstruction? (n := 2) []).isNone
+#guard (obstruction? [halfStep, halfStep]).isNone
+#guard (leading? (sPoly [⟨x, 1⟩, ⟨x, -1⟩] halfStep)).isNone
+#guard (obstruction? (n := 0) [[⟨0, 2⟩], [⟨0, -3⟩]]).isNone
+
+-- S(2x - y, x) = -y. Adjoining this obstruction completes the basis.
+private def incomplete := [halfStep, [⟨x, 1⟩]]
+
+#guard (obstruction? incomplete).map (coefficient y) == some (-1)
+#guard (obstruction? incomplete).any fun r => (obstruction? (r :: incomplete)).isNone
