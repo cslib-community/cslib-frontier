@@ -923,15 +923,25 @@ private theorem inv_order_le_vesOpacityNoAdjGame_zero (P : BiDecodablePairingGro
       (vesOpacityNoAdjGame P (fun _ => PMF.pure d)
         (zeroVESOpacityNoAdjAdversary P.toPairingGroupFamily) n) true := by
     simp only [vesOpacityNoAdjGame, vesOpacityNoAdjExperiment, zeroVESOpacityNoAdjAdversary,
-      DecodablePairingGroupFamily.blsNativeROMScheme, ProbOracleComp.runWith_pure,
+      BiDecodablePairingGroupFamily.blsNativeROMScheme, ProbOracleComp.runWith_pure,
       OracleComp.runWith_map, OracleComp.runWith_query, PMF.monad_bind_eq_bind,
       PMF.bind_bind, PMF.pure_bind, ← PMF.bind_pure_comp, Function.comp_def]
     refine PMF.le_bind_apply_on_support _ fun k hkMem => ?_
-    rw [eval_vesSignerKeyGenWord,
-      PMF.mem_support_map_iff] at hkMem
-    obtain ⟨α, -, rfl⟩ := hkMem
+    have hkeyEq : ProbComp.eval (vesSignerKeyGenWord P.toPairingGroupFamily n d) =
+        ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d) := by
+      rw [eval_vesSignerKeyGenWord, PrimeOrderGroupFamily.eval_nonzeroSigKeyGen]
+      rfl
+    rw [hkeyEq] at hkMem
+    obtain ⟨α, hα, hpk, _⟩ := P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hkMem
     change ZMod (P.G₀.order d) at α
-    rw [PMF.bind_const]
+    rw [hpk, PMF.bind_const]
+    have his1 : P.isElem₁ (d, P.G₁.encode d (α • P.G₁.generator d)) = true :=
+      P.G₁Dec.isElem_encode d _
+    have hpkNe : P.G₁.encode d (α • P.G₁.generator d) ≠ P.G₁.encode d 0 := fun h0 =>
+      hα (P.G₁.toFamily.smul_generator_injective d (by
+        simpa only [zero_smul] using P.G₁.encode_injective d h0))
+    have hpkBne : (P.G₁.encode d (α • P.G₁.generator d) != P.G₁.encode d 0) = true :=
+      bne_iff_ne.mpr hpkNe
     have h0 : P.isElem₀ (d, P.G₀.encode d 0) = true :=
       P.toDecodableG₀.isElem_encode d (0 : P.G₀.Carrier d)
     have hp0 : P.pairEncoded (d, P.G₀.encode d 0, P.G₁.encode d (α • P.G₁.generator d)) =
@@ -940,8 +950,9 @@ private theorem inv_order_le_vesOpacityNoAdjGame_zero (P : BiDecodablePairingGro
     simp only [oracle, Cslib.memoize, List.lookup_nil, PMF.monad_bind_eq_bind,
       PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply]
     refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
-    simp only [Prod.map_fst, h0, hp0, decide_true, Bool.and_true, PMF.uniformOfFintype_apply,
-      PMF.pure_apply, ↓reduceIte, mul_one, hcard, ENNReal.coe_inv hne, ENNReal.coe_natCast, le_rfl]
+    simp only [Prod.map_fst, his1, hpkBne, h0, hp0, decide_true, Bool.and_true,
+      PMF.uniformOfFintype_apply, PMF.pure_apply, ↓reduceIte, mul_one, hcard,
+      ENNReal.coe_inv hne, ENNReal.coe_natCast, le_rfl]
   rw [Game.succProbability]
   exact ENNReal.coe_le_coe.mp (hge.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
 

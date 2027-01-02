@@ -48,8 +48,8 @@ refutations for the intermediate BDN multi-signature models in
     `A.IsOraclePPT`, derives the saved-coin native machine `(k, Control, machine)`, polynomial
     parameters `(c, e, keyC, keyD)` (hence `budget := savedCoinBudget c e keyC keyD n`), and
     pointwise Coron inequality (with factor `5.44 * (budget + 1)`, `(P.G₀.order (description n))⁻¹`
-    nonzero-key distance, and `3 / 2 ^ n` sampling slack) from
-    `DecodablePairingGroupFamily.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh` in
+    nonzero-key distance, and `1 / 2 ^ n` sampling slack) from
+    `BiDecodablePairingGroupFamily.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh` in
     `CslibFrontier/Crypto/Computational/Pairing/BLSSecurity.lean`, and extracts a finite-control
     `ControlProfile` `B` via `exists_withinControlProfile_of_isPPTOn`. Both `(c, e, keyC, keyD)`
     and `B` are existentially chosen *after* `A` and `description` with no adversary-independent
@@ -125,7 +125,7 @@ a polynomially bounded `ControlProfile` `B` (all existentially chosen *after* bo
 counts) such that `P.toDecodablePairingGroupFamily.blsBankedCoCDHAdversary machine c e keyC keyD`
 satisfies `WithinCoCDHControl P.toPairingGroupFamily n B` at every `n`, and `koskWordGame` obeys
 the pointwise saved-coin Coron inequality with factor `5.44 * (budget + 1)`,
-`(P.G₀.order (description n))⁻¹` nonzero-key distance, and `3 / 2 ^ n` sampling slack
+`(P.G₀.order (description n))⁻¹` nonzero-key distance, and `1 / 2 ^ n` sampling slack
 (`budget := savedCoinBudget c e keyC keyD n`). Because `(c, e, keyC, keyD)` and `B` depend
 existentially on `A`, this step cannot yield a fixed-`n` concrete bound or transfer
 `Game.SuccWithin` from `coCdhGame` to `koskWordGame`. -/
@@ -148,12 +148,12 @@ theorem exists_koskWordGame_savedCoin_le_coCdh_of_isOraclePPT (P : BiDecodablePa
                 (P.toDecodablePairingGroupFamily.blsBankedCoCDHAdversary machine c e keyC keyD)
                 n) : ℝ) +
               ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) +
-            (P.G₀.order (description n) : ℝ)⁻¹ + 3 / 2 ^ n := by
+            (P.G₀.order (description n) : ℝ)⁻¹ + 1 / 2 ^ n := by
   have hdescPB : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length :=
     polynomiallyBounded_iff_le.mpr (by
       simpa only [encUnary_apply, List.length_replicate] using hdesc.polyBounded_length.exists_le)
   obtain ⟨k, Control, hfin, machine, c, e, keyC, keyD, hbls⟩ :=
-    P.toDecodablePairingGroupFamily.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh hdescPB
+    P.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh hdescPB
       (isOraclePPT_koskToBlsWord P.toDecodablePairingGroupFamily hdesc hA)
   obtain ⟨B, hBpoly, hBwithin⟩ := exists_withinControlProfile_of_isPPTOn
     (P.toDecodablePairingGroupFamily.isPPT_blsBankedCoCDHAdversary machine c e keyC keyD)
@@ -161,16 +161,10 @@ theorem exists_koskWordGame_savedCoin_le_coCdh_of_isOraclePPT (P : BiDecodablePa
   have hred : (Game.succProbability (koskWordGame P description A n) : ℝ) ≤
       (Game.succProbability (wordEufCmaGame
         ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
-        (P.toDecodablePairingGroupFamily.blsNativeROMScheme n (description n))
-        (koskToBlsWord P.toDecodablePairingGroupFamily description A n)) : ℝ) +
-      (P.G₀.order (description n) : ℝ)⁻¹ + 2 / 2 ^ n := by
-    simpa only [NNReal.coe_add, NNReal.coe_inv, NNReal.coe_natCast, NNReal.coe_div,
-      NNReal.coe_ofNat, NNReal.coe_pow] using
-      NNReal.coe_le_coe.mpr (succProbability_koskWordGame_le_bls P description A n)
-  have hbn := hbls n
-  dsimp only at hbn
-  have hdiv : (2 : ℝ) / 2 ^ n + 1 / 2 ^ n = 3 / 2 ^ n := by ring
-  linarith
+        (P.blsNativeROMScheme n (description n))
+        (koskToBlsWord P.toDecodablePairingGroupFamily description A n)) : ℝ) :=
+    NNReal.coe_le_coe.mpr (succProbability_koskWordGame_le_bls P description A n)
+  exact hred.trans (hbls n)
 
 /-- **Asymptotic recovery of word-level KOSK unforgeability from finite-control co-CDH**: if
 `P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m))` satisfies `Game.SuccWithin` against

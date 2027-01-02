@@ -48,7 +48,7 @@ under the standard co-Computational Diffie–Hellman assumption `PrimeOrderGroup
 Neither theorem is registered as a cited endpoint result:
 
 1. **Generalized KOSK step (`WordKoskEUFCMA`, `CoCDH.wordKoskEufCma_bgls`):**
-   over any `DecodablePairingGroupFamily` (asymmetric Type-3 pairing, no homomorphism `ψ`) and any
+   over any `BiDecodablePairingGroupFamily` (asymmetric Type-3 pairing, no homomorphism `ψ`) and any
    polynomially bounded deterministic group schedule `description : ℕ → P.G₀.Desc`, enforces
    standard aggregate freshness `AggregateSignature.asigFresh` (`countP ≥ 1`, allowing arbitrarily
    many fresh challenge entries alongside repeated signed entries and certified co-signers) against
@@ -168,6 +168,7 @@ namespace Cslib.Crypto.BGLS
 
 open Cslib.Probability Cslib.OracleComp Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ROMSignature
 open Cslib.Crypto.DecodablePairingGroupFamily
+open Cslib.Crypto.BiDecodablePairingGroupFamily
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
 open scoped ENNReal NNReal
 
@@ -725,7 +726,7 @@ private theorem coCdhGame_bglsBankedAdversary_eq {WordF TypedF : Type}
 
 private theorem succProbability_wordAggGame_le_typed {WordF TypedF : Type}
     {encW : WordF ↪ List Bool} (dec : Decoder encW)
-    (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
+    (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (A : ℕ → P.G₀.Desc → List Bool → FunctionOracleComp Bool WordF)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (c e keyC keyD : ℕ)
@@ -897,7 +898,7 @@ verification), and accepts iff `wordKoskAdmissible` (`AggregateSignature.asigFre
 non-identity key certification), non-identity digests (`hs.1.all (· ≠ 0)`), canonical signature
 membership `P.isElem₀`, and the aggregate pairing equation hold. No artificial length cap `N`
 restricts output list lengths. -/
-@[expose] noncomputable def wordKoskGame (P : DecodablePairingGroupFamily) (n : ℕ)
+@[expose] noncomputable def wordKoskGame (P : BiDecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (forger : P.G₀.Desc → List Bool → FunctionOracleComp Bool WordKoskForgery) : Game := do
   let (pk, sk) ← ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)
@@ -917,7 +918,7 @@ restricts output list lengths. -/
 
 /-- Restriction of `wordKoskGame` to forgeries with at least two fresh challenge entries
 (`2 ≤ countP`), complementing the unique-fresh (`countP = 1`) reduction `wordKoskToSingleForger`. -/
-@[expose] noncomputable def wordKoskMultiFreshGame (P : DecodablePairingGroupFamily) (n : ℕ)
+@[expose] noncomputable def wordKoskMultiFreshGame (P : BiDecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (forger : P.G₀.Desc → List Bool → FunctionOracleComp Bool WordKoskForgery) : Game := do
   let (pk, sk) ← ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)
@@ -939,7 +940,7 @@ restricts output list lengths. -/
 
 /-- `wordKoskMultiFreshGame` is a strict sub-event of `wordKoskGame`. -/
 private theorem succProbability_wordKoskMultiFreshGame_le_wordKoskGame
-    (P : DecodablePairingGroupFamily)
+    (P : BiDecodablePairingGroupFamily)
     (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (forger : P.G₀.Desc → List Bool → FunctionOracleComp Bool WordKoskForgery) :
     Game.succProbability (wordKoskMultiFreshGame P n d forger) ≤
@@ -958,7 +959,7 @@ private theorem succProbability_wordKoskMultiFreshGame_le_wordKoskGame
 random-oracle model against uniform strict oracle-PPT forgers receiving `(1ⁿ, d, pk)`
 (`WordKoskForger.IsOraclePPT`): enforces standard aggregate freshness `AggregateSignature.asigFresh`
 over a deterministic per-parameter group schedule `description`. -/
-@[expose] def WordKoskEUFCMA (P : DecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
+@[expose] def WordKoskEUFCMA (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     [∀ n, Fintype (P.G₀.Carrier (description n))] : Prop :=
   Game.Indistinguishable
     (fun (forger : WordKoskForger P.toPairingGroupFamily) n =>
@@ -1540,7 +1541,7 @@ private theorem run_wordLogSign_eq_logSign {α : Type}
           ih (P.G₀.encode d hc.1) pairsT hc.2 signed
 
 private theorem run_mapM_hash_take_eq
-    (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
+    (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (αs : ZMod (P.G₀.order d)) {limit : ℕ}
     (hlim : ∀ x : P.G₀.Carrier d, (P.G₀.encode d x).length ≤ limit)
     (ms : List (List Bool)) (cache : List (List Bool × P.G₀.Carrier d))
@@ -1575,7 +1576,7 @@ private theorem run_mapM_hash_take_eq
       congrArg (PMF.map fun r : List (List Bool) × _ => (P.G₀.encode d hc.1 :: r.1, r.2))
         (ih hc.2 signed)
 
-private theorem run_wordLogSign_stage1 (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+private theorem run_wordLogSign_stage1 (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] (limit : ℕ)
     (hlim : ∀ x : P.G₀.Carrier d, (P.G₀.encode d x).length ≤ limit)
     (A : FunctionOracleComp Bool WordKoskForgery)
@@ -1624,7 +1625,7 @@ private theorem run_wordLogSign_stage1 (P : DecodablePairingGroupFamily) (n : �
         (ProbOracleComp.runWith (fun r => OracleComp.interpret h0 (wordQuery digestEnc r.1 r.2))
           (StateT.run (wordLogSignHandler limit req) st.1) st.2).map
           fun ⟨⟨rep, p'⟩, st2⟩ => (rep, (p', st2))) =
-      fun req => OracleComp.interpret (typedLogSignHandler P d α)
+      fun req => OracleComp.interpret (typedLogSignHandler P.toDecodablePairingGroupFamily d α)
         (wordQuery digestEnc req.1 req.2) := by
     funext ⟨op, word⟩ ⟨pairsW, st2⟩
     cases op with
@@ -1649,19 +1650,26 @@ private theorem run_wordLogSign_stage1 (P : DecodablePairingGroupFamily) (n : �
       exact PMF.bind_congr_on_support _ _ _ fun hc _ => by
         simp [digestEnc, List.take_of_length_le (hlim hc.1)]
   rw [run_interpret_routeWordProgram, ProbOracleComp.runWith_run_interpret, hstep,
-    ← run_interpret_routeWordProgram, hreplay _ (typedLogSignHandler P d α) ([], [], []),
-    PMF.map_bind]
+    ← run_interpret_routeWordProgram,
+    hreplay _ (typedLogSignHandler P.toDecodablePairingGroupFamily d α) ([], [], []), PMF.map_bind]
   refine PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
   rw [OracleComp.interpret_map, StateT.run_map, OracleComp.interpret_interpret,
     ← List.map_nil (f := fun p : List Bool × P.G₀.Carrier d => (p.1, P.G₀.encode d p.2)),
-    run_wordLogSign_eq_logSign P d α _ [] [] [], PMF.monad_map_eq_map, PMF.map_comp, PMF.map_comp]
+    run_wordLogSign_eq_logSign P.toDecodablePairingGroupFamily d α _ [] [] [],
+    PMF.monad_map_eq_map, PMF.map_comp, PMF.map_comp]
   rfl
 
 /-- Exact `PMF` law equality linking `wordEufCmaGame` of the certified parameter-aware reduction
-`wordKoskToSingleForger` (under ideal key generation) to `eufCmaGame` of
-`BGLS.koskToSingleForger` on the saved-coin KOSK forger. -/
+`wordKoskToSingleForger` (under uniform nonzero unit key generation) to `eufCmaGame` of
+`BGLS.koskToSingleForger` on the saved-coin KOSK forger (under uniform nonzero unit keys). -/
+private theorem romHandler_with_keyGen {PK SK M Sig Query Digest : Type}
+    [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (S : ROMSignature.Scheme PK SK M Sig Query Digest) (kg : PMF (PK × SK)) (sk : SK) :
+    ROMSignature.handler { S with keyGen := kg } sk = ROMSignature.handler S sk :=
+  funext fun q => by cases q <;> rfl
+
 private theorem wordEufCmaGame_wordKoskToSingleForger_eq_typed
-    (P : DecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
+    (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     [∀ n, Fintype (P.G₀.Carrier (description n))]
     (A : WordKoskForger P.toPairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
@@ -1690,34 +1698,40 @@ private theorem wordEufCmaGame_wordKoskToSingleForger_eq_typed
                     (n, encProd P.G₀.encDesc encBits (description n, pk), coins)))).run s) :
     wordEufCmaGame ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
         { P.blsNativeROMScheme n (description n) with
-          keyGen := P.G₁.toFamily.schnorrIdealKeyGen (description n) }
-        (fun pk => wordKoskToSingleForger P A n (description n, pk)) =
-      eufCmaGame (P.toPairingGroupFamily.blsTypedROMScheme (description n))
+          keyGen := (PMF.uniformOfFintype (ZMod (P.G₀.order (description n)))ˣ).map fun u =>
+            (P.G₁.encode (description n) (u.val • P.G₁.generator (description n)),
+              P.G₁.toFamily.encScalar (description n) u.val) }
+        (fun pk =>
+          wordKoskToSingleForger P.toDecodablePairingGroupFamily A n (description n, pk)) =
+      eufCmaGame
+        { P.toPairingGroupFamily.blsTypedROMScheme (description n) with
+          keyGen := (PMF.uniformOfFintype (ZMod (P.G₀.order (description n)))ˣ).map fun u =>
+            (u.val • P.G₁.generator (description n), u.val) }
         (koskToSingleForger P.toPairingGroupFamily (description n)
           (savedCoinBudget c e keyC keyD n)
-          (savedCoinKoskForger P (description n) machine c e keyC keyD n)) := by
-  let d := description n
+          (savedCoinKoskForger P.toDecodablePairingGroupFamily (description n)
+            machine c e keyC keyD n)) := by
+  set d := description n
+  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
   have hlim := P.G₀.length_encode_le_elemLenBound d
   rw [wordEufCmaGame_eq_handler_bind]
-  dsimp only [eufCmaGame, PairingGroupFamily.blsTypedROMScheme,
-    PrimeOrderGroupFamily.schnorrIdealKeyGen, PrimeOrderGroupFamily.Companion.toFamily,
-    koskToSingleForger, savedCoinKoskForger]
-  simp only [PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
-  refine PMF.bind_congr_on_support _ _ _ fun α _ => ?_
-  set pk := α • P.G₁.generator d
+  simp only [eufCmaGame, PairingGroupFamily.blsTypedROMScheme, koskToSingleForger,
+    savedCoinKoskForger, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
+  refine PMF.bind_congr_on_support _ _ _ fun u _ => ?_
+  set pk := u.val • P.G₁.generator d
   set pkWord := P.G₁.encode d pk
-  change (ProbOracleComp.runWith
-    (ROMSignature.handler (P.blsNativeROMScheme n d) (P.G₁.toFamily.encScalar d α))
-    (routeWordProgram digestEnc (wordKoskToSingleForger P A n (d, pkWord))) ([], [])).bind _ = _
+  have hpkBne : (P.G₁.encode (description n) pk != P.G₁.encode (description n) 0) = true :=
+    bne_iff_ne.mpr fun h0 => Units.ne_zero u (P.G₁.toFamily.smul_generator_injective d (by
+      simpa only [zero_smul] using P.G₁.encode_injective d h0))
+  have hrb {α β} (p : FunctionOracleComp Bool α) (f : α → FunctionOracleComp Bool β) :
+      routeWordProgram digestEnc (p >>= f) = routeWordProgram digestEnc p >>=
+        fun a => routeWordProgram digestEnc (f a) := OracleComp.interpret_bind ..
   dsimp only [wordKoskToSingleForger]
-  have hrouteBind {α β} (p : FunctionOracleComp Bool α) (f : α → FunctionOracleComp Bool β) :
-      routeWordProgram digestEnc (p >>= f) =
-        routeWordProgram digestEnc p >>= fun a => routeWordProgram digestEnc (f a) :=
-    OracleComp.interpret_bind ..
-  rw [hrouteBind, ProbOracleComp.runWith_bind,
-    run_wordLogSign_stage1 P n d (P.G₀.elemLenBound d) hlim (A n d pkWord) machine c e keyC keyD α
-      (hreplay pkWord (hkey pk)), PMF.bind_bind, PMF.bind_bind]
+  rw [romHandler_with_keyGen, hrb, ProbOracleComp.runWith_bind,
+    run_wordLogSign_stage1 P n d (P.G₀.elemLenBound d) hlim
+      (A n d pkWord) machine c e keyC keyD u.val (hreplay pkWord (hkey pk)),
+    PMF.bind_bind, PMF.bind_bind]
   refine PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
   simp only [OracleComp.interpret_bind, StateT.run_bind, OracleComp.interpret_map,
     StateT.run_map, pmf_norm, Function.comp_def]
@@ -1730,11 +1744,12 @@ private theorem wordEufCmaGame_wordKoskToSingleForger_eq_typed
     exact length_of_mem_support_savedRawWordReplay machine _ c e keyC keyD n (hkey pk)
       (by simpa only [OracleComp.interpret_interpret] using hmem')
   set forged := decWordKoskForgery.decode w
-  rw [ite_eq_left (show (decodeWordKoskForgery P d pk forged).ms.length ≤
-      savedCoinBudget c e keyC keyD n from (decWordKoskForgery_ms_length_le w).trans hwLen)]
+  rw [ite_eq_left (show (decodeWordKoskForgery P.toDecodablePairingGroupFamily d pk
+      forged).ms.length ≤ savedCoinBudget c e keyC keyD n from
+    (decWordKoskForgery_ms_length_le w).trans hwLen)]
   dsimp only [decodeWordKoskForgery]
-  rw [hrouteBind, ProbOracleComp.runWith_bind, OracleComp.interpret_bind, StateT.run_bind,
-    run_mapM_hash_take_eq P n d α hlim forged.ms cache signed,
+  rw [hrb, ProbOracleComp.runWith_bind, OracleComp.interpret_bind, StateT.run_bind,
+    run_mapM_hash_take_eq P n d u.val hlim forged.ms cache signed,
     PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_bind, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨hsT, cache', signed'⟩ _ => ?_
   simp only [routeWordProgram, OracleComp.interpret_pure, ProbOracleComp.runWith_pure,
@@ -1743,17 +1758,20 @@ private theorem wordEufCmaGame_wordKoskToSingleForger_eq_typed
       simp [Function.comp_def],
     ← (countP_findIdx_decodeKoskEntries P.toPairingGroupFamily d pk
       forged.pks forged.ms (pairsT.map Prod.fst) forged.sks).2,
-    wordKoskCorrection, wordKoskCorrection_foldl_eq P d pk pairsT forged.pks forged.ms forged.sks
-      hsT 0, zero_add, add_cleanSig_neg_encode]
-  simp only [blsNativeROMScheme, interp_norm, pmf_norm]
+    wordKoskCorrection, wordKoskCorrection_foldl_eq P.toDecodablePairingGroupFamily d pk pairsT
+      forged.pks forged.ms forged.sks hsT 0,
+    zero_add, add_cleanSig_neg_encode P.toDecodablePairingGroupFamily]
+  simp only [BiDecodablePairingGroupFamily.blsNativeROMScheme, interp_norm, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨hStar, _⟩ _ =>
     congrArg PMF.pure (Bool.eq_iff_iff.mpr ?_)
-  dsimp only [d, pkWord]
-  simp only [isElem₀_encode, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq,
-    P.pairEncoded_encode, (P.GT.encode_injective (description n)).eq_iff, Bool.not_eq_true',
-    Bool.eq_false_iff, ne_eq, List.contains_iff_mem]
+  have his1 : P.isElem₁ (description n, P.G₁.encode (description n) pk) = true :=
+    P.G₁Dec.isElem_encode _ _
+  simp only [d, pkWord, his1, hpkBne, isElem₀_encode P.toDecodablePairingGroupFamily,
+    Bool.and_eq_true, decide_eq_true_eq, P.pairEncoded_encode,
+    (P.GT.encode_injective (description n)).eq_iff, Bool.not_eq_true',
+    Bool.eq_false_iff, ne_eq, List.contains_iff_mem, true_and, and_true]
 
-private noncomputable def wordKoskUniqueFreshGame (P : DecodablePairingGroupFamily) (n : ℕ)
+private noncomputable def wordKoskUniqueFreshGame (P : BiDecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (forger : P.G₀.Desc → List Bool → FunctionOracleComp Bool WordKoskForgery) : Game := do
   let (pk, sk) ← ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)
@@ -1841,7 +1859,7 @@ private abbrev wordKoskFullAdmit (P : DecodablePairingGroupFamily) (d : P.G₀.D
     wordKoskVerifyBody P d f hs
 
 private theorem succProbability_wordKoskGame_le_uniqueFresh_add_multiFresh
-    (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
+    (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (forger : P.G₀.Desc → List Bool → FunctionOracleComp Bool WordKoskForgery) :
     (Game.succProbability (wordKoskGame P n d forger) : ℝ) ≤
       (Game.succProbability (wordKoskUniqueFreshGame P n d forger) : ℝ) +
@@ -1862,7 +1880,7 @@ private theorem succProbability_wordKoskGame_le_uniqueFresh_add_multiFresh
   · simp [hadm, PMF.pure_apply]
 
 private theorem succProbability_wordKoskUniqueFresh_le_koskGame
-    (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
+    (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (A : WordKoskForger P.toPairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (c e keyC keyD : ℕ)
@@ -1885,19 +1903,21 @@ private theorem succProbability_wordKoskUniqueFresh_le_koskGame
     (Game.succProbability (wordKoskUniqueFreshGame P n d (A n)) : ℝ) ≤
       (Game.succProbability (koskGame P.toPairingGroupFamily d
         (savedCoinBudget c e keyC keyD n)
-        (savedCoinKoskForger P d machine c e keyC keyD n)) : ℝ) +
+        (savedCoinKoskForger P.toDecodablePairingGroupFamily d machine c e keyC keyD n)) : ℝ) +
       1 / 2 ^ n + 1 / (P.G₀.order d : ℝ) := by
   simpa only [wordKoskUniqueFreshGame, koskGame_eq, savedCoinKoskForger, wordKoskUniqueAdmit,
     wordKoskVerifyBody, typedKoskUniqueAdmit, Function.comp_def, OracleComp.interpret_map,
     StateT.run_map, PMF.monad_bind_eq_bind, PMF.bind_map] using
     succProbability_wordAggGame_le_typed decWordKoskForgery P n d A machine c e keyC keyD hkey
-      hreplay (decodeWordKoskForgery P d) WordKoskForgery.ms KoskForgery.ms (fun _ _ => rfl)
-      (wordKoskUniqueAdmit P d)
+      hreplay (decodeWordKoskForgery P.toDecodablePairingGroupFamily d) WordKoskForgery.ms
+      KoskForgery.ms (fun _ _ => rfl)
+      (wordKoskUniqueAdmit P.toDecodablePairingGroupFamily d)
       (typedKoskUniqueAdmit P.toPairingGroupFamily d (savedCoinBudget c e keyC keyD n))
       fun pk w hs signed hwLen hwin => by
         obtain ⟨hpre, hv⟩ := (Bool.and_eq_true _ _).mp hwin
         obtain ⟨h1, hadm⟩ := (Bool.and_eq_true _ _).mp hpre
-        obtain ⟨hlem, hver⟩ := wordKosk_win_imp_typed P d _ pk w hs signed hwLen hadm hv
+        obtain ⟨hlem, hver⟩ :=
+          wordKosk_win_imp_typed P.toDecodablePairingGroupFamily d _ pk w hs signed hwLen hadm hv
         simp only [typedKoskUniqueAdmit, Bool.and_eq_true, decodeWordKoskForgery]
         exact ⟨⟨decide_eq_true hlem,
           koskAdmissible_of_uniqueFresh P.toPairingGroupFamily d pk _ _ _ _
@@ -1906,9 +1926,9 @@ private theorem succProbability_wordKoskUniqueFresh_le_koskGame
 /-- Concrete zero-multiplicative-loss KOSK-to-single-BLS reduction for unique-fresh forgeries on a
 fixed replay machine `(machine, c, e, keyC, keyD)` at parameter `n`: splits `wordKoskGame` into the
 unique-fresh component (reduced to `wordEufCmaGame` of `P.blsNativeROMScheme n (description n)` on
-`wordKoskToSingleForger` with `2 / 2 ^ n + 1 / order` key-sampling slack) plus
+`wordKoskToSingleForger` with `2 / 2 ^ n + 2 / order` key-sampling slack) plus
 `wordKoskMultiFreshGame`. -/
-theorem succProbability_wordKoskGame_le_wordEufCmaGame (P : DecodablePairingGroupFamily)
+theorem succProbability_wordKoskGame_le_wordEufCmaGame (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     (A : WordKoskForger P.toPairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
@@ -1941,43 +1961,64 @@ theorem succProbability_wordKoskGame_le_wordEufCmaGame (P : DecodablePairingGrou
       (Game.succProbability (wordEufCmaGame
         ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
         (P.blsNativeROMScheme n (description n))
-        (fun pk => wordKoskToSingleForger P A n (description n, pk))) : ℝ) +
+        (fun pk =>
+          wordKoskToSingleForger P.toDecodablePairingGroupFamily A n (description n, pk))) : ℝ) +
       (Game.succProbability (wordKoskMultiFreshGame P n (description n) (A n)) : ℝ) +
-      2 / 2 ^ n + 1 / (P.G₀.order (description n) : ℝ) := by
-  let d := description n
+      2 / 2 ^ n + 2 / (P.G₀.order (description n) : ℝ) := by
+  set d := description n
+  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-  let idealBLS := { P.blsNativeROMScheme n d with keyGen := P.G₁.toFamily.schnorrIdealKeyGen d }
-  have h3 := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
-    (Game.closeTo_iff_advantage_le.mp ((P.G₁.toFamily.closeTo_schnorrSigKeyGen n d).bind_left _ :
-      CloseTo (wordEufCmaGame digestEnc idealBLS (fun pk => wordKoskToSingleForger P A n (d, pk)))
-        (wordEufCmaGame digestEnc (P.blsNativeROMScheme n d)
-          (fun pk => wordKoskToSingleForger P A n (d, pk))) ((1 : ℝ≥0) / 2 ^ n : ℝ≥0))))
-  have hu : (Game.succProbability (wordKoskUniqueFreshGame P n d (A n)) : ℝ) ≤
-      (Game.succProbability (wordEufCmaGame digestEnc (P.blsNativeROMScheme n d)
-        (fun pk => wordKoskToSingleForger P A n (d, pk))) : ℝ) +
-        2 / 2 ^ n + 1 / (P.G₀.order d : ℝ) := by
-    calc (Game.succProbability (wordKoskUniqueFreshGame P n d (A n)) : ℝ)
-        ≤ (Game.succProbability (koskGame P.toPairingGroupFamily d
-            (savedCoinBudget c e keyC keyD n)
-            (savedCoinKoskForger P d machine c e keyC keyD n)) : ℝ) +
-            1 / 2 ^ n + 1 / (P.G₀.order d : ℝ) :=
-          succProbability_wordKoskUniqueFresh_le_koskGame P n d A machine c e keyC keyD hkey hreplay
-      _ ≤ (Game.succProbability (wordEufCmaGame digestEnc idealBLS
-            (fun pk => wordKoskToSingleForger P A n (d, pk))) : ℝ) +
-            1 / 2 ^ n + 1 / (P.G₀.order d : ℝ) := by
-          dsimp only [idealBLS, d, digestEnc]
-          rw [wordEufCmaGame_wordKoskToSingleForger_eq_typed P description A machine c e
-            keyC keyD n hkey hreplay]
-          exact add_le_add (add_le_add (mod_cast succProbability_koskGame_le_single
-            P.toPairingGroupFamily (description n) _ _) le_rfl) le_rfl
-      _ ≤ ((Game.succProbability (wordEufCmaGame digestEnc (P.blsNativeROMScheme n d)
-            (fun pk => wordKoskToSingleForger P A n (d, pk))) : ℝ) +
-            ((1 : ℝ≥0) / 2 ^ n : ℝ)) + 1 / 2 ^ n + 1 / (P.G₀.order d : ℝ) :=
-          add_le_add (add_le_add h3 le_rfl) le_rfl
-      _ = _ := by
-          push_cast
-          ring
+  let wordF := fun pk => wordKoskToSingleForger P.toDecodablePairingGroupFamily A n (d, pk)
+  let unitsBLS := { P.blsNativeROMScheme n d with
+    keyGen := (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).map fun u : (ZMod (P.G₀.order d))ˣ =>
+      (P.G₁.encode d (u.val • P.G₁.generator d), P.G₁.toFamily.encScalar d u.val) }
+  let typedUnitsBLS := { P.toPairingGroupFamily.blsTypedROMScheme d with
+    keyGen := (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).map fun u : (ZMod (P.G₀.order d))ˣ =>
+      (u.val • P.G₁.generator d, u.val) }
+  let singleForger := koskToSingleForger P.toPairingGroupFamily d (savedCoinBudget c e keyC keyD n)
+    (savedCoinKoskForger P.toDecodablePairingGroupFamily d machine c e keyC keyD n)
+  have h3 : (Game.succProbability (wordEufCmaGame digestEnc unitsBLS wordF) : ℝ) ≤
+      (Game.succProbability (wordEufCmaGame digestEnc (P.blsNativeROMScheme n d) wordF) : ℝ) +
+        ((1 : ℝ≥0) / 2 ^ n : ℝ) := by
+    have hcl : CloseTo unitsBLS.keyGen (ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d))
+        ((1 : ℝ≥0) / 2 ^ n : ℝ≥0) := by
+      rw [PrimeOrderGroupFamily.eval_nonzeroSigKeyGen]
+      simpa only [unitsBLS, PMF.map_comp, Function.comp_def] using
+        (P.G₁.toFamily.closeTo_sampleNonzeroExp_units n d).symm.map
+          (fun α : ZMod (P.G₀.order d) =>
+            (P.G₁.encode d (α • P.G₁.generator d), P.G₁.toFamily.encScalar d α))
+    exact Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
+      (Game.closeTo_iff_advantage_le.mp (hcl.bind_left _)))
+  have h2 : (Game.succProbability
+        (eufCmaGame (P.toPairingGroupFamily.blsTypedROMScheme d) singleForger) : ℝ) ≤
+      (Game.succProbability (eufCmaGame typedUnitsBLS singleForger) : ℝ) +
+        ((P.G₀.order d : ℝ≥0)⁻¹ : ℝ) := by
+    have hadv := P.G₀.advantage_bind_uniform_units_le d fun α =>
+      eufCmaGame { P.toPairingGroupFamily.blsTypedROMScheme d with
+        keyGen := PMF.pure (α • P.G₁.generator d, α) } singleForger
+    rw [Game.advantage_comm] at hadv
+    have hbind {α : Type} (μ : PMF α) (f : α → P.G₁.Carrier d × ZMod (P.G₀.order d)) :
+        μ.bind (fun x => eufCmaGame
+          { P.toPairingGroupFamily.blsTypedROMScheme d with keyGen := PMF.pure (f x) }
+          singleForger) =
+        eufCmaGame { P.toPairingGroupFamily.blsTypedROMScheme d with keyGen := μ.map f }
+          singleForger := by
+      simp only [eufCmaGame, romHandler_with_keyGen, PMF.monad_bind_eq_bind, PMF.pure_bind]
+      rw [PMF.bind_map]
+      rfl
+    rw [hbind _ _, hbind _ _] at hadv
+    exact Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr hadv)
+  have h1 := succProbability_wordKoskUniqueFresh_le_koskGame P n d A machine c e keyC keyD
+    hkey hreplay
+  have h1b := NNReal.coe_le_coe.mpr (succProbability_koskGame_le_single P.toPairingGroupFamily
+    d (savedCoinBudget c e keyC keyD n)
+    (savedCoinKoskForger P.toDecodablePairingGroupFamily d machine c e keyC keyD n))
+  have heq := congrArg (fun g => (Game.succProbability g : ℝ))
+    (wordEufCmaGame_wordKoskToSingleForger_eq_typed P description A machine c e keyC keyD n
+      hkey hreplay)
   have hsp := succProbability_wordKoskGame_le_uniqueFresh_add_multiFresh P n d (A n)
+  push_cast at h2 h3 ⊢
+  simp only [Game.coe_succProbability, div_eq_mul_inv, one_mul, d] at h1 h1b h3 heq hsp ⊢
   linarith
 
 /-! #### Direct banked Coron co-CDH reduction for full `asigFresh` KOSK (no `ψ`) -/
@@ -2557,7 +2598,7 @@ private theorem coCdhGame_bglsKoskBankedCoCDHAdversary_eq
   rfl
 
 private theorem succProbability_wordKoskGame_le_typedKoskGame
-    (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
+    (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (A : WordKoskForger P.toPairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (c e keyC keyD : ℕ)
@@ -2578,7 +2619,7 @@ private theorem succProbability_wordKoskGame_le_typedKoskGame
                     (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
                     c e keyC keyD (n, encProd P.G₀.encDesc encBits (d, pk), coins)))).run s) :
     let budget := savedCoinBudget c e keyC keyD n
-    let F := savedCoinKoskForger P d machine c e keyC keyD n
+    let F := savedCoinKoskForger P.toDecodablePairingGroupFamily d machine c e keyC keyD n
     (Game.succProbability (wordKoskGame P n d (A n)) : ℝ) ≤
       (Game.succProbability (do
         let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
@@ -2596,12 +2637,14 @@ private theorem succProbability_wordKoskGame_le_typedKoskGame
     typedKoskAdmit, Function.comp_def, OracleComp.interpret_map, StateT.run_map,
     PMF.monad_bind_eq_bind, PMF.bind_map] using
     succProbability_wordAggGame_le_typed decWordKoskForgery P n d A machine c e keyC keyD hkey
-      hreplay (decodeWordKoskForgery P d) WordKoskForgery.ms KoskForgery.ms (fun _ _ => rfl)
-      (wordKoskFullAdmit P d)
+      hreplay (decodeWordKoskForgery P.toDecodablePairingGroupFamily d) WordKoskForgery.ms
+      KoskForgery.ms (fun _ _ => rfl)
+      (wordKoskFullAdmit P.toDecodablePairingGroupFamily d)
       (typedKoskAdmit P.toPairingGroupFamily d (savedCoinBudget c e keyC keyD n))
       fun pk w hs signed hwLen hwin => by
         obtain ⟨hadm, hv⟩ := (Bool.and_eq_true _ _).mp hwin
-        obtain ⟨hlem, hver⟩ := wordKosk_win_imp_typed P d _ pk w hs signed hwLen hadm hv
+        obtain ⟨hlem, hver⟩ :=
+          wordKosk_win_imp_typed P.toDecodablePairingGroupFamily d _ pk w hs signed hwLen hadm hv
         have hadmT := wordKoskAdmissible_imp_typed P.toPairingGroupFamily d pk _ _ _ _ hadm
         simp only [typedKoskAdmit, decodeWordKoskForgery, Bool.and_eq_true] at hadmT ⊢
         exact ⟨⟨⟨⟨decide_eq_true hlem, hadmT.1.1⟩, hadmT.1.2⟩, hadmT.2⟩, decide_eq_true hver⟩
@@ -2613,7 +2656,7 @@ probability of `bglsKoskBankedCoCDHAdversary` (no homomorphism `ψ`). The explic
 distance `1 / order` together with the small-order regime `order ≤ budget` where a `q`-fold
 repetition `[pk, ..., pk]` on a single fresh message cancels modulo `q`. -/
 theorem succProbability_wordKoskGame_le_coCdh_raw
-    (P : DecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
+    (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     [∀ n, Fintype (P.G₀.Carrier (description n))]
     (A : WordKoskForger P.toPairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
@@ -2643,7 +2686,7 @@ theorem succProbability_wordKoskGame_le_coCdh_raw
                     c e keyC keyD
                     (n, encProd P.G₀.encDesc encBits (description n, pk), coins)))).run s) :
     let budget := savedCoinBudget c e keyC keyD n
-    let adv := bglsKoskBankedCoCDHAdversary P machine c e keyC keyD
+    let adv := bglsKoskBankedCoCDHAdversary P.toDecodablePairingGroupFamily machine c e keyC keyD
     (Game.succProbability (wordKoskGame P n (description n) (A n)) : ℝ) ≤
       3 * ((2 * (budget + budget + 1) : ℕ) : ℝ) *
         ((Game.succProbability
@@ -2654,9 +2697,11 @@ theorem succProbability_wordKoskGame_le_coCdh_raw
   let d := description n
   by_cases hNq : budget < P.G₀.order d
   · have hcoron := succProbability_aggGame_le_of_expLaw P.toPairingGroupFamily d KoskForgery.pks
-      KoskForgery.ms (savedCoinKoskForger P d machine c e keyC keyD n).coins
-      (savedCoinKoskForger P d machine c e keyC keyD n).forge (N := budget)
-      (callBounded_savedCoinKoskForger P d machine c e keyC keyD n)
+      KoskForgery.ms
+      (savedCoinKoskForger P.toDecodablePairingGroupFamily d machine c e keyC keyD n).coins
+      (savedCoinKoskForger P.toDecodablePairingGroupFamily d machine c e keyC keyD n).forge
+      (N := budget)
+      (callBounded_savedCoinKoskForger P.toDecodablePairingGroupFamily d machine c e keyC keyD n)
       (typedKoskAdmit P.toPairingGroupFamily d budget)
       (fun _ _ _ _ h => by
         simp only [typedKoskAdmit, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -2672,7 +2717,8 @@ theorem succProbability_wordKoskGame_le_coCdh_raw
       ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
       (P.G₀.closeTo_uniform_sampleExp n d)
     change _ ≤ _ * ((Game.succProbability _ : ℝ) + _) at hcoron
-    rw [← coCdhGame_bglsKoskBankedCoCDHAdversary_eq P description machine c e keyC keyD n,
+    rw [← coCdhGame_bglsKoskBankedCoCDHAdversary_eq P.toDecodablePairingGroupFamily description
+        machine c e keyC keyD n,
       NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat, mul_one_div] at hcoron
     have hstep1 := succProbability_wordKoskGame_le_typedKoskGame P n d A machine c e keyC keyD
       hkey hreplay
@@ -2687,7 +2733,7 @@ theorem succProbability_wordKoskGame_le_coCdh_raw
         (by exact_mod_cast (Nat.le_of_not_lt hNq).trans (Nat.le_succ _))).trans
           (le_add_of_nonneg_left (by positivity)))
 
-private theorem negligible_wordEufCma_of_blsSetup (P : DecodablePairingGroupFamily)
+private theorem negligible_wordEufCma_of_blsSetup (P : BiDecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc} [∀ n, Fintype (P.G₀.Carrier (description n))]
     (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))
     (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length)
@@ -2695,7 +2741,8 @@ private theorem negligible_wordEufCma_of_blsSetup (P : DecodablePairingGroupFami
     Negligible fun n => Game.succProbability
       (wordEufCmaGame ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
         (P.blsNativeROMScheme n (description n))
-        (fun pk => wordKoskToSingleForger P A n (description n, pk))) := by
+        (fun pk =>
+          wordKoskToSingleForger P.toDecodablePairingGroupFamily A n (description n, pk))) := by
   have allFin : ∀ d, Fintype (P.G₀.Carrier d) := fun d =>
     haveI : Finite (P.G₀.Carrier d) := Nat.finite_of_card_ne_zero
       (by rw [P.G₀.card_carrier d]; exact (P.G₀.prime_order d).ne_zero)
@@ -2704,15 +2751,18 @@ private theorem negligible_wordEufCma_of_blsSetup (P : DecodablePairingGroupFami
     allFin hCoCDH ⟨fun n => (P.G₀.encDesc (description n)).length, hdescription,
       fun n d hd => by simp only [PMF.mem_support_pure_iff] at hd; exact hd ▸ le_rfl⟩
   refine (Game.Indistinguishable.negligible_succProbability hEuf
-    (wordKoskToSingleForger P A) (isOraclePPT_wordKoskToSingleForger P hA)).congr fun n => ?_
-  simp only [DecodablePairingGroupFamily.blsSetupEufCmaGame, PMF.pure_bind]
+    (wordKoskToSingleForger P.toDecodablePairingGroupFamily A)
+    (isOraclePPT_wordKoskToSingleForger P.toDecodablePairingGroupFamily hA)).congr fun n => ?_
+  simp only [BiDecodablePairingGroupFamily.blsSetupEufCmaGame, PMF.pure_bind]
   have hcongr (h₁ h₂ : Fintype (P.G₀.Carrier (description n))) :
       @wordEufCmaGame _ _ h₁ _ ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
         (P.blsNativeROMScheme n (description n))
-        (fun pk => wordKoskToSingleForger P A n (description n, pk)) =
+        (fun pk =>
+          wordKoskToSingleForger P.toDecodablePairingGroupFamily A n (description n, pk)) =
       @wordEufCmaGame _ _ h₂ _ ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
         (P.blsNativeROMScheme n (description n))
-        (fun pk => wordKoskToSingleForger P A n (description n, pk)) := by
+        (fun pk =>
+          wordKoskToSingleForger P.toDecodablePairingGroupFamily A n (description n, pk)) := by
     cases Subsingleton.elim h₁ h₂; rfl
   exact congrArg Game.succProbability (hcongr _ _)
 
@@ -2721,17 +2771,17 @@ private theorem negligible_of_wordKosk_bound {f g₁ g₂ g₃ : ℕ → ℝ≥0
     (hb : PolynomiallyBounded b)
     (hle : ∀ n, (f n : ℝ) ≤ (g₁ n : ℝ) + (3 * ((2 * (b n + b n + 1) : ℕ) : ℝ) *
       ((g₂ n : ℝ) + ((b n + b n + b n : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n +
-      ((b n + 1 : ℕ) : ℝ) * (g₃ n : ℝ)) + 2 / 2 ^ n + (g₃ n : ℝ)) :
+      ((b n + 1 : ℕ) : ℝ) * (g₃ n : ℝ)) + 2 / 2 ^ n + 2 * (g₃ n : ℝ)) :
     Negligible f := by
   negligible using hle
 
 /-- Intermediate asymptotic step toward full `asigFresh` KOSK BGLS aggregate unforgeability from
 co-CDH (unregistered step after [BonehGentryLynnShacham2003] and [BonehShoup2023], Sections
-15.5.1–15.5.2; **not** a registered cited endpoint theorem, tracking `#5293` and `#5739`): if
+15.5.1-15.5.2; **not** a registered cited endpoint theorem, tracking `#5293` and `#5739`): if
 `P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` holds for a deterministic group schedule
 with polynomially bounded encoding lengths, then `WordKoskEUFCMA P description` holds against
 every uniform strict oracle-PPT `(1ⁿ, d, pk)`-aware word forger over any asymmetric
-`DecodablePairingGroupFamily` (no homomorphism `ψ`). Proved by combining the certified
+`BiDecodablePairingGroupFamily` (no homomorphism `ψ`). Proved by combining the certified
 unique-fresh reduction `wordKoskToSingleForger` (`isOraclePPT_wordKoskToSingleForger`,
 `succProbability_wordKoskGame_le_wordEufCmaGame`, `CoCDH.blsSetupEufCma`) with the direct banked
 Coron reduction `bglsKoskBankedCoCDHAdversary` (`isPPT_bglsKoskBankedCoCDHAdversary`,
@@ -2742,7 +2792,7 @@ Scope relative to full cited BGLS aggregate security:
    outputting scalar secret keys directly rather than through a PoP protocol.
 2. **Deterministic description schedule:** fixes `PMF.pure (description n)` rather than a
    randomized group-generation setup. -/
-theorem CoCDH.wordKoskEufCma_bgls (P : DecodablePairingGroupFamily)
+theorem CoCDH.wordKoskEufCma_bgls (P : BiDecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
     [∀ n, Fintype (P.G₀.Carrier (description n))]
     (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))
@@ -2755,11 +2805,12 @@ theorem CoCDH.wordKoskEufCma_bgls (P : DecodablePairingGroupFamily)
   refine Game.Indistinguishable.of_negligible_succProbability fun A hA => ?_
   obtain ⟨k, Control, _, machine, c, e, hreplay⟩ :=
     exists_savedRawWordReplay_wordInput decWordKoskForgery P.toPairingGroupFamily keyC keyD hA
-  let adv := bglsKoskBankedCoCDHAdversary P machine c e keyC keyD
+  let adv := bglsKoskBankedCoCDHAdversary P.toDecodablePairingGroupFamily machine c e keyC keyD
   let budget := savedCoinBudget c e keyC keyD
   refine negligible_of_wordKosk_bound
     (negligible_wordEufCma_of_blsSetup P hCoCDH hdescription A hA)
-    (hCoCDH adv (isPPT_bglsKoskBankedCoCDHAdversary P machine c e keyC keyD))
+    (hCoCDH adv
+      (isPPT_bglsKoskBankedCoCDHAdversary P.toDecodablePairingGroupFamily machine c e keyC keyD))
     hinvOrder (polynomiallyBounded_savedCoinBudget c e keyC keyD) fun n => ?_
   have h1 := succProbability_wordKoskGame_le_wordEufCmaGame P description A machine c e keyC
     keyD n (hkey n)
@@ -2814,7 +2865,7 @@ the forger's output lists. -/
   let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
   let ⟨forged, cache, signed⟩ ←
     ProbOracleComp.runWith
-      (ROMSignature.handler (P.toDecodablePairingGroupFamily.blsNativeROMScheme n d) sk)
+      (ROMSignature.handler (P.blsNativeROMScheme n d) sk)
       (routeWordProgram digestEnc (forger d pk)) ([], [])
   let hs ← (OracleComp.interpret (ROMSignature.oracle (P.G₀.Carrier d))
     (hashAll P.toPairingGroupFamily d forged.ms)).run cache
@@ -3206,7 +3257,7 @@ private theorem succProbability_wordDistinctGame_le_distinctGame
       1 / 2 ^ n + 1 / (P.G₀.order d : ℝ) := by
   simpa only [wordDistinctGame, distinctGame_eq, savedCoinDistinctForger, Function.comp_def,
     OracleComp.interpret_map, StateT.run_map, PMF.monad_bind_eq_bind, PMF.bind_map] using
-    succProbability_wordAggGame_le_typed decWordForgery P.toDecodablePairingGroupFamily n d A
+    succProbability_wordAggGame_le_typed decWordForgery P n d A
       machine c e keyC keyD hkey hreplay (fun _ f => decodeWordForgery P d f) WordForgery.ms
       Forgery.ms (fun _ _ => rfl)
       (fun pk f hs signed =>

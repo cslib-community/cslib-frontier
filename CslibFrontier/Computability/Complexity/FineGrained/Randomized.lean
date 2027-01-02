@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.AcceptCount
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.RP
-public import CslibFrontier.Computability.Complexity.FineGrained.Exponents
+public import CslibFrontier.Computability.Complexity.FineGrained.Exponents -- shake: keep (re-exported for downstream FineGrained modules)
 public import CslibFrontier.Computability.Complexity.FineGrained.FunctionRates
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 public import CslibFrontier.Probability.BitString
@@ -719,11 +719,14 @@ theorem exists_ptm_of_solvesWithErrorInTimeO {Q : PromiseProblem α} {E : ErrorM
       (∀ a, ∀ final ∈ (ProbComp.eval
           (machine.runClosedConfigFrom (clock a) (machine.initialConfig (enc a)))).support,
           final.tapes.state = none) ∧
+      (∀ a, ∀ out ∈ (ProbComp.eval (machine.runClosed (clock a) (enc a))).support,
+          out = [true] ∨ out = [false]) ∧
       (∀ a ∈ Q.yes,
         1 - E.yesErr ≤ ((ProbComp.eval (machine.runClosed (clock a) (enc a))) [true]).toReal ∧
         ((ProbComp.eval (machine.runClosed (clock a) (enc a))) [false]).toReal ≤ E.yesErr) ∧
       ∀ a ∈ Q.no,
-        ((ProbComp.eval (machine.runClosed (clock a) (enc a))) [true]).toReal ≤ E.noErr := by
+        ((ProbComp.eval (machine.runClosed (clock a) (enc a))) [true]).toReal ≤ E.noErr ∧
+        1 - E.noErr ≤ ((ProbComp.eval (machine.runClosed (clock a) (enc a))) [false]).toReal := by
   obtain ⟨ℓ, V, Tℓ, Sℓ, Tv, Sv, c₀, hℓ, hV, ht, hyes, hno⟩ := h
   let boundNat (a : α) : ℕ := c₀ * ⌈T a⌉₊ + c₀
   have hboundNat (a : α) (w : List Bool) (hw : w.length = ℓ a) :
@@ -742,24 +745,32 @@ theorem exists_ptm_of_solvesWithErrorInTimeO {Q : PromiseProblem α} {E : ErrorM
         acceptCount (fun p => V p == b) a (ℓ a) := by
       simp only [acceptCount, List.cons.injEq, and_true, beq_iff_eq]
     rw [heq, ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_pow, ENNReal.toReal_ofNat]
+  have hsum (a : α) :
+      (acceptCount V a (ℓ a) : ℝ) + acceptCount (fun p => !V p) a (ℓ a) = (2 : ℝ) ^ ℓ a := by
+    exact_mod_cast acceptCount_add_acceptCount_not V a (ℓ a)
   refine ⟨c * (2 * c₀ + 1), clock, k, State, inferInstance, P, fun a => ?_, fun a => (hP a).1,
-    fun a ha => ?_, fun a ha => ?_⟩
+    fun a out hout => ?_, fun a ha => ?_, fun a ha => ?_⟩
   · dsimp only [clock, boundNat]
     push_cast
     have hceil : (c₀ : ℝ) * (⌈T a⌉₊ : ℝ) + c₀ ≤ (2 * c₀ + 1) * T a + 2 * c₀ := by
       nlinarith [(Nat.ceil_lt_add_one (hT a)).le, hT a, Nat.cast_nonneg (α := ℝ) c₀]
     have hmul := mul_le_mul_of_nonneg_left hceil (Nat.cast_nonneg (α := ℝ) c)
     linarith
+  · rw [(hP a).2, PMF.mem_support_map_iff] at hout
+    obtain ⟨w, -, rfl⟩ := hout
+    cases V (a, w) <;> simp
   · refine ⟨?_, ?_⟩
     · rw [hprob a true, le_div_iff₀ (by positivity)]
-      have hsum : (acceptCount V a (ℓ a) : ℝ) + acceptCount (fun p => !V p) a (ℓ a) =
-          (2 : ℝ) ^ ℓ a := by exact_mod_cast acceptCount_add_acceptCount_not V a (ℓ a)
       simp only [beq_true]
-      linarith [hyes a ha]
+      linarith [hsum a, hyes a ha]
     · rw [hprob a false, div_le_iff₀ (by positivity)]
       simpa only [beq_false] using hyes a ha
-  · rw [hprob a true, div_le_iff₀ (by positivity)]
-    simpa only [beq_true] using hno a ha
+  · refine ⟨?_, ?_⟩
+    · rw [hprob a true, div_le_iff₀ (by positivity)]
+      simpa only [beq_true] using hno a ha
+    · rw [hprob a false, le_div_iff₀ (by positivity)]
+      simp only [beq_false]
+      linarith [hsum a, hno a ha]
 
 /-- Pad or truncate a seed `w` to exact length `n` using ones: always has length `n`, and equals
 `w.take n` whenever `n ≤ w.length`. -/

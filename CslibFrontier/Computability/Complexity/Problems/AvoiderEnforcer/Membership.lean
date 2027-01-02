@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.AvoiderEnforcer.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space
-import CslibFrontier.Computability.Complexity.Classes.Space.PositionalGame
+public import CslibFrontier.Computability.Complexity.Classes.Space.PositionalGame
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.PolyTime
 
@@ -48,32 +48,16 @@ open GameTheory.Positional Turing.MultiTapeTM
 /-- The avoider has lost after the moves `h`: every cell of some avoider set is a move of `h` at an
 even position if the avoider moved first, and at an odd position otherwise. -/
 def lost (x : AvoiderEnforcerInstance) (h : List ℕ) : Bool :=
-  x.sets.any fun s => s.all fun c =>
-    !decide (c ∈ x.cells) || (decide (c ∈ h) && ((h.idxOf c % 2 == 0) == x.avoiderFirst))
-
-private theorem ofHistory_eq_avoider_iff {x : AvoiderEnforcerInstance} {h : List ℕ} {c : ℕ} :
-    Board.ofHistory x.first x.first.other h c = some .avoider ↔
-      c ∈ h ∧ (h.idxOf c % 2 == 0) = x.avoiderFirst := by
-  simp only [Board.ofHistory, AvoiderEnforcerInstance.first, Nat.even_iff]
-  by_cases hc : c ∈ h <;> cases x.avoiderFirst <;> by_cases he : h.idxOf c % 2 = 0 <;>
-    simp [hc, he, Role.other]
+  PositionalGame.setCompleted x.cells x.sets x.avoiderFirst h
 
 /-- **The avoider has lost on the board of the moves `h`.** -/
 theorem lost_iff {x : AvoiderEnforcerInstance} {h : List ℕ} :
     lost x h = true ↔ AvoiderLost x.avoiderSets (Board.ofHistory x.first x.first.other h) := by
-  simp only [lost, AvoiderLost, AvoiderEnforcerInstance.avoiderSets,
-    AvoiderEnforcerInstance.board, ofHistory_eq_avoider_iff, List.any_eq_true, List.all_eq_true,
-    Finset.mem_inter, List.mem_toFinset, Bool.or_eq_true, Bool.not_eq_true',
-    decide_eq_false_iff_not, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, and_imp]
-  constructor
-  · rintro ⟨s, hs, hl⟩
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hs
-    exact ⟨⟨j, hj⟩, fun c hc hcc => (hl c hc).resolve_left (not_not.2 hcc)⟩
-  · rintro ⟨j, hj⟩
-    refine ⟨_, List.getElem_mem j.isLt, fun c hc => ?_⟩
-    by_cases hcc : c ∈ x.cells
-    · exact Or.inr (hj c hc hcc)
-    · exact Or.inl hcc
+  have hother : x.first.other = if x.avoiderFirst then .enforcer else .avoider := by
+    cases h : x.avoiderFirst <;> simp [AvoiderEnforcerInstance.first, Role.other, h]
+  rw [lost, PositionalGame.setCompleted_iff (owner := Role.avoider) (opponent := Role.enforcer)
+    (by decide), hother]
+  rfl
 
 private theorem first_beq_avoider (x : AvoiderEnforcerInstance) :
     (x.first == .avoider) = x.avoiderFirst := by
@@ -105,7 +89,7 @@ theorem AvoiderEnforcer_mem_PSPACE : AvoiderEnforcer ∈ PSPACE encAvoiderEnforc
   rw [hset]
   refine PositionalGame.exists_isWinning_mem_PSPACE (by polytime) ?_ ?_
   · rw [hwins]
-    simp only [lost, List.decide_mem_eq_any]
+    simp only [lost, PositionalGame.setCompleted, List.decide_mem_eq_any]
     polytime
   · rw [hb]
     polytime

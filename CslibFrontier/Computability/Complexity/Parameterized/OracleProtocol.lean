@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Combinatorics.TupleCover
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
@@ -348,10 +349,11 @@ section Defs
 
 variable {α β : Type}
 
-/-- `(step, oracle)` is an *oracle communication protocol* deciding `B` within communication cost
-`cost b` bits from Player 1 to Player 2: Player 1 runs in polynomial time, oracle replies along
-executions have lengths polynomially bounded in `|encB b|`, and the protocol halts within `cost b`
-Player-1 bits with the exact membership verdict for `B`. -/
+/-- `(step, oracle)` decides `B` while sending at most `cost b` bits from Player 1 to Player 2.
+Each Player 1 step runs in polynomial time in the encoded input and reply history, and individual
+oracle replies have length polynomially bounded in `|encB b|`. The bound `cost b` need not be
+polynomial in `|encB b|`, so this definition does not assert that Player 1 runs in polynomial time
+over the whole execution. -/
 structure IsOracleProtocol (encB : β ↪ List Bool) (B : Set β)
     (step : β × List (List Bool) → Bool ⊕ Bool)
     (oracle : List Bool → List Bool) (cost : β → ℕ) : Prop where
@@ -1137,27 +1139,17 @@ private theorem polyBounded_param_filterEquiv {κ : β → ℕ} {d : ℝ} (hd : 
     (hparam : ∀ n (l : List α), l ≠ [] → (∀ a ∈ l, (enc a).length ≤ n) →
       (∀ a ∈ l, ∀ b ∈ l, r (a, b) = true) → (κ (P l) : ℝ) ≤ f l.length * (p n : ℝ)) :
     PolyBounded (fun l : List α => (encList enc l).length) (fun l => κ (P (filterEquiv r l))) := by
-  obtain ⟨T₀, hT₀⟩ := Filter.eventually_atTop.1 (hf 1 one_pos)
   obtain ⟨cp, dp, hcp⟩ := polynomiallyBounded_iff_le.1 hp
-  set M : ℝ := 1 + ∑ s ∈ Finset.range T₀, max (f s) 0
-  set K₀ : ℕ := ⌈M⌉₊
   set D₀ : ℕ := ⌈1 / d⌉₊ + 1
-  have hK₀ : (1 : ℝ) ≤ K₀ :=
-    (le_add_of_nonneg_right (Finset.sum_nonneg fun _ _ => le_max_right _ _)).trans (Nat.le_ceil M)
-  have hf_bound (t : ℕ) : f t ≤ (K₀ : ℝ) * ((t + 1 : ℕ) : ℝ) ^ D₀ := by
-    by_cases ht : t < T₀
-    · have hs := (le_max_left (f t) 0).trans
-        (Finset.single_le_sum (fun _ _ => le_max_right _ _) (Finset.mem_range.2 ht))
-      exact (by linarith [Nat.le_ceil M] : f t ≤ K₀).trans (le_mul_of_one_le_right (by positivity)
-        (by exact_mod_cast Nat.one_le_pow D₀ _ (Nat.succ_pos t)))
-    · have hexp : 1 / d + 1 ≤ (D₀ : ℝ) := by
-        linarith [Nat.le_ceil (1 / d), show (D₀ : ℝ) = (⌈1 / d⌉₊ : ℝ) + 1 by exact_mod_cast rfl]
-      calc f t ≤ ((t + 1 : ℕ) : ℝ) ^ (D₀ : ℝ) := (hT₀ t (Nat.le_of_not_lt ht)).trans <|
-            (Real.rpow_le_rpow (Nat.cast_nonneg t) (by exact_mod_cast Nat.le_succ t)
-              (by positivity)).trans
-              (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast Nat.succ_pos t) hexp)
-        _ ≤ (K₀ : ℝ) * ((t + 1 : ℕ) : ℝ) ^ D₀ :=
-            (Real.rpow_natCast _ _).le.trans (le_mul_of_one_le_left (by positivity) hK₀)
+  have hexp : 1 / d + 1 ≤ (D₀ : ℝ) := by
+    linarith [Nat.le_ceil (1 / d), show (D₀ : ℝ) = (⌈1 / d⌉₊ : ℝ) + 1 by exact_mod_cast rfl]
+  obtain ⟨K₀, hf_bound⟩ := Cslib.ForMathlib.Asymptotics.exists_nat_mul_le_of_eventually
+    (f := f) (g := fun t => ((t + 1 : ℕ) : ℝ) ^ D₀) (C := 1) (fun _ => by positivity) (by
+      filter_upwards [hf 1 one_pos] with t ht
+      rw [one_mul, ← Real.rpow_natCast]
+      exact ht.trans <| (Real.rpow_le_rpow (Nat.cast_nonneg t) (by exact_mod_cast Nat.le_succ t)
+        (by positivity)).trans
+        (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast Nat.succ_pos t) hexp))
   refine (PolyBounded.of_polynomiallyBounded (fun l : List α => (encList enc l).length)
     (show PolynomiallyBounded fun n => κ (P []) + K₀ * cp * (n + 1) ^ (D₀ + dp) by fun_prop)).mono
     fun l => ?_

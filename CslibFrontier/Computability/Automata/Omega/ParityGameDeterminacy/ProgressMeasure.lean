@@ -62,7 +62,7 @@ progress-measure certificate checkers for finite parity games (a combinatorial s
 * `Cslib.Automata.Omega.progStepBool_eq_true_iff`: exact soundness/completeness of `progStepBool`.
 * `Cslib.Automata.Omega.clog_card_smallMeasure_le`: `Nat.clog 2` cardinality ceiling on
   `SmallMeasure V h` in terms of `|V|` and the uncompressed priority bound `h`.
-* `Cslib.Automata.Omega.ParityGame.evenWinsPlay_of_bounded_progStep`: soundness of bounded
+* `Cslib.Automata.Omega.ParityGame.evenWinsPlay_of_progStep`: soundness of `ℕ`-tuple
   progress-step sequences via reverse-lexicographic well-foundedness.
 * `Cslib.Automata.Omega.ParityGame.posWinsEvenFrom_iff_strategyMeasure`,
   `Cslib.Automata.Omega.ParityGame.mem_winEven_iff_smallProgressMeasure`: exact Jurdziński
@@ -519,12 +519,12 @@ namespace ParityGame
     if G.owner u = true then ProgStep (G.prio u) (μ.valAt u) (μ.valAt (σ u))
     else ∀ v : V, G.adj u v → ProgStep (G.prio u) (μ.valAt u) (μ.valAt v)
 
-/-- Any play admitting bounded `h`-tuples obeying `ProgStep` at every edge is won by Even. -/
-theorem evenWinsPlay_of_bounded_progStep {V : Type*} [Finite V] (G : ParityGame V) {h B : ℕ}
-    {π : ℕ → V} (valOf : ℕ → Fin h → ℕ) (hval_lt : ∀ k : ℕ, ∀ j : Fin h, valOf k j < B)
+/-- Any play admitting `h`-tuples of natural numbers obeying `ProgStep` at every edge is won by
+Even. -/
+theorem evenWinsPlay_of_progStep {V : Type*} [Finite V] (G : ParityGame V) {h : ℕ}
+    {π : ℕ → V} (valOf : ℕ → Fin h → ℕ)
     (hstep : ∀ k : ℕ, ProgStep (G.prio (π k)) (some (valOf k)) (some (valOf (k + 1)))) :
     G.EvenWinsPlay π := by
-  have _ := hval_lt
   have : Fintype V := Fintype.ofFinite V
   rw [(G.evenWinsPlay_iff_limSup_and_not_odd π).2.2]
   rintro ⟨_, ⟨i₀, rfl⟩, hinf, N, hbd⟩
@@ -562,13 +562,7 @@ private theorem strategyMeasure_sound {V : Type*} [Fintype V] (G : ParityGame V)
     match μ (π k) with
     | none => fun _ => 0
     | some f => fun i => (f i).val
-  refine G.evenWinsPlay_of_bounded_progStep (B := Fintype.card V + 1) valOf
-    (fun k j => by
-      dsimp only [valOf]
-      cases μ (π k) with
-      | none => exact Nat.succ_pos _
-      | some f => exact (f j).isLt)
-    (fun k => ?_)
+  refine G.evenWinsPlay_of_progStep valOf fun k => ?_
   have hAt : ∀ m, μ.valAt (π m) = some (valOf m) := fun m => by
     obtain ⟨f, hf⟩ := Option.isSome_iff_exists.mp (hsome m)
     simp [SmallMeasure.valAt, valOf, hf]

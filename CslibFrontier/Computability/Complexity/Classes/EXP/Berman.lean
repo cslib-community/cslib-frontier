@@ -14,18 +14,11 @@ public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism
 import CslibFrontier.Computability.Complexity.Classes.EXP.Padding
 import CslibFrontier.Computability.Complexity.Classes.EXP.SelfSim
 import CslibFrontier.Computability.Complexity.Classes.EXP.TruthTableHierarchy
-import CslibFrontier.Computability.Complexity.Classes.Ladner.Basic
 import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
-import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
-import CslibFrontier.Foundations.Data.BitString.WordsOfLength
+import CslibFrontier.Foundations.Data.List.WordsOfLength
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Set.Card
 
 /-!
 # Length-increasing one-one completeness and density of `E` and `EXP`
@@ -557,33 +550,19 @@ private theorem exponential_density_of_univ_reducible {α : Type} {encA : α ↪
     {A : Set α} (hred : PolyTimeLengthIncreasingOneOneReducible encBits encA Set.univ A) :
     ∃ k : ℕ, ∃ n₀ : ℕ, ∀ n ≥ n₀,
       2 ^ n ≤ Set.ncard {a ∈ A | (encA a).length ≤ (n + 1) ^ k} := by
-  classical
   obtain ⟨r, ⟨hr, hinj, -⟩, hrA⟩ := hred
-  obtain ⟨c, d, hlen⟩ := hr.polyBounded_length.exists_le
-  refine ⟨d + 1, c, fun n hn => ?_⟩
-  let img : Finset α := (BitString.wordsOfLength n).image r
-  have hsub : (img : Set α) ⊆ {a ∈ A | (encA a).length ≤ (n + 1) ^ (d + 1)} := by
-    intro y hy
-    obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hy)
-    have hblen : b.length = n := BitString.mem_wordsOfLength.mp hb
-    refine ⟨(hrA b).mp trivial, ?_⟩
-    have hrle : (encA (r b)).length ≤ c * (n + 1) ^ d := by
-      simpa only [encBits_apply, hblen] using hlen b
-    have hcn : c ≤ n + 1 := by omega
-    calc (encA (r b)).length ≤ c * (n + 1) ^ d := hrle
-      _ ≤ (n + 1) * (n + 1) ^ d := Nat.mul_le_mul_right _ hcn
-      _ = (n + 1) ^ (d + 1) := (pow_succ' (n + 1) d).symm
-  have hfin : {a ∈ A | (encA a).length ≤ (n + 1) ^ (d + 1)}.Finite := by
-    refine (((Finset.range ((n + 1) ^ (d + 1) + 1)).biUnion
-        BitString.wordsOfLength).finite_toSet.preimage encA.injective.injOn).subset ?_
-    rintro a ⟨-, ha⟩
-    exact Finset.mem_coe.mpr (Finset.mem_biUnion.mpr
-      ⟨(encA a).length, Finset.mem_range.mpr (by omega), BitString.mem_wordsOfLength.mpr rfl⟩)
-  calc 2 ^ n = (BitString.wordsOfLength n).card := by rw [BitString.card_wordsOfLength]
-    _ = img.card := (Finset.card_image_of_injective _ hinj).symm
-    _ = Set.ncard (img : Set α) := (Set.ncard_coe_finset img).symm
-    _ ≤ Set.ncard {a ∈ A | (encA a).length ≤ (n + 1) ^ (d + 1)} :=
-      Set.ncard_le_ncard hsub hfin
+  obtain ⟨bound, ⟨d, hpow⟩, hlen⟩ := hr.polyBounded_length
+  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hpow
+  refine ⟨d, N, fun n hn => ?_⟩
+  rw [← Fintype.card_bool, ← Cslib.ForMathlib.List.ncard_setOf_length_eq Bool n]
+  refine Set.ncard_le_ncard_of_injOn r ?_ hinj.injOn (finite_setOf_length_le (enc := encA) A _)
+  intro w hw
+  refine ⟨(hrA w).mp trivial, ?_⟩
+  calc
+    (encA (r w)).length ≤ bound n := by
+      simpa only [encBits_apply, show w.length = n from hw] using hlen w
+    _ ≤ n ^ d := hN n hn
+    _ ≤ (n + 1) ^ d := Nat.pow_le_pow_left (Nat.le_succ n) d
 
 /-- **Exponential lower density of every `≤_m^p`-complete set for `E`**: there exist `k, n₀` such
 that for all `n ≥ n₀`, `A` contains at least `2 ^ n` instances of encoded length at most

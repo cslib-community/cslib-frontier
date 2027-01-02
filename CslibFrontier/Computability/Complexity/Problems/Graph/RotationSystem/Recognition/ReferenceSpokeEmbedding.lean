@@ -124,7 +124,7 @@ theorem exists_subdivision_embedding_with_reference_spokes {I : FixedRotationInp
           exact (hport d).symm
       · rw [hkeep he, E.endpoint_eq] }
   have hdecl (e : SubEdge I) (b : Bool) : Dart.vertex (e, b) ∈ (subdivisionGraph I).vertices :=
-    ((referenceOrder_enumerates hI).2 _).mp ((subdivision_endpoint_spec hI e).1 b)
+    RotationSystem.vertex_mem (subdivisionGraph_endpoints_declared hI) (e, b)
   have hnames (v : ℕ) (hv : v ∈ (subdivisionGraph I).vertices) :
       v ∈ I.graph.vertices ∨ ∃ d, v = (subdivisionDart I d).reverse.vertex := by
     by_cases hsmall : v < I.graph.vertices.length

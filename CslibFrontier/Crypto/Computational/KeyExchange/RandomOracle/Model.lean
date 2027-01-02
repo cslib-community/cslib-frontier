@@ -10,14 +10,19 @@ module
 public import CslibFrontier.Crypto.Computational.KeyExchange
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.OracleLog
 
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Interactive Random-Oracle Key-Agreement Model and Disjoint-Run Factorization
 
 This module defines interactive two-party key-agreement protocols in the random oracle model
-(`ROMKeyAgreement`), bridges them to `Cslib.Crypto.KeyExchange`, and establishes the intermediate
-disjoint-run factorization and key-recovery inequality (Layer 1 of the Impagliazzo–Rudich /
+(`ROMKeyAgreement`), provides both a fixed-parameter oracle-erased correctness bridge to
+`Cslib.Crypto.KeyExchange` (`toKeyExchange`, valid for `KeyExchange.Correct` and `0`-query
+eavesdroppers only) and oracle-preserving ROM real-or-random eavesdropper games (`eavRealGame`,
+`eavBobRealGame`, `eavIdealGame`), and establishes the intermediate disjoint-run factorization and
+key-recovery inequality (Layer 1 of the Impagliazzo-Rudich /
 Barak–Mahmoody roadmap tracked at https://github.com/cslib-community/cslib-frontier/issues/13735):
 
 * `posterior_eq_prod_on_disjoint` and `eve_key_recovery_ge` are **intermediate** technical
@@ -37,8 +42,12 @@ Barak–Mahmoody roadmap tracked at https://github.com/cslib-community/cslib-fro
   `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.fullPrefixLaw`,
   `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.jointFullLaw`,
   `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.agreementProb`,
-  `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.toKeyExchange`: prefix and full
-  execution distributions and bridge to `Cslib.Crypto.KeyExchange`.
+  `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.toKeyExchange`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.eavRealGame`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.eavBobRealGame`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.eavIdealGame`: prefix and full
+  execution distributions, fixed-parameter oracle-erased correctness bridge to
+  `Cslib.Crypto.KeyExchange`, and oracle-preserving ROM real-or-random eavesdropper games.
 * `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.partyIndepWeight`,
   `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.alicePosteriorKeyProb`,
   `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.indepIntersectionCondProb`:
@@ -54,6 +63,16 @@ Barak–Mahmoody roadmap tracked at https://github.com/cslib-community/cslib-fro
   decomposition of prefix execution into oracle-log indicators and intrinsic weights.
 * `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.toKeyExchange_correct_iff`:
   equivalence between `KeyExchange.Correct` and `agreementProb = 1`.
+* `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.`
+  `eavRealGame_eq_eavBobRealGame_of_correct`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.`
+  `eavRealGame_sample_eq_toKeyExchange_realGame`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.`
+  `eavIdealGame_sample_eq_toKeyExchange_idealGame`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.`
+  `exists_toKeyExchange_eavSecureUniform_and_rom_broken`:
+  oracle-preserving ROM game relations and formal separation proving `toKeyExchange` drops the
+  random oracle `H` and is insufficient for ROM eavesdropper security.
 * `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.posterior_eq_prod_on_disjoint`:
   exact posterior product factorization when `Q_A ∩ Q_B ⊆ dom(E)` (intermediate step; issue #13735).
 * `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.eve_key_recovery_ge`: lower bound on
@@ -76,7 +95,7 @@ public section
 namespace Cslib.Crypto.KeyExchange.RandomOracle
 
 open Cslib.Probability Finset
-open scoped BigOperators ENNReal
+open scoped BigOperators ENNReal NNReal
 
 /-! ### Interactive ROM Key-Agreement Protocol -/
 
@@ -608,7 +627,16 @@ theorem execPrefix_apply (P : ROMKeyAgreement Query Digest Msg Key)
     {x | let (T, vA, vB) := x
       P.aliceKey vA.lastState (List.ofFn T) = P.bobKey vB.lastState (List.ofFn T)}).toReal
 
-/-- Bridge an interactive ROM key-agreement protocol to `Cslib.Crypto.KeyExchange`. -/
+/-- Fixed-parameter, oracle-erased correctness bridge from an interactive ROM key-agreement
+protocol to `Cslib.Crypto.KeyExchange`. This bridge ignores the security parameter `n` and
+marginalizes out the random oracle `H` via `jointFullLaw`: it faithfully captures
+`KeyExchange.Correct` (`toKeyExchange_correct_iff`) and `0`-query oracle-free eavesdroppers
+(`eavRealGame_sample_eq_toKeyExchange_realGame`, `eavIdealGame_sample_eq_toKeyExchange_idealGame`),
+but MUST NOT be used to state ROM eavesdropper security (`KeyExchange.EavSecureUniform`,
+`KeyExchange.EavSecureForTarget`, `KeyExchange.AnonKESecure`) because standard `KeyExchange`
+adversaries lack oracle access to `H` (`exists_toKeyExchange_eavSecureUniform_and_rom_broken`).
+For ROM eavesdropper security, use the oracle-preserving games `eavRealGame`, `eavBobRealGame`,
+and `eavIdealGame`. -/
 @[expose] noncomputable def toKeyExchange (P : ROMKeyAgreement Query Digest Msg Key)
     [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest] :
     _root_.Cslib.Crypto.KeyExchange (List Msg) (fun _ => Key) where
@@ -641,6 +669,182 @@ theorem toKeyExchange_correct_iff (P : ROMKeyAgreement Query Digest Msg Key)
     exact ((ENNReal.toReal_eq_zero_iff _).mp
       (add_left_cancel (hadd.trans (add_zero 1).symm))).resolve_right
       (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
+
+/-- Oracle-preserving real ROR eavesdropper game for Alice's derived key in `P`: sample a uniform
+random oracle `H`, execute `P` against `H`, and run `eve` on `(List.ofFn T, aliceKey)` with query
+access to the same oracle `H`. Unlike `toKeyExchange`, this game retains `H` in the adversary's
+view. -/
+@[expose] noncomputable def eavRealGame (P : ROMKeyAgreement Query Digest Msg Key)
+    [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (eve : List Msg → Key → ProbOracleComp (ROSpec Query Digest) Bool) :
+    _root_.Cslib.Crypto.Game :=
+  (PMF.uniformOfFintype (Query → Digest)).bind fun H =>
+    (execPrefix P P.rounds le_rfl H).bind fun ⟨T, vA, _⟩ =>
+      ProbComp.eval ((eve (List.ofFn T) (P.aliceKey vA.lastState (List.ofFn T))).run
+        fun q => pure (H q))
+
+/-- Oracle-preserving real ROR eavesdropper game for Bob's derived key in `P`: sample a uniform
+random oracle `H`, execute `P` against `H`, and run `eve` on `(List.ofFn T, bobKey)` with query
+access to the same oracle `H`. -/
+@[expose] noncomputable def eavBobRealGame (P : ROMKeyAgreement Query Digest Msg Key)
+    [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (eve : List Msg → Key → ProbOracleComp (ROSpec Query Digest) Bool) :
+    _root_.Cslib.Crypto.Game :=
+  (PMF.uniformOfFintype (Query → Digest)).bind fun H =>
+    (execPrefix P P.rounds le_rfl H).bind fun ⟨T, _, vB⟩ =>
+      ProbComp.eval ((eve (List.ofFn T) (P.bobKey vB.lastState (List.ofFn T))).run
+        fun q => pure (H q))
+
+/-- Oracle-preserving ideal ROR eavesdropper game for `P`: sample a uniform random oracle `H`,
+execute `P` against `H`, draw an independent key from `idealKey (List.ofFn T)`, and run `eve` on
+`(List.ofFn T, kRand)` with query access to the same oracle `H`. -/
+@[expose] noncomputable def eavIdealGame (P : ROMKeyAgreement Query Digest Msg Key)
+    [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (idealKey : List Msg → PMF Key)
+    (eve : List Msg → Key → ProbOracleComp (ROSpec Query Digest) Bool) :
+    _root_.Cslib.Crypto.Game :=
+  (PMF.uniformOfFintype (Query → Digest)).bind fun H =>
+    (execPrefix P P.rounds le_rfl H).bind fun ⟨T, _, _⟩ =>
+      (idealKey (List.ofFn T)).bind fun kRand =>
+        ProbComp.eval ((eve (List.ofFn T) kRand).run fun q => pure (H q))
+
+/-- For a `KeyExchange.Correct` ROM protocol, Alice's and Bob's oracle-preserving real ROR games
+are identical. -/
+theorem eavRealGame_eq_eavBobRealGame_of_correct (P : ROMKeyAgreement Query Digest Msg Key)
+    [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (hcorr : P.toKeyExchange.Correct)
+    (eve : List Msg → Key → ProbOracleComp (ROSpec Query Digest) Bool) :
+    P.eavRealGame eve = P.eavBobRealGame eve := by
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun H hH =>
+    Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨T, vA, vB⟩ hrun => ?_
+  have hmem : (_root_.Cslib.Crypto.KeyExchange.Outcome.mk (List.ofFn T)
+      (P.aliceKey vA.lastState (List.ofFn T)) (P.bobKey vB.lastState (List.ofFn T)) :
+      _root_.Cslib.Crypto.KeyExchange.Outcome (List Msg) (fun _ => Key)) ∈
+      (P.toKeyExchange.execute 0).support := by
+    simp only [toKeyExchange, jointFullLaw, PMF.mem_support_map_iff, PMF.mem_support_bind_iff]
+    exact ⟨(T, vA, vB), ⟨H, hH, hrun⟩, rfl⟩
+  have hkey : P.aliceKey vA.lastState (List.ofFn T) = P.bobKey vB.lastState (List.ofFn T) :=
+    hcorr 0 _ hmem
+  dsimp only
+  rw [hkey]
+
+/-- Restricting `eavRealGame` to an oracle-free eavesdropper `ProbOracleComp.sample (A T k)`
+recovers `P.toKeyExchange.realGame`. -/
+theorem eavRealGame_sample_eq_toKeyExchange_realGame (P : ROMKeyAgreement Query Digest Msg Key)
+    [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (A : List Msg → Key → ProbComp Bool) (n : ℕ) :
+    P.eavRealGame (fun T k => ProbOracleComp.sample (A T k)) =
+      P.toKeyExchange.realGame (fun _ v => A v.transcript v.key) n := by
+  simp only [eavRealGame, _root_.Cslib.Crypto.KeyExchange.realGame,
+    _root_.Cslib.Crypto.Game.withSetup, _root_.Cslib.Crypto.KeyExchange.realView,
+    toKeyExchange, jointFullLaw, ProbOracleComp.run_sample, pmf_norm]
+
+/-- Restricting `eavIdealGame` to an oracle-free eavesdropper `ProbOracleComp.sample (A T k)`
+recovers `P.toKeyExchange.idealGame`. -/
+theorem eavIdealGame_sample_eq_toKeyExchange_idealGame (P : ROMKeyAgreement Query Digest Msg Key)
+    [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (idealKey : List Msg → PMF Key) (A : List Msg → Key → ProbComp Bool) (n : ℕ) :
+    P.eavIdealGame idealKey (fun T k => ProbOracleComp.sample (A T k)) =
+      P.toKeyExchange.idealGame (fun _ => idealKey) (fun _ v => A v.transcript v.key) n := by
+  simp only [eavIdealGame, _root_.Cslib.Crypto.KeyExchange.idealGame,
+    _root_.Cslib.Crypto.Game.withSetup, _root_.Cslib.Crypto.KeyExchange.idealView,
+    toKeyExchange, jointFullLaw, ProbOracleComp.run_sample, pmf_norm]
+
+/-- Minimal 2-turn ROM protocol over `Unit → Bool` where Alice and Bob each query `H ()` and
+output `H ()`, sending constant `()` messages. -/
+private def oracleKeyWitness : ROMKeyAgreement Unit Bool Unit Bool where
+  rounds := 2
+  speaker := ![false, true]
+  StateA := Bool
+  StateB := Bool
+  initA := false
+  initB := false
+  aliceStep _ _ _ := ProbOracleComp.query () >>= fun d => pure ((), d)
+  bobStep _ _ _ := ProbOracleComp.query () >>= fun d => pure ((), d)
+  aliceKey s _ := s
+  bobKey s _ := s
+  stepBound _ := 1
+  aliceStep_bounded _ _ _ _ :=
+    (ProbOracleComp.IsQueryBounded.query (spec := ROSpec Unit Bool) ()).bind fun d =>
+      OracleComp.IsCostBounded.pure ((), d) 0
+  bobStep_bounded _ _ _ _ :=
+    (ProbOracleComp.IsQueryBounded.query (spec := ROSpec Unit Bool) ()).bind fun d =>
+      OracleComp.IsCostBounded.pure ((), d) 0
+
+open _root_.Cslib.Crypto in
+/-- **Insufficiency of oracle-erased `toKeyExchange` for ROM security:** there exists a
+`KeyExchange.Correct` interactive ROM protocol `P` over `Unit → Bool` whose oracle-erased bridge
+`P.toKeyExchange` satisfies `KeyExchange.EavSecureUniform` for every encoding (having zero
+advantage against every `KeyExchange.Eavesdropper`), yet a `1`-query ROM eavesdropper `eve`
+distinguishes `P.eavRealGame eve` from `P.eavIdealGame (fun _ => PMF.uniformOfFintype Bool) eve`
+with advantage `1 / 2`. -/
+theorem exists_toKeyExchange_eavSecureUniform_and_rom_broken :
+    ∃ P : ROMKeyAgreement Unit Bool Unit Bool,
+      P.toKeyExchange.Correct ∧
+      (∀ (encT : List Unit ↪ List Bool) (encK : Bool ↪ List Bool),
+        P.toKeyExchange.EavSecureUniform encT encK) ∧
+      ∃ eve : List Unit → Bool → ProbOracleComp (ROSpec Unit Bool) Bool,
+        (∀ T k, (eve T k).IsQueryBounded 1) ∧
+        Game.advantage (P.eavRealGame eve)
+          (P.eavIdealGame (fun _ => PMF.uniformOfFintype Bool) eve) = (1 : ℝ≥0) / 2 := by
+  let Out := KeyExchange.Outcome (List Unit) (fun _ => Bool)
+  let eve : List Unit → Bool → ProbOracleComp (ROSpec Unit Bool) Bool :=
+    fun _ k => ProbOracleComp.query () >>= fun d => pure (decide (d = k))
+  have hstep (H : Unit → Bool) :
+      ProbComp.eval ((ProbOracleComp.query () >>= fun d => pure ((), d)).runLog
+        fun q => pure (H q)) = PMF.pure (((), H ()), [((), H ())]) := by
+    rw [ProbOracleComp.runLog]
+    simp only [bind_pure_comp, ProbOracleComp.runState_map, ProbOracleComp.runState_query,
+      map_pure, StateT.run_map]
+    simp [StateT.run]
+  have hexec (H : Unit → Bool) :
+      (execPrefix oracleKeyWitness oracleKeyWitness.rounds le_rfl H).map (fun ⟨T, vA, vB⟩ =>
+          (⟨List.ofFn T, oracleKeyWitness.aliceKey vA.lastState (List.ofFn T),
+            oracleKeyWitness.bobKey vB.lastState (List.ofFn T)⟩ : Out)) =
+        PMF.pure ⟨[(), ()], H (), H ()⟩ := by
+    simp [oracleKeyWitness, execPrefix, hstep, extendRuns, PartyRun.lastState, PartyRun.snoc,
+      Fin.snoc]
+  have hexec_out (n : ℕ) : oracleKeyWitness.toKeyExchange.execute n =
+      (PMF.uniformOfFintype Bool).map fun b => (⟨[(), ()], b, b⟩ : Out) := by
+    have hmap : (PMF.uniformOfFintype (Unit → Bool)).map (fun H : Unit → Bool => H ()) =
+        PMF.uniformOfFintype Bool := by
+      ext b
+      rw [PMF.map_apply, tsum_eq_single (fun _ => b) fun H hH => by
+        simp [show b ≠ H () from fun h => hH (funext fun () => h.symm)]]
+      simp [PMF.uniformOfFintype_apply]
+    simp only [toKeyExchange, jointFullLaw, PMF.map_bind, hexec]
+    rw [← hmap, PMF.map_comp]
+    rfl
+  refine ⟨oracleKeyWitness, fun n out hout => by
+      rw [hexec_out, PMF.mem_support_map_iff] at hout
+      rcases hout with ⟨_, _, rfl⟩
+      rfl,
+    fun _ _ adv _ => by
+      have hview (n : ℕ) : KeyExchange.realView (oracleKeyWitness.toKeyExchange.execute n) =
+          KeyExchange.idealView (fun _ => PMF.uniformOfFintype Bool)
+            (oracleKeyWitness.toKeyExchange.execute n) := by
+        simp [hexec_out, KeyExchange.realView, KeyExchange.idealView, pmf_norm]
+      simp [KeyExchange.realGame, KeyExchange.idealGame, hview],
+    eve, fun _ k => (ProbOracleComp.IsQueryBounded.query (spec := ROSpec Unit Bool) ()).bind
+      fun d => OracleComp.IsCostBounded.pure (decide (d = k)) 0, ?_⟩
+  have hreal : oracleKeyWitness.eavRealGame eve = PMF.pure true := by
+    have h1 (H : Unit → Bool) := congrArg
+      (fun μ => μ.bind fun o => PMF.pure (decide (H () = o.aliceKey))) (hexec H)
+    simp only [pmf_norm, decide_true] at h1
+    simp [eavRealGame, eve, h1]
+  have hideal : oracleKeyWitness.eavIdealGame (fun _ => PMF.uniformOfFintype Bool) eve =
+      PMF.uniformOfFintype Bool := by
+    have hinner (H : Unit → Bool) :
+        ((PMF.uniformOfFintype Bool).bind fun k => PMF.pure (decide (H () = k))) =
+          PMF.uniformOfFintype Bool := by
+      ext b
+      cases H () <;> cases b <;>
+        simp [PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply]
+    simp [eavIdealGame, eve, hinner]
+  rw [hreal, hideal, ← NNReal.coe_inj, Game.coe_advantage, Game.coe_succProbability,
+    Game.coe_succProbability]
+  simp [PMF.uniformOfFintype_apply]
+  norm_num
 
 /-- Independent consistent weight `P_party(v | E_tab)` on transcript `T` under `complete E`. -/
 @[expose] noncomputable def partyIndepWeight (P : ROMKeyAgreement Query Digest Msg Key)

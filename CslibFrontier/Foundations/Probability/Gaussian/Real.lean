@@ -200,6 +200,20 @@ namespace Cslib.ForMathlib.ProbabilityTheory
 
 open _root_.ProbabilityTheory
 
+/-- For any two signal levels the log odds are affine in the observation. -/
+theorem gaussianPDF_div_add_eq_logistic (m₀ m₁ : ℝ) {v : ℝ≥0} (hv : v ≠ 0) (y : ℝ) :
+    (gaussianPDF m₁ v y / (gaussianPDF m₁ v y + gaussianPDF m₀ v y)).toReal =
+      (1 + Real.exp ((m₁ - m₀) * ((m₁ + m₀) / 2 - y) / v))⁻¹ := by
+  rw [ENNReal.toReal_div, ENNReal.toReal_add gaussianPDF_ne_top gaussianPDF_ne_top]
+  simp only [gaussianPDF, ENNReal.toReal_ofReal (gaussianPDFReal_nonneg _ _ _)]
+  have h : gaussianPDFReal m₀ v y =
+      gaussianPDFReal m₁ v y * Real.exp ((m₁ - m₀) * ((m₁ + m₀) / 2 - y) / v) := by
+    rw [gaussianPDFReal, gaussianPDFReal, mul_assoc _ (Real.exp _) _, ← Real.exp_add]
+    congr 2
+    ring
+  rw [h, ← mul_one_add, div_mul_eq_div_div, div_self (gaussianPDFReal_pos _ _ _ hv).ne']
+  simp
+
 /-- The centered second moment of a real Gaussian is its variance parameter. -/
 theorem integral_sub_mean_sq_gaussianReal (m : ℝ) (v : ℝ≥0) :
     ∫ x, (x - m) ^ 2 ∂gaussianReal m v = v := by

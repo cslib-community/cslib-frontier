@@ -67,5 +67,8 @@ register_result "ggow-operator-scaling-capacity-and-convergence" where
     (Theorem 2.14 uses a lower bound in the integer-input rank decision analysis, Theorem 5.3 \
     concludes a multiplicative approximation to capacity, and Gurvits Theorem 4.6 is the related \
     qualitative convergence result). Unconditional capacity lower bounds from \
-    ¬ IsRankDecreasing A 1 (GGOW Theorems 2.18 & 2.20) are tracked in #11594; finite-precision \
-    bit-complexity rounding and the polynomial-time decision algorithm are outside this entry."
+    ¬ IsRankDecreasing A 1 (GGOW Theorems 2.18 & 2.20) and the unconditional exact-arithmetic \
+    Algorithm G stopping criterion are now formalized in BlowUpWitness.lean (see \
+    ggow-unconditional-capacity-lower-bounds and ggow-exact-algorithm-g-stopping-criterion); \
+    finite-precision truncation (OperatorScalingTruncation.lean) and the polynomial-time \
+    decision algorithm remain open under #11594 and outside this entry."

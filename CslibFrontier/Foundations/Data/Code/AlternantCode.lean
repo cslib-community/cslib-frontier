@@ -26,6 +26,7 @@ codes whose underlying GRS code is a conventional Reed–Solomon code [Roth2006]
 
 * `Cslib.Code.alternantCode`: the alternant code with locators `α`, multipliers `v` and designed
   minimum distance `D`.
+* `Cslib.Code.powerSyndrome`: the check of a word at one exponent, for multipliers `1`.
 
 ## Main results
 
@@ -61,6 +62,10 @@ parity-check matrix (5.1) of `D - 1` rows. The definition imposes no condition o
 @[expose] noncomputable def alternantCode {ι : Type*} [Fintype ι] (α v : ι → E) (D : ℕ) :
     Submodule F (ι → F) :=
   subfieldSubcode F (parityCheckCode (grsParityCheck α v (D - 1)))
+
+/-- The check `∑ i, y i * α i ^ k` of a word `y` over `F` with locators `α`. -/
+@[expose] def powerSyndrome {ι : Type*} [Fintype ι] (α : ι → E) (y : ι → F) (k : ℕ) : E :=
+  ∑ i, algebraMap F E (y i) * α i ^ k
 
 /-- Restricting the locators and multipliers of an alternant code along an embedding shortens it. -/
 theorem alternantCode_comp {ι κ : Type*} [Fintype ι] [Fintype κ] (α v : ι → E) (D : ℕ)

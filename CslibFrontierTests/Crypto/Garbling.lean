@@ -7,27 +7,21 @@ Authors: Samuel Schlesinger, Karn Seth, Mayank Rathee, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Primitives.Garbling.Privacy
-import Cslib.Computability.Circuit.Boolean.Basic
-import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR
-import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Privacy
-import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
-import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
-import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Privacy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.PrvSim
-import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Scheme
 import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.PrvSim
 import CslibFrontier.Crypto.Primitives.Garbling.Adaptive
-import CslibFrontier.Crypto.Primitives.Garbling.CircuitInverters
 import CslibFrontier.Crypto.Primitives.Garbling.CircuitInvertersPPT
 import CslibFrontier.Crypto.Primitives.Garbling.SizeLowerBound
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.Entropy.Guessing
 import CslibFrontier.Crypto.Protocols.MPC.BMR90
-import Mathlib.Algebra.Ring.BooleanRing
+meta import CslibFrontier.Crypto.Primitives.Garbling.CircuitInverters
+meta import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Scheme
+meta import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Scheme
+meta import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Scheme
 
 /-!
 # Garbled Circuit Constructions, Inverters, and Size Lower Bound Tests
@@ -1250,5 +1244,239 @@ example :
   ⟨fun h => absurd (congrArg (fun p => p.slot.snd.val) h) (by decide), by decide⟩
 
 end CslibFrontierTests.MPCBMR90
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.GarblingPerfGuards
+
+open Cslib Cslib.Crypto Cslib.Crypto.Garbling
+
+set_option linter.hashCommand false
+
+-- Exact bit-for-bit agreement of compiled `ConventionalCircuit.wires` and
+-- `ConventionalCircuit.evalCirc` against naive list-snoc reference specifications across
+-- `q = 0`, `n = 0`, `m = 0`, `m > n + q`, `s = 0 / < q / = q / > q`, short/exact/oversized
+-- inputs, out-of-bounds wire indices (`A = 0`, `B = 99`), and mixed XOR/AND/OR/NAND chains.
+#guard
+  let rec naiveWires (f : ConventionalCircuit) (x : List Bool) : ℕ → List Bool
+    | 0 => x.take f.n ++ List.replicate (f.n - x.length) false
+    | s + 1 =>
+      if h : s < f.q then
+        let ws := naiveWires f x s
+        let a := ws[f.A ⟨s, h⟩ - 1]?.getD false
+        let b := ws[f.B ⟨s, h⟩ - 1]?.getD false
+        ws ++ [f.G ⟨s, h⟩ a b]
+      else naiveWires f x s
+  let naiveEval (f : ConventionalCircuit) (x : List Bool) : List Bool :=
+    (naiveWires f x f.q).drop (f.n + f.q - f.m)
+  let checkCirc (f : ConventionalCircuit) (xs : List (List Bool)) (ss : List ℕ) : Bool :=
+    xs.all fun x =>
+      f.evalCirc x == naiveEval f x &&
+        ss.all fun s => f.wires x s == naiveWires f x s
+  let cZero : ConventionalCircuit := ⟨0, 0, 0, Fin.elim0, Fin.elim0, Fin.elim0⟩
+  let cNoGates : ConventionalCircuit := ⟨3, 2, 0, Fin.elim0, Fin.elim0, Fin.elim0⟩
+  let cZeroIn : ConventionalCircuit := ⟨0, 2, 2, ![0, 1], ![0, 99], ![fun a b => !(a || b), xor]⟩
+  let cWideOut : ConventionalCircuit := ⟨2, 8, 2, ![1, 0], ![2, 50], ![(· && ·), xor]⟩
+  let cMixed : ConventionalCircuit :=
+    ⟨3, 2, 5, ![1, 2, 1, 4, 5], ![2, 3, 4, 5, 7],
+      ![(· && ·), (· || ·), xor, fun a b => !(a && b), xor]⟩
+  let inputs : List (List Bool) :=
+    [[], [true], [false, true], [true, false, true], [false, true, true, false, true]]
+  let steps : List ℕ := [0, 1, 2, 5, 8]
+  checkCirc cZero inputs steps &&
+    checkCirc cNoGates inputs steps &&
+    checkCirc cZeroIn inputs steps &&
+    checkCirc cWideOut inputs steps &&
+    checkCirc cMixed inputs steps
+
+-- Exact bit-for-bit agreement of compiled `GateGadget.topoFold`, `encInfoWord`,
+-- `WordGadget.zeroWords`, `WordGadget.fnWord`, `WordGadget.decInfoWord`, and
+-- `WordGadget.evalWord` against naive list-snoc/drop reference specs on both
+-- `HalfGates.gadget` (`hasGateCoin = false`, `numCt = 2`) and `FreeXOR.gadget`
+-- (`hasGateCoin = true`, `numCt = 4`), including `q = 0`, `n = 0`, `m = 0`, `k = 0`,
+-- `s > q`, out-of-bounds wire indices, and short/malformed `coins`, `F`, and `X`.
+#guard
+  let fastHash (x t : List Bool) : List Bool := List.zipWith xor x (t ++ t ++ t)
+  let rec naiveTopoFold (t : Topo) (init : ℕ → List Bool)
+      (step : Fin t.q → List Bool → List Bool → List Bool) : ℕ → List (List Bool)
+    | 0 => List.ofFn fun i : Fin t.n => init i
+    | s + 1 =>
+      if h : s < t.q then
+        let ws := naiveTopoFold t init step s
+        ws ++ [step ⟨s, h⟩ (ws.getD (t.A ⟨s, h⟩ - 1) []) (ws.getD (t.B ⟨s, h⟩ - 1) [])]
+      else naiveTopoFold t init step s
+  let naiveEncInfo (k : ℕ) (f : ConventionalCircuit) (coins : List Bool) : List Bool :=
+    (List.ofFn fun j : Fin (2 * f.n) =>
+      List.zipWith xor (GateGadget.inputWord k coins (j / 2))
+        (GateGadget.maskWord k (GateGadget.offsetWord k coins) (j.val.testBit 0))).flatten
+  let naiveZeroWords (G : GateGadget.WordGadget) (k : ℕ) (f : ConventionalCircuit)
+      (coins : List Bool) (s : ℕ) : List (List Bool) :=
+    naiveTopoFold f.topo (GateGadget.inputWord k coins) (fun g a b =>
+      if G.isFreeTable (GateGadget.truthTable (f.G g)) then List.zipWith xor a b
+      else G.zeroOut ⟨k, g, GateGadget.offsetWord k coins, a, b,
+        if G.hasGateCoin then GateGadget.inputWord k coins (f.n + g) else []⟩) s
+  let naiveFnWord (G : GateGadget.WordGadget) (k : ℕ) (f : ConventionalCircuit)
+      (coins : List Bool) : List Bool :=
+    let zs := naiveZeroWords G k f coins f.q
+    PointPermute.encFn ((k, f.n, f.m, f.q), (List.ofFn fun g : Fin f.q =>
+      G.gateWord k (PointPermute.wireWidth f.n f.q) f (GateGadget.offsetWord k coins) zs g).flatten)
+  let naiveDecInfo (G : GateGadget.WordGadget) (k : ℕ) (f : ConventionalCircuit)
+      (coins : List Bool) : List Bool :=
+    let zs := naiveZeroWords G k f coins f.q
+    List.ofFn fun o : Fin f.m => GateGadget.colourWord k (zs.getD (f.n + f.q - f.m + o) [])
+  let naiveEvalWord (G : GateGadget.WordGadget) (F X : List Bool) : List Bool :=
+    let ((k, n, m, q), body) := PointPermute.fnDecoder.decode F
+    let (labels, _) := (List.range q).foldl
+      (G.evalGate k (PointPermute.wireWidth n q) body) (BitString.listRows n (k + 2) X, 0)
+    (labels.drop (n + q - m)).flatten
+  let cEmpty : ConventionalCircuit := ⟨0, 0, 0, Fin.elim0, Fin.elim0, Fin.elim0⟩
+  let cZeroGates : ConventionalCircuit := ⟨2, 1, 0, Fin.elim0, Fin.elim0, Fin.elim0⟩
+  let cZeroIn : ConventionalCircuit := ⟨0, 1, 2, ![0, 1], ![0, 5], ![(· && ·), xor]⟩
+  let cSmall : ConventionalCircuit :=
+    ⟨3, 2, 4, ![1, 2, 1, 4], ![2, 3, 4, 5], ![(· && ·), (· || ·), xor, xor]⟩
+  let cOob : ConventionalCircuit := ⟨2, 3, 2, ![0, 99], ![1, 2], ![(· && ·), xor]⟩
+  let coinsList : List (List Bool) :=
+    [[], [true], [false, true, false, true],
+      List.ofFn fun i : Fin 40 => decide (i.val % 3 = 1)]
+  let xList : List (List Bool) :=
+    [[], [true], [false, true, true, false],
+      List.ofFn fun i : Fin 18 => decide (i.val % 2 = 0)]
+  let gadgets : List GateGadget.WordGadget :=
+    [HalfGates.gadget fastHash, FreeXOR.gadget fastHash]
+  let circs : List ConventionalCircuit := [cEmpty, cZeroGates, cZeroIn, cSmall, cOob]
+  let ks : List ℕ := [0, 2]
+  let checkGadgets : Bool :=
+    gadgets.all fun G =>
+      ks.all fun k =>
+        circs.all fun f =>
+          coinsList.all fun coins =>
+            let F := G.fnWord k f coins
+            let okTopo := [0, 1, f.q, f.q + 3].all fun s =>
+              GateGadget.topoFold f.topo (fun i => [decide (i % 2 = 0)])
+                  (fun _ a b => List.zipWith xor a b) s ==
+                naiveTopoFold f.topo (fun i => [decide (i % 2 = 0)])
+                  (fun _ a b => List.zipWith xor a b) s &&
+              G.zeroWords k f coins s == naiveZeroWords G k f coins s
+            let okBuild :=
+              GateGadget.encInfoWord k f coins == naiveEncInfo k f coins &&
+                F == naiveFnWord G k f coins &&
+                G.decInfoWord k f coins == naiveDecInfo G k f coins
+            let malformedFs : List (List Bool) :=
+              [F, [], [true, false], F.take (F.length / 2), F ++ [true, false, true]]
+            let okEval := malformedFs.all fun F' =>
+              xList.all fun X => G.evalWord F' X == naiveEvalWord G F' X
+            okTopo && okBuild && okEval
+  checkGadgets
+
+-- Scaling check for `ConventionalCircuit.wires` and `ConventionalCircuit.evalCirc`:
+-- a 5,000-gate mixed XOR/AND chain over 4 inputs and 2 outputs executes instantaneously.
+#guard
+  let q := 5000
+  let chain : ConventionalCircuit :=
+    { n := 4
+      m := 2
+      q := q
+      A := fun g => if g.val = 0 then 1 else if g.val % 2 = 0 then 2 else 3
+      B := fun g => if g.val = 0 then 2 else 4 + g.val
+      G := fun g => if g.val % 2 = 0 then (· && ·) else xor }
+  let rec expected (x : List Bool) (g : ℕ) (prev : Bool) : Bool :=
+    match g with
+    | 0 => prev
+    | k + 1 =>
+      let cur := expected x k prev
+      let step := k + 1
+      if step % 2 = 0 then (x.getD 1 false) && cur else xor (x.getD 2 false) cur
+  let checkInput (x : List Bool) : Bool :=
+    let ws := chain.wires x q
+    let w0 := (x.getD 0 false) && (x.getD 1 false)
+    let out0 := expected x (q - 2) w0
+    let out1 := expected x (q - 1) w0
+    ws.length == 4 + q && chain.evalCirc x == [out0, out1]
+  checkInput [true, true, true, false] &&
+    checkInput [true, true, false, true] &&
+    checkInput [false, true, true, true] &&
+    checkInput [true, false, true, false]
+
+-- Scaling check for `HalfGates.scheme` (`WordGadget.fnWord` + `decInfoWord` + `evalWord`):
+-- a 1,200-gate valid XOR/AND chain garbles, encodes, evaluates, and decodes to `evalCirc` on all
+-- 4 two-bit inputs instantaneously in compiled code.
+#guard
+  let q := 1200
+  let fastHash (x t : List Bool) : List Bool := List.zipWith xor x (t ++ t ++ t)
+  let c : ConventionalCircuit :=
+    { n := 2
+      m := 1
+      q := q
+      A := fun g => if g.val = 0 then 1 else if g.val % 2 = 0 then 2 else 1
+      B := fun g => if g.val = 0 then 2 else 2 + g.val
+      G := fun g => if g.val % 2 = 0 then (· && ·) else xor }
+  let hValid : c.IsValid :=
+    { two_le_n := by decide
+      one_le_m := by decide
+      one_le_q := by decide
+      m_le_q := by decide
+      one_le_A := fun g => by dsimp only [ConventionalCircuit.topo, c]; split_ifs <;> omega
+      A_lt_B := fun g => by dsimp only [ConventionalCircuit.topo, c]; split_ifs <;> omega
+      B_lt_gate := fun g => by dsimp only [ConventionalCircuit.topo, c]; split_ifs <;> omega
+      B_le_n_add_q_sub_m := fun g => by
+        dsimp only [ConventionalCircuit.topo, c]; split_ifs <;> omega }
+  let hXorAnd : c.IsXorAnd := fun g => by
+    dsimp only [c]
+    split_ifs
+    · right; rfl
+    · left; rfl
+  let f : XorAndCircuit := ⟨⟨c, hValid⟩, hXorAnd⟩
+  let S := HalfGates.scheme fastHash
+  let k := 4
+  let coins : List Bool := List.ofFn fun i : Fin (S.coinLen k 2 1 q) => decide (i.val % 3 = 1)
+  let g := S.gb k f coins
+  let inputs : List (List Bool) := [[false, false], [false, true], [true, false], [true, true]]
+  inputs.all fun x =>
+    S.decode g.decInfo (S.evalGarbled g.fn (S.encode g.encInfo x)) == some (S.ev f x)
+
+-- Scaling check for `FreeXOR.scheme` and `FreeXOR.simPropWords` (`topoFold`, `zeroWords`,
+-- `fnWord`, `decInfoWord`, `evalWord` with `hasGateCoin = true` and `numCt = 4`):
+-- a 1,000-gate valid mixed XOR/AND/OR/NAND circuit garbles, encodes, evaluates, and decodes to
+-- `evalCirc` on all 4 two-bit inputs instantaneously in compiled code.
+#guard
+  let q := 1000
+  let fastHash (x t : List Bool) : List Bool := List.zipWith xor x (t ++ t ++ t)
+  let c : ConventionalCircuit :=
+    { n := 2
+      m := 1
+      q := q
+      A := fun g => if g.val = 0 then 1 else if g.val % 2 = 0 then 2 else 1
+      B := fun g => if g.val = 0 then 2 else 2 + g.val
+      G := fun g =>
+        match g.val % 4 with
+        | 0 => (· && ·)
+        | 1 => xor
+        | 2 => (· || ·)
+        | _ => fun a b => !(a && b) }
+  let hValid : c.IsValid :=
+    { two_le_n := by decide
+      one_le_m := by decide
+      one_le_q := by decide
+      m_le_q := by decide
+      one_le_A := fun g => by dsimp only [ConventionalCircuit.topo, c]; split_ifs <;> omega
+      A_lt_B := fun g => by dsimp only [ConventionalCircuit.topo, c]; split_ifs <;> omega
+      B_lt_gate := fun g => by dsimp only [ConventionalCircuit.topo, c]; split_ifs <;> omega
+      B_le_n_add_q_sub_m := fun g => by
+        dsimp only [ConventionalCircuit.topo, c]; split_ifs <;> omega }
+  let f : ValidCircuit := ⟨c, hValid⟩
+  let S := FreeXOR.scheme fastHash
+  let k := 4
+  let coins : List Bool := List.ofFn fun i : Fin (S.coinLen k 2 1 q) => decide (i.val % 5 = 2)
+  let g := S.gb k f coins
+  let freeFlags : List Bool := List.ofFn fun i : Fin q => decide (i.val % 4 = 1)
+  let simLabels := FreeXOR.simPropWords k c.topo freeFlags (coins.drop (k + 1)) q
+  let inputs : List (List Bool) := [[false, false], [false, true], [true, false], [true, true]]
+  simLabels.length == 2 + q &&
+    inputs.all fun x =>
+      S.decode g.decInfo (S.evalGarbled g.fn (S.encode g.encInfo x)) == some (S.ev f x)
+
+end CslibFrontierTests.Crypto.GarblingPerfGuards
 
 end

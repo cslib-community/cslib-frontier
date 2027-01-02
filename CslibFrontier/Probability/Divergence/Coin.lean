@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.BinaryKL
 public import CslibFrontier.Probability.PMF.Coin
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
 import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.Divergence.Product
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import Mathlib.InformationTheory.KullbackLeibler.DataProcessing
 
@@ -79,5 +80,25 @@ theorem klDiv_coin_measureReal_le {α : Type*} [MeasurableSpace α] (μ ν : Mea
     (hs.nullMeasurableSet (μ := μ))).map_eq, ← (hasLaw_indicator_bernoulliMeasure true
     (hs.nullMeasurableSet (μ := ν))).map_eq]
   exact klDiv_map_le μ ν (measurable_const.indicator hs)
+
+-- [PolyanskiyWu2025], CUP prepublication 2024-08-16, Remark 3.6, p. 57.
+-- Test agreement against an independent uniform target.
+private example {X : Type*} [MeasurableSpace X] [MeasurableSingletonClass X] [Fintype X]
+    [Nonempty X]
+    (G P : Measure X) [IsProbabilityMeasure G] [IsProbabilityMeasure P] :
+    let U := (PMF.uniformOfFintype X).toMeasure
+    let D := {z : X × X | z.1 = z.2}
+    (G.prod U) D = (Fintype.card X : ℝ≥0∞)⁻¹ ∧
+      klDiv (PMF.coin ⟨(G.prod P).real D, by simp⟩).toMeasure
+        (PMF.coin ⟨(G.prod U).real D, by simp⟩).toMeasure ≤ klDiv P U := by
+  intro U D
+  have hd : MeasurableSet D := measurableSet_eq_fun measurable_fst measurable_snd
+  constructor
+  · rw [Measure.prod_apply hd]
+    have h (x : X) : Prod.mk x ⁻¹' D = {x} := by ext; simp [D, eq_comm]
+    simp only [h, U, PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _),
+      PMF.uniformOfFintype_apply, lintegral_const, measure_univ, mul_one]
+  · simpa only [klDiv_prod, klDiv_self, zero_add] using
+      PMF.klDiv_coin_measureReal_le (G.prod P) (G.prod U) hd
 
 end Cslib.Probability.PMF

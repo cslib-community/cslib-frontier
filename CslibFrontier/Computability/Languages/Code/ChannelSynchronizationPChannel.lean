@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.ChannelsSID
 public import CslibFrontier.Computability.Languages.Code.ChannelSynchronizationLeOmega
-import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
 
 /-!
 # Remark 4.1 over P-channels of the `𝓘(X^{≤ω})` model
@@ -22,7 +21,8 @@ block of factors at all times `(n, n')` at which `x w'` is received for `u w`, n
 times. This file refutes the remark for the P-channels of the channel model `Channel`, which acts
 on finite and right-infinite word schemata (`𝓘(X^{≤ω})`, `Channel.IsPChannel`), and proves what
 does hold. Remark 4.1 for P-channels in the sense of Definition 3.3, which act on `𝓘(X^♦)`,
-remains open here (see the limitation below).
+is refuted, with a different channel, in module ChannelSynchronizationFullPChannel (see the
+limitation below).
 
 The P-channel of the counterexample, `Channel.onesLateEven`, transmits every input unchanged at
 any time, may insert words of `1`s into a nonempty input at the time of sending, and may insert
@@ -558,10 +558,7 @@ private theorem isInsertionOutput_of_count {w z : List Bool} (hw : ∀ c ∈ w, 
   rw [hrep]
   exact exists_edit_replicate z (List.length_pos_iff.mpr hw0) hz
 
-private theorem flatten_eq_replicate {W : List (List Bool)}
-    (hW : ∀ L ∈ W, L ∈ ({[false]} : Set _)) :
-    W.flatten = List.replicate W.length false := by
-  rw [List.eq_replicate_iff.mpr ⟨rfl, hW⟩, List.flatten_replicate_singleton, List.length_replicate]
+open Cslib.ForMathlib.List (flatten_eq_replicate_of_forall_eq_singleton)
 
 /-- The code `{0}` is `(γ, *)`-correcting for `γ = onesLateEven`. -/
 theorem isCorrecting_onesLateEven : onesLateEven.IsCorrecting {[false]} := by
@@ -571,9 +568,10 @@ theorem isCorrecting_onesLateEven : onesLateEven.IsCorrecting {[false]} := by
   obtain ⟨z, rfl⟩ := mem_outputs_onesLateEven_fin h
   have h₁ := count_false_of_mem_outputs_onesLateEven h
   have h₂ := count_false_of_mem_outputs_onesLateEven h'
-  rw [flatten_eq_replicate hW, List.count_replicate_self] at h₁
-  rw [flatten_eq_replicate hW', List.count_replicate_self] at h₂
-  rw [flatten_eq_replicate hW, flatten_eq_replicate hW', ← h₁, ← h₂]
+  rw [flatten_eq_replicate_of_forall_eq_singleton hW, List.count_replicate_self] at h₁
+  rw [flatten_eq_replicate_of_forall_eq_singleton hW', List.count_replicate_self] at h₂
+  rw [flatten_eq_replicate_of_forall_eq_singleton hW,
+    flatten_eq_replicate_of_forall_eq_singleton hW', ← h₁, ← h₂]
 
 /-- The code `{0}` is right `(γ, *)`-decodable with every positive delay for
 `γ = onesLateEven`: the output of `d ≥ 1` codewords contains a `0`, so `w ≠ λ`, and every word
@@ -588,8 +586,8 @@ theorem isRightDecodable_onesLateEven {d : ℕ} (hd : 0 < d) :
     simpa using hA.mem_outputs_segment (s := 0) Nat.one_pos (by simp))
   have hyv := count_false_of_mem_outputs_onesLateEven (by
     simpa using hA.mem_outputs_segment (s := 1) Nat.one_pos (by simp))
-  rw [flatten_eq_replicate hvK, hv, List.count_replicate_self] at hyv
-  rw [flatten_eq_replicate hW] at hxw' ⊢
+  rw [flatten_eq_replicate_of_forall_eq_singleton hvK, hv, List.count_replicate_self] at hyv
+  rw [flatten_eq_replicate_of_forall_eq_singleton hW] at hxw' ⊢
   have hyw := hy.sublist.count_le false
   simp only [List.count_append, List.count_singleton, List.count_replicate_self] at hxw' hx
   have hW0 : W.length ≠ 0 := by omega
@@ -677,7 +675,9 @@ The hypothesis that `(x)(y)` is admissible for `(u)(v)` holds, as `x y = 0 11 0^
 number of `1`s and is therefore only received at the time of sending.
 
 This does not refute the remark for P-channels in the sense of Definition 3.3, which act on
-`𝓘(X^♦)`: `onesLateEven` has no such extension (see the module documentation). -/
+`𝓘(X^♦)`: `onesLateEven` has no such extension (see the module documentation);
+`FullChannel.exists_isPChannel_not_isAdmissibleFor_of_isRightDecodable` does, with another
+channel. -/
 theorem exists_isPChannel_not_isAdmissibleFor_of_isRightDecodable {d : ℕ} (hd : 0 < d) :
     ∃ γ : Channel Bool, γ.IsPChannel ∧ ∃ K : Set (List Bool), γ.IsCorrecting K ∧
       (∀ d', 0 < d' → γ.IsRightDecodable K d') ∧
@@ -708,9 +708,6 @@ private theorem edit_const_false {Q : List Bool → Prop} {e : SIDPattern Bool}
   congr 1
   rw [← cons_flatten fun k => by simp]
   rfl
-
-private theorem flatten_const_singleton (a : Bool) : (const [a]).flatten = const a := by
-  simpa [map_const] using flatten_map_singleton (const a)
 
 /-- The outputs on `0^ω` are the insertions of `1`s into `0^ω`. -/
 private theorem mem_outputs_const_false_iff {z : WordSchema Bool} :
@@ -804,12 +801,6 @@ private theorem mem_outputs_const_false_of_count :
         simpa using heq
       exact absurd ((fin_cons_append_inj heq2).1.trans (hg b (by simp))) (by decide)
 
-private theorem mem_omegaMessages_singleton {w : WordSchema Bool}
-    (hw : w ∈ omegaMessages ({[false]} : Set (List Bool))) : w = .inf (const false) := by
-  obtain ⟨ls, hls, rfl⟩ := hw
-  obtain rfl : ls = const [false] := ωSequence.ext fun k => hls k
-  rw [flatten_const_singleton]
-
 private theorem isInf_of_mem_outputs_inf {s : ωSequence Bool} {z : WordSchema Bool}
     (h : z ∈ onesLateEven.outputs (.inf s)) : ¬z.IsFin := by
   simpa [WordSchema.IsFin] using preservesFiniteness_timedInsertion _ _ h
@@ -822,15 +813,15 @@ theorem isCorrectingLeOmega_onesLateEven : onesLateEven.IsCorrectingLeOmega {[fa
   · obtain ⟨L, -, rfl⟩ := hu
     refine Set.disjoint_left.mpr fun y h h' => ?_
     obtain ⟨z, rfl⟩ := mem_outputs_onesLateEven_fin h
-    rw [mem_omegaMessages_singleton hw] at h'
+    rw [eq_inf_const_of_mem_omegaMessages_singleton hw] at h'
     exact isInf_of_mem_outputs_inf h' trivial
   · obtain ⟨L, -, rfl⟩ := hw
     refine Set.disjoint_left.mpr fun y h h' => ?_
     obtain ⟨z, rfl⟩ := mem_outputs_onesLateEven_fin h'
-    rw [mem_omegaMessages_singleton hu] at h
+    rw [eq_inf_const_of_mem_omegaMessages_singleton hu] at h
     exact isInf_of_mem_outputs_inf h trivial
-  · exact absurd ((mem_omegaMessages_singleton hu).trans (mem_omegaMessages_singleton hw).symm)
-      hne
+  · exact absurd ((eq_inf_const_of_mem_omegaMessages_singleton hu).trans
+      (eq_inf_const_of_mem_omegaMessages_singleton hw).symm) hne
 
 /-- The code `{0}` is right `(γ, ≤ω)`-decodable with every positive delay for
 `γ = onesLateEven`. -/
@@ -847,7 +838,7 @@ theorem isRightDecodableLeOmega_onesLateEven {d : ℕ} (hd : 0 < d) :
     obtain ⟨-, h⟩ := isRightDecodable_onesLateEven hd W.flatten ⟨W, hW, rfl⟩ (y ++ t) x y
       [false] rfl [false] rfl v hv hvK (by simpa using hxw) (List.prefix_append _ _) hA
     exact ⟨rfl, by simpa using h⟩
-  · rw [mem_omegaMessages_singleton hw] at hxw ⊢
+  · rw [eq_inf_const_of_mem_omegaMessages_singleton hw] at hxw ⊢
     refine ⟨rfl, mem_outputs_const_false_of_count (x := x) ?_ (w' := w') ?_⟩
     · exact (count_false_of_mem_outputs_onesLateEven (w := [false])
         (by simpa using hA.mem_outputs_segment (s := 0) Nat.one_pos (by simp))).trans rfl

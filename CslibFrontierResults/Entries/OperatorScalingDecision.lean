@@ -55,4 +55,7 @@ register_result "ggow-operator-scaling-quantum-reduction-and-soundness" where
     reduction, and correctness of the oracle scan maxRankDecreaseVia. Conditional blow-up \
     completeness steps (exists_exactIter_dsDist_lt_of_blowup, \
     exists_exactIter_dsDist_lt_iff_of_blowup) are excluded from this entry; unconditional \
-    capacity lower bounds remain open on #11594."
+    capacity lower bounds and the unconditional exact-arithmetic Algorithm G stopping criterion \
+    are now formalized in BlowUpWitness.lean (see ggow-unconditional-capacity-lower-bounds and \
+    ggow-exact-algorithm-g-stopping-criterion), while finite-precision truncation \
+    (OperatorScalingTruncation.lean) and polynomial-time runtime remain open under #11594."

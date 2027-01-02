@@ -349,6 +349,28 @@ namespace Cslib.Probability
 
 open ProbabilityTheory
 
+/-- Averaging independent copies divides the sub-Gaussian variance proxy by the
+sample size. The input hypothesis is [PolyanskiyWu2025], CUP prepublication 2024-08-16,
+Definition 4.15, p. 85, applied to the centered variable. -/
+theorem hasSubgaussianMGF_integral_sub_sum_div_of_subgaussian {Z : Type*} [MeasurableSpace Z]
+    {D : Measure Z} [IsProbabilityMeasure D] {f : Z → ℝ} {c : ℝ≥0}
+    (hf : HasSubgaussianMGF (fun z => f z - ∫ y, f y ∂D) c D) {m : ℕ} (hm : 0 < m) :
+    HasSubgaussianMGF (fun S : Fin m → Z => ∫ z, f z ∂D - (∑ i, f (S i)) / m) (c / m)
+      (Measure.pi fun _ => D) := by
+  have hsum := hasSubgaussianMGF_sum_mul_measurePi (μ := fun _ : Fin m => D)
+    (f := fun _ z => f z - ∫ y, f y ∂D) (c := fun _ => c) (fun _ => hf)
+    (fun _ => -(m : ℝ)⁻¹)
+  have hmR : (0 : ℝ) < m := Nat.cast_pos.2 hm
+  convert hsum using 2 with S
+  · simp only [← Finset.mul_sum, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
+      Fintype.card_fin, nsmul_eq_mul]
+    field_simp
+    ring
+  · simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    ext1
+    push_cast [NNReal.coe_mk]
+    field_simp
+
 /-- **Hoeffding's lemma for an empirical mean** [Hoeffding1963]: for `m > 0` independent samples
 `S` from a probability measure `D` and a measurable `f` with values in `[0, 1]`, the deviation
 `∫ f ∂D - (∑ i, f (S i)) / m` of the empirical mean is sub-Gaussian with variance proxy
@@ -358,22 +380,9 @@ theorem hasSubgaussianMGF_integral_sub_sum_div {Z : Type*} [MeasurableSpace Z] (
     {m : ℕ} (hm : 0 < m) :
     HasSubgaussianMGF (fun S : Fin m → Z => ∫ z, f z ∂D - (∑ i, f (S i)) / m) (4 * m : ℝ≥0)⁻¹
       (Measure.pi fun _ => D) := by
-  have hsum := (Cslib.ForMathlib.ProbabilityTheory.hasSubgaussianMGF_sum_integral_sub_emb_measurePi
-    (μ := fun _ : Fin m => D) (Function.Embedding.refl (Fin m)) (f := fun _ => f) (a := fun _ => 0)
-    (b := fun _ => 1) (fun _ => hf.aemeasurable) (fun _ => ae_of_all _ hf01)).const_mul
-    (1 / (m : ℝ))
-  have hmR : (0 : ℝ) < m := Nat.cast_pos.2 hm
-  convert hsum using 2 with S
-  · simp only [Function.Embedding.refl_apply, Finset.sum_sub_distrib, Finset.sum_const,
-      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    field_simp
-  · change (4 * m : ℝ≥0)⁻¹ =
-      NNReal.mk ((1 / (m : ℝ)) ^ 2) (sq_nonneg _) * ∑ _k : Fin m, (‖(1 : ℝ) - 0‖₊ / 2) ^ 2
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, sub_zero,
-      nnNorm_one]
-    ext1
-    push_cast [NNReal.coe_mk]
-    field_simp
-    ring
+  have h := hasSubgaussianMGF_of_mem_Icc hf.aemeasurable (ae_of_all D hf01)
+  convert hasSubgaussianMGF_integral_sub_sum_div_of_subgaussian h hm using 1
+  rw [sub_zero, nnNorm_one]
+  ring
 
 end Cslib.Probability

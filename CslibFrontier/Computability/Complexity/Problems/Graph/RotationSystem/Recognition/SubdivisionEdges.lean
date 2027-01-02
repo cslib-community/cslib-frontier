@@ -65,10 +65,18 @@ structure SubdivisionEdgeIndex (I : FixedRotationInput) where
   /-- The first, middle or last piece, in traversal order. -/
   piece : Fin 3
 
-private theorem subdivision_edge_lt (I : FixedRotationInput)
+/-- A subdivision graph edge index also indexes the stored segment list. -/
+theorem subdivision_edge_lt (I : FixedRotationInput)
     (e : Fin (subdivisionGraph I).edges.length) :
     e.val < (subdivide I).length := by
   simpa only [subdivisionGraph, List.length_map] using e.isLt
+
+/-- Reading the frame's frozen flag at a subdivision edge uses its stored segment, not the
+default. -/
+theorem frame_getD_frozen (I : FixedRotationInput) (e : Fin (subdivisionGraph I).edges.length) :
+    ((frame I).segments.getD e.val ⟨(0, 0), false⟩).frozen =
+      ((subdivide I)[e.val]'(subdivision_edge_lt I e)).frozen :=
+  congrArg Segment.frozen (List.getD_eq_getElem _ _ (subdivision_edge_lt I e))
 
 /-- Decode a stored subdivision edge in the same order as the three-piece blocks. -/
 def subdivisionEdgeIndex (I : FixedRotationInput) (e : Fin (subdivisionGraph I).edges.length) :

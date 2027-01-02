@@ -261,21 +261,15 @@ private theorem radixAddFold_eq_zero_lut {n d q ℓ_br ℓ_ks ℓ_pf k : ℕ} [N
       let res := tfheRadixAdd B b_br b_ks b_pf b_out ℓ_out cbk ksk A B_ct ct_cin
       (List.ofFn fun i => lweCtResidues (res.1 i), lweCtResidues res.2) :=
   radixAddFold_eq B b_br b_ks b_pf b_out ℓ_out cbk ksk A B_ct BR ct_cin fun i _ g hg => by
-    have hzero : radixLUTResidues (2 * B) d q g = List.replicate (2 * d) 0 ∧
-        radixLUT (2 * B) d q g = fun _ => 0 := by
+    have hz : radixLUT (2 * B) d q g = fun _ => 0 := by
       rcases hdiv with hB | hlt | hq
-      · exact ⟨List.ext_getElem (by simp [radixLUTResidues]) fun _ _ _ => by
-            simp [radixLUTResidues, hB],
-          funext fun _ => by simp [radixLUT, hB]⟩
-      · have hw : 2 * d / (2 * B) = 0 := Nat.div_eq_of_lt (by omega)
-        exact ⟨List.ext_getElem (by simp [radixLUTResidues]) fun _ _ _ => by
-            simp [radixLUTResidues, hw, hg],
-          funext fun _ => by simp [radixLUT, hw, hg]⟩
-      · have hq0 : q / (2 * B) = 0 := Nat.div_eq_of_lt hq
-        exact ⟨List.ext_getElem (by simp [radixLUTResidues]) fun _ _ _ => by
-            simp [radixLUTResidues, hq0],
-          funext fun _ => by simp [radixLUT, hq0]⟩
-    simp [hzero.1, hzero.2, fullDomainPBSResidues_zero_lut, fullDomainPBS_zero_lut,
+      · exact radixLUT_eq_zero_of_scale_zero g (by simp [hB])
+      · exact radixLUT_eq_zero_of_width_zero g (Nat.div_eq_of_lt (by omega)) hg
+      · exact radixLUT_eq_zero_of_scale_zero g (Nat.div_eq_of_lt hq)
+    have hzr : radixLUTResidues (2 * B) d q g = List.replicate (2 * d) 0 := by
+      rw [radixLUTResidues_eq, hz]
+      simp [lutResidues]
+    simp [hz, hzr, fullDomainPBSResidues_zero_lut, fullDomainPBS_zero_lut,
       lweAddResidues, addResidues, lweCtResidues, polyResidues, hBR]
 
 /-- `tfheRadixAddResidues` agrees with `TFHE.tfheRadixAdd` whenever

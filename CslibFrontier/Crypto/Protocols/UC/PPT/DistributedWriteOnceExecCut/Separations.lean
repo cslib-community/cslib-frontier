@@ -7,9 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.DistributedWriteOnceComposition
 public import CslibFrontier.Crypto.Protocols.UC.PPT.DistributedWriteOnceExecCut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Protocols.UC.DistributedWriteOnceComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut.Separations
 import CslibFrontier.Crypto.Protocols.UC.PPT.EchoSeparation
 import CslibFrontier.Crypto.Protocols.UC.PPT.ExecCutShared
@@ -30,6 +30,7 @@ strict-PPT word-port UC model. Reuses `EchoSeparation`, `ExecCutShared`,
 
 * `not_isPPT_toWriteOnceAdaptiveHybrid_nonErasing`, `not_isPPT_toWriteOnceAdaptive_nonErasing`.
 * `exists_distWriteOnce_outer_echoDouble_separation`.
+* `sepReal_unitSub_sepEnv_certificates`.
 * `exists_distWriteOnce_erasing_vs_nonErasing_execCut_separation`.
 -/
 
@@ -388,6 +389,19 @@ private theorem sepEnv_rc : AdaptiveHasPolyRequestCost ubPort.party sepONet sepE
     .const _, fun _ _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind fun _ =>
         (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0⟩
+
+/-- Strict-PPT and request-cost certificates for the randomized two-party hybrid `sepReal`, its
+subroutine `unitSub`, and the three-query environment `sepEnv` at the dummy-adversary port. -/
+theorem sepReal_unitSub_sepEnv_certificates :
+    let uP := WordPort.ofDecoder Decoder.unit Decoder.unit
+    let io := WordPort.ofDecoder Decoder.unit Decoder.bool
+    let oNet := adaptiveOuterNetPort (io.party (n := 2)) uP uP.party uP
+      (distributedWriteOnceViewDecoder .unit .bool .unit)
+      (distributedWriteOnceViewDecoder .unit .unit .unit)
+    sepReal.IsWriteOncePPT io uP uP .unit ∧ sepReal.SubRequestCostBounded io uP ∧
+      unitSub.IsWriteOncePPT uP uP .unit ∧ sepEnv.IsPPT io.party oNet ∧
+      AdaptiveHasPolyRequestCost io.party oNet sepEnv :=
+  ⟨sepReal_ppt_rc.1, sepReal_ppt_rc.2, unitSub_isWriteOncePPT, sepEnv_isPPT, sepEnv_rc⟩
 
 attribute [local irreducible] distributedWriteOnceViewDecoder adaptiveHybridViewDecoder
   corruptionReportDecoder WordPort.adaptiveNet composeAdaptive adaptiveExec adaptiveRouter

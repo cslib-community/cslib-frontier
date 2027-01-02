@@ -51,26 +51,6 @@ namespace Cslib.Complexity.FinCSP
 
 /-! ### Internal helpers: constraint reindexing and incidence-graph gluing -/
 
-/-- Reindexes a constraint's scope variables along `ι : Fin n → Fin m`, mapping out-of-range
-indices to `0` while keeping the tuple table unchanged. -/
-def reindexConstraint {n m : ℕ} (ι : Fin n → Fin m) (c : MultiConstraint) : MultiConstraint :=
-  ⟨c.scope.map fun x => if hx : x < n then (ι ⟨x, hx⟩).val else 0, c.tuples⟩
-
-/-- Scope membership for a reindexed well-formed constraint. -/
-theorem mem_reindexConstraint_scope {d n m : ℕ} {ι : Fin n → Fin m} {c : MultiConstraint}
-    (hc : c.WellFormed d n) (x : ℕ) :
-    x ∈ (reindexConstraint ι c).scope ↔ ∃ v : Fin n, (ι v).val = x ∧ v.val ∈ c.scope := by
-  simp only [reindexConstraint, List.mem_map]
-  exact ⟨fun ⟨y, hy, hv⟩ =>
-      ⟨⟨y, hc.1 y hy⟩, by simpa only [hc.1 y hy, ↓reduceDIte] using hv, hy⟩,
-    fun ⟨v, hv, hm⟩ => ⟨v.val, hm, by simpa only [v.isLt, ↓reduceDIte] using hv⟩⟩
-
-/-- Well-formedness is preserved by `reindexConstraint`. -/
-theorem reindexConstraint_wellFormed {d n m : ℕ} {ι : Fin n → Fin m} {c : MultiConstraint}
-    (hc : c.WellFormed d n) : (reindexConstraint ι c).WellFormed d m :=
-  ⟨fun _ hx => let ⟨v, hv, _⟩ := (mem_reindexConstraint_scope hc _).mp hx; hv ▸ (ι v).isLt,
-    fun t ht => ⟨(hc.2 t ht).1.trans (List.length_map _).symm, (hc.2 t ht).2⟩⟩
-
 /-- Covering constraint clause lifted across `reindexConstraint` when `φ ∘ ι = ψ`. -/
 theorem reindexConstraint_covering_clause {d : ℕ} {S T I : MultiSortedCSP}
     {ψ : Fin S.numVars → Fin I.numVars} {φ : Fin T.numVars → Fin I.numVars}
@@ -176,10 +156,10 @@ def incidenceGraphEmbeddingOfReindex {d : ℕ} {S T : MultiSortedCSP}
     rintro (v | k) (w | l)
     · exact Iff.rfl
     · exact (iff_of_eq (congrArg (fun c => (ι v).val ∈ c.scope) (hget l))).trans
-        ((mem_reindexConstraint_scope (hwfS.2.2 _ (List.getElem_mem l.isLt)) (ι v).val).trans
+        ((mem_reindexConstraint_scope (hwfS.2.2 _ (List.getElem_mem l.isLt)).1 (ι v).val).trans
           ⟨fun ⟨_, hx, hm⟩ => congrArg Fin.val (hinj (Fin.ext hx)) ▸ hm, fun hm => ⟨v, rfl, hm⟩⟩)
     · exact (iff_of_eq (congrArg (fun c => (ι w).val ∈ c.scope) (hget k))).trans
-        ((mem_reindexConstraint_scope (hwfS.2.2 _ (List.getElem_mem k.isLt)) (ι w).val).trans
+        ((mem_reindexConstraint_scope (hwfS.2.2 _ (List.getElem_mem k.isLt)).1 (ι w).val).trans
           ⟨fun ⟨_, hx, hm⟩ => congrArg Fin.val (hinj (Fin.ext hx)) ▸ hm, fun hm => ⟨w, rfl, hm⟩⟩)
     · exact Iff.rfl
 
@@ -212,7 +192,7 @@ theorem incidenceGraph_edgeSet_and_isAcyclic_of_rootGlue {d : ℕ} {T₁ T₂ T 
     have hmem (w : Fin T.numVars) (k : Fin T.constraints.length)
         (h : w.val ∈ T.constraints[k.val].scope) : s(.inl w, .inr k) ∈ E₁ ∪ E₂ := by
       by_cases hk : k.val < T₁.constraints.length
-      · obtain ⟨v, hv, hvm⟩ := (mem_reindexConstraint_scope (hwf₁.2.2 _ (List.getElem_mem hk))
+      · obtain ⟨v, hv, hvm⟩ := (mem_reindexConstraint_scope (hwf₁.2.2 _ (List.getElem_mem hk)).1
           w.val).mp (hget₁ k.val hk ▸ h)
         exact Or.inl ⟨s(.inl v, .inr ⟨k.val, hk⟩), hvm, by
           change s(e₁ (.inl v), e₁ (.inr ⟨k.val, hk⟩)) = s(.inl w, .inr k)
@@ -222,7 +202,7 @@ theorem incidenceGraph_edgeSet_and_isAcyclic_of_rootGlue {d : ℕ} {T₁ T₂ T 
             reindexConstraint ι₂ T₂.constraints[k.val - T₁.constraints.length] := by
           simpa only [hsub] using hget₂ (k.val - T₁.constraints.length) (by omega)
         obtain ⟨v, hv, hvm⟩ := (mem_reindexConstraint_scope
-          (hwf₂.2.2 _ (List.getElem_mem (by omega))) w.val).mp (hck ▸ h)
+          (hwf₂.2.2 _ (List.getElem_mem (by omega))).1 w.val).mp (hck ▸ h)
         exact Or.inr ⟨s(.inl v, .inr ⟨k.val - T₁.constraints.length, by omega⟩), hvm, by
           change s(e₂ (.inl v), e₂ (.inr ⟨k.val - T₁.constraints.length, by omega⟩)) =
             s(.inl w, .inr k)

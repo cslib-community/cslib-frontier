@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Divergence.ChiSquareDensity
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
+public import Mathlib.Probability.Kernel.Composition.MeasureComp
+import CslibFrontier.Probability.Divergence.Likelihood
 import CslibFrontier.Probability.FDivergence.Generators
 import Mathlib.Analysis.Calculus.LHopital
+import Mathlib.InformationTheory.KullbackLeibler.DataProcessing
 import Mathlib.MeasureTheory.Integral.DominatedConvergence
-import Mathlib.MeasureTheory.Integral.Lebesgue.DominatedConvergence
-import Mathlib.MeasureTheory.Measure.Decomposition.IntegralRNDeriv
 
 /-!
 # Right derivatives of divergence along a mixture
@@ -34,7 +35,7 @@ public section
 
 namespace Cslib.Probability
 
-open MeasureTheory InformationTheory Filter Real Set
+open MeasureTheory ProbabilityTheory InformationTheory Filter Real Set
 open scoped ENNReal Topology
 
 variable {α : Type*} [MeasurableSpace α] {P Q : Measure α}
@@ -344,6 +345,32 @@ theorem tendsto_klDiv_lawMix_div_sq (P Q : Measure α) [IsProbabilityMeasure P]
     unfold PMF.chiSquareGen
     ring
 
+/-- A uniform KL contraction for a channel implies the same contraction for
+Pearson divergence. Perturbing the reference law tests every direction. -/
+theorem chiSquareDiv_comp_le_of_klDiv {β : Type*} [MeasurableSpace β]
+    (K : Kernel α β) [IsMarkovKernel K]
+    {c : ℝ≥0∞}
+    (h : ∀ M N : Measure α, IsProbabilityMeasure M → IsProbabilityMeasure N →
+      klDiv (K ∘ₘ M) (K ∘ₘ N) ≤ c * klDiv M N)
+    (P Q : Measure α) [IsProbabilityMeasure P] [IsProbabilityMeasure Q] :
+    chiSquareDiv (K ∘ₘ P) (K ∘ₘ Q) ≤ c * chiSquareDiv P Q := by
+  wlog hc : c ≠ ⊤ generalizing c
+  · exact (this (c := 1) (fun M N _ _ => by
+      rw [one_mul]
+      exact klDiv_comp_right_le M N K) ENNReal.one_ne_top).trans
+        (mul_le_mul_left (by simp [not_ne_iff.mp hc]) _)
+  have he := tendsto_klDiv_lawMix_div_sq (K ∘ₘ P) (K ∘ₘ Q)
+  have hd := ENNReal.Tendsto.const_mul (tendsto_klDiv_lawMix_div_sq P Q) (Or.inr hc)
+  have ht : chiSquareDiv (K ∘ₘ P) (K ∘ₘ Q) / 2 ≤ c * (chiSquareDiv P Q / 2) := by
+    apply le_of_tendsto_of_tendsto he hd
+    filter_upwards [Ioo_mem_nhdsGT zero_lt_one] with t ht
+    have hk := h (lawMix P Q t) Q (lawMix_prob P Q ⟨ht.1.le, ht.2.le⟩) inferInstance
+    rw [lawMix, Measure.comp_add, Measure.comp_smul, Measure.comp_smul] at hk
+    simp only [lawMix, div_eq_mul_inv, ← mul_assoc]
+    exact mul_le_mul_left hk _
+  simpa only [mul_assoc, ENNReal.div_mul_cancel (by norm_num : (2 : ℝ≥0∞) ≠ 0)
+    (by norm_num : (2 : ℝ≥0∞) ≠ ⊤)] using mul_le_mul_left ht 2
+
 section Variation
 
 variable {R S : Measure α} [IsProbabilityMeasure R] [IsProbabilityMeasure S]
@@ -352,14 +379,7 @@ private lemma klDiv_split (h : klDiv P Q ≠ ⊤) (ha : Q ≪ R)
     (hi : Integrable (llr Q R) P) :
     klDiv P R ≠ ⊤ ∧ (klDiv P R).toReal = (klDiv P Q).toReal + ∫ x, llr Q R x ∂P := by
   obtain ⟨hp, hq⟩ := klDiv_ne_top_iff.mp h
-  have he : llr P R =ᵐ[P] llr P Q + llr Q R := by
-    filter_upwards [(hp.trans ha).ae_le (Measure.rnDeriv_mul_rnDeriv (κ := R) hp),
-      Measure.rnDeriv_pos hp, hp.ae_le (Measure.rnDeriv_pos ha),
-      hp.ae_le (Measure.rnDeriv_ne_top P Q), (hp.trans ha).ae_le (Measure.rnDeriv_ne_top Q R)]
-      with x hx h₁ h₂ h₃ h₄
-    simp only [Pi.mul_apply] at hx
-    simp only [llr_def, Pi.add_apply, ← hx, ENNReal.toReal_mul,
-      Real.log_mul (ENNReal.toReal_pos h₁.ne' h₃).ne' (ENNReal.toReal_pos h₂.ne' h₄).ne']
+  have he := llr_eq_add_of_absolutelyContinuous hp ha
   refine ⟨klDiv_ne_top (hp.trans ha) ((hq.add hi).congr he.symm), ?_⟩
   rw [toReal_klDiv_of_measure_eq (hp.trans ha) (by simp), integral_congr_ae he,
     integral_add' hq hi, toReal_klDiv_of_measure_eq hp (by simp)]

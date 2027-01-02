@@ -912,7 +912,7 @@ freshness, random-oracle model; verifies only the raw BLS proof/signature withou
 and `round*` was never queried to an honest party (`i ∉ cfg.corrupt n`). When
 `(cfg.corrupt n).length < cfg.threshold n`, this freshness rule is strictly weaker than Attack
 Game 22.9 threshold-quota freshness (`blsBeaconQuotaProofUnforgeabilityGame`). -/
-@[expose] noncomputable def blsBeaconProofUnforgeabilityGame (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def blsBeaconProofUnforgeabilityGame (P : BiDecodablePairingGroupFamily)
     (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (A : WordBeaconProofForger P.toPairingGroupFamily) (n : ℕ) : Game :=
@@ -942,7 +942,7 @@ schedule `cfg`, zero-honest-query per-round freshness, random-oracle model; raw 
 unforgeability only, NOT `extractOutput` unpredictability or `H_out(σ)` output pseudorandomness):
 every uniform strict oracle-PPT `WordBeaconProofForger` wins
 `blsBeaconProofUnforgeabilityGame P cfg A n` with negligible probability. -/
-@[expose] def StaticPerRoundFreshBLSBeaconProofUnforgeable (P : DecodablePairingGroupFamily)
+@[expose] def StaticPerRoundFreshBLSBeaconProofUnforgeable (P : BiDecodablePairingGroupFamily)
     (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))] : Prop :=
   ∀ A : WordBeaconProofForger P.toPairingGroupFamily, A.IsOraclePPT →
@@ -953,7 +953,8 @@ every uniform strict oracle-PPT `WordBeaconProofForger` wins
 random-oracle model; raw proof only): identical to `blsBeaconProofUnforgeabilityGame` except
 honest partial evaluations record `(i, round)` and freshness requires
 `(cfg.corrupt n).length + (honestBeaconEvaluators round* log).card ≤ cfg.threshold n`. -/
-@[expose] noncomputable def blsBeaconQuotaProofUnforgeabilityGame (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def blsBeaconQuotaProofUnforgeabilityGame
+    (P : BiDecodablePairingGroupFamily)
     (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (A : WordBeaconProofForger P.toPairingGroupFamily) (n : ℕ) : Game :=
@@ -985,7 +986,7 @@ random-oracle model; raw BLS proof/signature unforgeability only, NOT `extractOu
 unpredictability or `H_out(σ)` output pseudorandomness): every uniform strict oracle-PPT
 `WordBeaconProofForger` wins `blsBeaconQuotaProofUnforgeabilityGame P cfg A n` with negligible
 probability. -/
-@[expose] def StaticBLSBeaconProofUnforgeable (P : DecodablePairingGroupFamily)
+@[expose] def StaticBLSBeaconProofUnforgeable (P : BiDecodablePairingGroupFamily)
     (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))] : Prop :=
   ∀ A : WordBeaconProofForger P.toPairingGroupFamily, A.IsOraclePPT →
@@ -995,7 +996,7 @@ probability. -/
 freshness and zero-honest-query per-round freshness coincide identically:
 `blsBeaconQuotaProofUnforgeabilityGame P cfg A n = blsBeaconProofUnforgeabilityGame P cfg A n`. -/
 theorem blsBeaconQuotaGame_eq_of_maximalCorrupt
-    (P : DecodablePairingGroupFamily) (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
+    (P : BiDecodablePairingGroupFamily) (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (A : WordBeaconProofForger P.toPairingGroupFamily) (n : ℕ)
     (hmax : (cfg.corrupt n).length = cfg.threshold n) :
@@ -1106,7 +1107,8 @@ private theorem beaconToThreshBLS_step_sim (P : PairingGroupFamily) (d : P.G₀.
 
 /-- **Exact zero-loss game identity**: `blsBeaconProofUnforgeabilityGame` has the exact same
 distribution as `BLS.wordThreshBLSEufCmaGame` run on `beaconProofForgerToThreshBLSForger A`. -/
-theorem blsBeaconProofUnforgeabilityGame_eq_threshBLSEufCmaGame (P : DecodablePairingGroupFamily)
+theorem blsBeaconProofUnforgeabilityGame_eq_threshBLSEufCmaGame
+    (P : BiDecodablePairingGroupFamily)
     (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (A : WordBeaconProofForger P.toPairingGroupFamily) (n : ℕ) :
@@ -1157,7 +1159,7 @@ per-round freshness, random-oracle model; raw BLS proof/signature unforgeability
 `PrimeOrderGroupFamily.CoCDH` (zero new hardness assumptions), every uniform strict oracle-PPT
 `WordBeaconProofForger` succeeds in `blsBeaconProofUnforgeabilityGame` with negligible probability.
 -/
-theorem CoCDH.staticPerRoundFreshBLSBeaconProofUnforgeable (P : DecodablePairingGroupFamily)
+theorem CoCDH.staticPerRoundFreshBLSBeaconProofUnforgeable (P : BiDecodablePairingGroupFamily)
     (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (cfg.description n)) :
@@ -1176,7 +1178,7 @@ random-oracle model; raw BLS proof/signature unforgeability only, NOT `extractOu
 unpredictability or `H_out(σ)` output pseudorandomness): under `PrimeOrderGroupFamily.CoCDH`, every
 uniform strict oracle-PPT `WordBeaconProofForger` succeeds in
 `blsBeaconQuotaProofUnforgeabilityGame` with negligible probability. -/
-theorem CoCDH.staticBLSBeaconProofUnforgeable (P : DecodablePairingGroupFamily)
+theorem CoCDH.staticBLSBeaconProofUnforgeable (P : BiDecodablePairingGroupFamily)
     (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (hmax : ∀ n, (cfg.corrupt n).length = cfg.threshold n)
@@ -1190,7 +1192,7 @@ theorem CoCDH.staticBLSBeaconProofUnforgeable (P : DecodablePairingGroupFamily)
 `honestParty < cfg.numParties n` and `honestParty ∉ cfg.corrupt n`, querying `.partialEval` on
 `(honestParty, roundStar)` is uniformly strict oracle-PPT, logs `roundStar`, and forces
 `blsBeaconProofUnforgeabilityGame` to reject with exact `Game.succProbability = 0`. -/
-private example (P : DecodablePairingGroupFamily)
+private example (P : BiDecodablePairingGroupFamily)
     (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (honestParty roundStar n : ℕ)

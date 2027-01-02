@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.Transport
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.Negligible
@@ -77,26 +76,6 @@ variable {Salt K AD : Type}
   [Fintype K] [Nonempty K] [DecidableEq K]
   [Fintype AD] [DecidableEq AD]
 
-omit [DecidableEq K] in
-private theorem uniform_pair_sum_eq (ad0 : AD) (g : K → K → ℝ) :
-    ∑ f : AD ⊕ AD → K, (uniformOracle (AD ⊕ AD) K f).toReal *
-        g (f (Sum.inr ad0)) (f (Sum.inl ad0)) =
-      (Fintype.card K : ℝ)⁻¹ * ∑ k0 : K, (Fintype.card K : ℝ)⁻¹ * ∑ c1 : K, g k0 c1 := by
-  let emb : Bool ↪ AD ⊕ AD := ⟨fun b => if b then .inl ad0 else .inr ad0,
-    fun b₁ b₂ h => by cases b₁ <;> cases b₂ <;> simp_all⟩
-  let ePair : (Bool → K) ≃ K × K := ⟨fun h => (h false, h true), fun p b => if b then p.2 else p.1,
-    fun h => funext fun b => by cases b <;> rfl, fun _ => rfl⟩
-  have hlaw : (uniformOracle (AD ⊕ AD) K).map (fun f => (f (.inr ad0), f (.inl ad0))) =
-      PMF.uniformOfFintype (K × K) := by
-    have h := congrArg (PMF.map ePair)
-      (Probability.PMF.uniformOfFintype_pi_map_comp_embedding (α := K) emb)
-    rwa [Probability.PMF.uniformOfFintype_map_equiv ePair, PMF.map_comp] at h
-  rw [← Probability.PMF.sum_map_mul (uniformOracle (AD ⊕ AD) K)
-    (fun f => (f (.inr ad0), f (.inl ad0))) (fun p => g p.1 p.2), hlaw]
-  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_prod, Nat.cast_mul,
-    mul_inv, Fintype.sum_prod_type, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-
 private noncomputable def ratchetMidExp {L : ℕ} (ad : Fin (L + 1) → AD)
     (B : Salt × (Fin (L + 1) → K) × K →
       ProbOracleComp (fun _ : RatchetDomain Salt K AD => K) Bool) :
@@ -113,25 +92,6 @@ private noncomputable def ratchetSliceTail {L : ℕ} (ad : Fin (L + 1) → AD)
     (a : Salt) (k0 c1 : K) : ProbOracleComp (fun _ : Salt × K × (AD ⊕ AD) => K) Bool :=
   reindexProg sliceEquiv
     (ratchetEvalM a c1 (Fin.tail ad) >>= fun res => B (a, Fin.cons k0 res.1, res.2))
-
-omit [Nonempty Salt] in
-private theorem bfrom_succ_avg_eq {P : ℕ}
-    (O : BitFixingOracle (RatchetDomain Salt K AD) K P)
-    (p : ProbOracleComp (fun _ : RatchetDomain Salt K AD => K) Bool)
-    (g : Salt → K → (Salt × K × (AD ⊕ AD) → K) → ℝ)
-    (hrun : ∀ H', Pr[(reindexProg sliceEquiv p).run fun x => pure (H' x)] =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a, (Fintype.card K : ℝ)⁻¹ * ∑ c0, g a c0 H') :
-    let O' := mapBitFixingOracle sliceEquiv O
-    (Game.succProbability (evalAgainstOracle O.toPMF p) : ℝ) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a, (Fintype.card K : ℝ)⁻¹ * ∑ c0,
-        ∑ H', (O'.toPMF H').toReal * g a c0 H' := by
-  intro O'
-  rw [Game.coe_succProbability, evalAgainstOracle_reindex sliceEquiv O,
-    evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  simp_rw [hrun, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
-    (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
 
 omit [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Nonempty K] [DecidableEq K]
   [Fintype AD] [DecidableEq AD] in
@@ -166,26 +126,28 @@ private theorem bfrom_ratchet_first_step_le {P L T : ℕ}
       (fun _ => pure false)]
   let idealRun a (H' : Salt × K × (AD ⊕ AD) → K) :=
     ∑ f : AD ⊕ AD → K, (uniformOracle (AD ⊕ AD) K f).toReal * blindRun a H' f
-  have hR := bfrom_succ_avg_eq O (ratchetRealExp ad B) realRun fun H' => by
+  have hR := bfrom_reindex_avg_eq sliceEquiv O (ratchetRealExp ad B) realRun fun H' => by
     rw [run_reindexProg]
     simp only [ratchetRealExp, ratchetEvalM, bind_assoc, pure_bind, run_bind, run_sample,
       ProbComp.probability_bind, ProbComp.eval_uniform,
       Probability.PMF.uniformOfFintype_apply_toReal, run_query]
     simp_rw [run_ratchetSliceTail_eq, ← Finset.mul_sum]
     rfl
-  have hM := bfrom_succ_avg_eq O (ratchetMidExp ad B) (fun a _ H' => idealRun a H') fun H' => by
+  have hM := bfrom_reindex_avg_eq sliceEquiv O (ratchetMidExp ad B) (fun a _ H' => idealRun a H')
+      fun H' => by
     rw [run_reindexProg]
     simp only [ratchetMidExp, run_bind, run_sample, ProbComp.probability_bind,
       ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal]
     simp_rw [run_ratchetSliceTail_eq, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
       inv_mul_cancel_left₀
         (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := K)) : (Fintype.card K : ℝ) ≠ 0)]
+    have hpair (a : Salt) := sum_uniformOracle_pair (D := AD ⊕ AD) (R := K)
+      (Sum.inr_ne_inl (a := ad 0) (b := ad 0)) fun k0 c1 =>
+        Pr[(ratchetSliceTail ad B a k0 c1).run fun x => pure (H' x)]
     rw [← Finset.mul_sum]
     exact congrArg ((Fintype.card Salt : ℝ)⁻¹ * ·) (Finset.sum_congr rfl fun a _ =>
       (Finset.mul_sum ..).symm.trans ((congrArg ((Fintype.card K : ℝ)⁻¹ * ·)
-        (Finset.sum_congr rfl fun _ _ => (Finset.mul_sum ..).symm)).trans
-        (uniform_pair_sum_eq (ad 0) fun k0 c1 =>
-          Pr[(ratchetSliceTail ad B a k0 c1).run fun x => pure (H' x)]).symm))
+        (Finset.sum_congr rfl fun _ _ => (Finset.mul_sum ..).symm)).trans (hpair a).symm))
   have havg := bfrom_slice_avg_le (Salt := Salt) (K := K) (X := AD ⊕ AD) (R := K)
     (mapBitFixingOracle sliceEquiv O) realRun blindRun hitRun idealRun
     (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)

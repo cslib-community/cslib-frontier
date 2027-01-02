@@ -156,29 +156,24 @@ theorem frozen_edge_shape {I : FixedRotationInput} (hI : Valid I) {e : ℕ × �
       I.graph.incidenceVertices.getD (leaf - I.graph.vertices.length) 0 = center := by
   obtain ⟨s, hs, rfl⟩ := List.mem_map.mp he
   obtain ⟨hs, hf⟩ := List.mem_filter.mp hs
-  obtain ⟨entry, he, hs⟩ := List.mem_flatMap.mp hs
-  obtain ⟨hi, hv⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)
-  obtain ⟨hu, hw⟩ := hI.edge_endpoints_lt (hv ▸ List.getElem_mem hi)
-  change s ∈ [⟨(entry.1.1, I.graph.vertices.length + 2 * entry.2), _⟩,
-    ⟨(I.graph.vertices.length + 2 * entry.2, I.graph.vertices.length + 2 * entry.2 + 1), false⟩,
-    ⟨(I.graph.vertices.length + 2 * entry.2 + 1, entry.1.2), _⟩] at hs
-  rcases List.mem_cons.mp hs with rfl | hs
-  · refine ⟨entry.1.1, I.graph.vertices.length + 2 * entry.2, hu, Nat.le_add_right _ _, by
-      unfold subdivisionSize
-      omega, .inl rfl, hf, ?_⟩
-    have hr := getD_incidenceVertices_even I.graph entry.2
-    rw [List.getD_eq_getElem _ _ hi, hv] at hr
+  obtain ⟨i, hs⟩ := exists_edge_of_mem_subdivide hs
+  obtain ⟨hu, hw⟩ := hI.edge_endpoints_lt (List.getElem_mem i.isLt)
+  rcases hs with rfl | rfl | rfl
+  · refine ⟨I.graph.edges[i.val].1, I.graph.vertices.length + 2 * i.val, hu,
+      Nat.le_add_right _ _, by
+        unfold subdivisionSize
+        omega, .inl rfl, hf, ?_⟩
+    have hr := getD_incidenceVertices_even I.graph i.val
+    rw [List.getD_eq_getElem _ _ i.isLt] at hr
     rwa [Nat.add_sub_cancel_left]
-  · rcases List.mem_cons.mp hs with rfl | hs
-    · cases hf
-    · obtain rfl := List.mem_singleton.mp hs
-      refine ⟨entry.1.2, I.graph.vertices.length + 2 * entry.2 + 1, hw,
-        (Nat.le_add_right _ _).trans (Nat.le_succ _), by
-          unfold subdivisionSize
-          omega, .inr rfl, hf, ?_⟩
-      have hr := getD_incidenceVertices_odd I.graph entry.2
-      rw [List.getD_eq_getElem _ _ hi, hv] at hr
-      rwa [Nat.add_assoc, Nat.add_sub_cancel_left]
+  · cases hf
+  · refine ⟨I.graph.edges[i.val].2, I.graph.vertices.length + 2 * i.val + 1, hw,
+      (Nat.le_add_right _ _).trans (Nat.le_succ _), by
+      unfold subdivisionSize
+      omega, .inr rfl, hf, ?_⟩
+    have hr := getD_incidenceVertices_odd I.graph i.val
+    rw [List.getD_eq_getElem _ _ i.isLt] at hr
+    rwa [Nat.add_assoc, Nat.add_sub_cancel_left]
 
 /-- Every selected subdivision leaf belongs to exactly one center. Together with
 `frozen_edge_shape`, this describes disjoint spanning stars and isolated points. -/

@@ -31,7 +31,8 @@ Boyer–Brassard–Høyer–Tapp ([BoyerBrassardHoyerTapp1998], §4, Lemma 2,
 This shared geometric layer underlies both the matrix-unitary amplitude amplification and
 estimation API in `CslibFrontier.Algorithms.Quantum.AmplitudeEstimation`, the fixed-budget unknown
 search in `CslibFrontier.Computability.QueryComplexity.Quantum.UnknownSearch`, and the amplified
-QROM extractor probabilities in `CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure`.
+QROM extractor probabilities in
+`CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.AmplifiedO2H`.
 
 **Scope:** All operators (`goodReflection`, `stateReflection`, `ampIterate`) are modeled as
 abstract linear isometric equivalences on finite-dimensional `EuclideanSpace ℂ κ`; no gate-level

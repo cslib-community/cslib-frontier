@@ -12,10 +12,6 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM
 public import CslibFrontier.Crypto.Protocols.FRI.Folding
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.List.FinRange
-import Mathlib.Data.List.GetD
-import Mathlib.Data.List.OfFn
 
 /-!
 # Multi-Round Smooth FRI as a Public-Coin Interactive Oracle Proof
@@ -82,8 +78,10 @@ schedules constructed by `FRISmoothParams.binary`, setting `stepLog := fun _ => 
 * `Cslib.Crypto.Protocols.FRI.evalLagrange`: computable Lagrange interpolation evaluator bridged
   to Mathlib's `Lagrange.interpolate` via `Lagrange.eval_basis`.
 * `Cslib.Crypto.Protocols.FRI.padOracle`, `Cslib.Crypto.Protocols.FRI.restrictOracle`,
-  `Cslib.Crypto.Protocols.FRI.friSmoothHonestWord`: active-domain oracle padding and iterated
-  smooth honest prover folding.
+  `Cslib.Crypto.Protocols.FRI.friSmoothHonestWord`,
+  `Cslib.Crypto.Protocols.FRI.friSmoothHonestWordArray`,
+  `Cslib.Crypto.Protocols.FRI.friSmoothHonestWordImpl`: active-domain oracle padding, iterated
+  smooth honest prover folding, and its round-by-round array-materialized `@[csimp]` backend.
 * `Cslib.Crypto.Protocols.FRI.friSmoothQueries`,
   `Cslib.Crypto.Protocols.FRI.friSmoothInputQueries`: committed-proof-oracle openings and direct
   input-word read positions.
@@ -103,8 +101,10 @@ schedules constructed by `FRISmoothParams.binary`, setting `stepLog := fun _ => 
   `Cslib.Crypto.Protocols.FRI.evalLagrange_mem_reedSolomon`,
   `Cslib.Crypto.Protocols.FRI.evalLagrange_eq_of_mem_reedSolomon`: bridge to `Lagrange.interpolate`,
   Reed–Solomon membership, and exact recovery of the final Lagrange interpolant.
-* `Cslib.Crypto.Protocols.FRI.friSmoothHonestWord_mem_rsCode`: iterated honest folding preserves
-  Reed–Solomon membership across all `m` rounds.
+* `Cslib.Crypto.Protocols.FRI.friSmoothHonestWord_mem_rsCode`,
+  `Cslib.Crypto.Protocols.FRI.friSmoothHonestWord_eq_friSmoothHonestWordImpl`: iterated honest
+  folding preserves Reed-Solomon membership across all `m` rounds, with an unconditional `@[csimp]`
+  array-materialized compiler equivalence.
 * `Cslib.Crypto.Protocols.FRI.length_friSmoothIOP_queries`,
   `Cslib.Crypto.Protocols.FRI.length_friSmoothInputQueries`,
   `Cslib.Crypto.Protocols.FRI.friSmoothDecide_congr_inputQueries`,
@@ -666,6 +666,107 @@ theorem friSmoothHonestWord_congr (params : FRISmoothParams F) (f₀ : OracleTab
     simp only [friSmoothHonestWord]
     rw [friSmoothHonestWord_congr params f₀ j (Nat.le_of_succ_le hj) (fun k => h k.castSucc),
       h (Fin.last j)]
+
+/-! #### Array-Materialized `@[csimp]` Honest Prover Backend -/
+
+/-- Tail-recursive round-by-round array folder for `friSmoothHonestWordImpl`, folding from round
+`r` up to round `j` while advancing `gCur = params.g ^ (2 ^ params.cumLog r)` and
+`ωCur = params.ω ^ (2 ^ params.cumLog r)`. -/
+private def friSmoothHonestLoop (params : FRISmoothParams F) {j : ℕ} (hj : j ≤ params.m)
+    (zs : Fin j → F) :
+    (rem r : ℕ) → r + rem = j → F → F →
+      { arr : Array F // arr.size = 2 ^ (params.d - params.cumLog r) } →
+      { arr : Array F // arr.size = 2 ^ (params.d - params.cumLog j) }
+  | 0, r, hrem, _, _, cur =>
+    ((Nat.add_zero r).symm.trans hrem) ▸ cur
+  | rem + 1, r, hrem, gCur, ωCur, cur =>
+    let i : Fin params.m := ⟨r, by omega⟩
+    have hprev : cur.val.size = params.arity i * 2 ^ (params.d - params.cumLog (r + 1)) :=
+      cur.property.trans (params.domainSize_eq_arity_mul_succ i)
+    let next := foldArray gCur ωCur (params.arity i) (2 ^ (params.d - params.cumLog (r + 1)))
+      cur.val hprev (zs ⟨r, by omega⟩)
+    friSmoothHonestLoop params hj zs rem (r + 1) (by omega)
+      (gCur ^ params.arity i) (ωCur ^ params.arity i) next
+
+private theorem friSmoothHonestLoop_getElem (params : FRISmoothParams F)
+    (f₀ : OracleTable params.d F) {j : ℕ} (hj : j ≤ params.m) (zs : Fin j → F) :
+    ∀ (rem r : ℕ) (hrem : r + rem = j)
+      (cur : { arr : Array F // arr.size = 2 ^ (params.d - params.cumLog r) }),
+      (∀ idx : Fin (2 ^ (params.d - params.cumLog r)),
+        cur.val[idx.val]'(by rw [cur.property]; exact idx.isLt) =
+          friSmoothHonestWord params f₀ r (by omega) (fun k => zs ⟨k.val, by omega⟩) idx) →
+      ∀ (idx : Fin (2 ^ (params.d - params.cumLog j))),
+      (friSmoothHonestLoop params hj zs rem r hrem
+        (params.g ^ (2 ^ params.cumLog r)) (params.ω ^ (2 ^ params.cumLog r)) cur).val[idx.val]'(by
+          rw [(friSmoothHonestLoop params hj zs rem r hrem
+            (params.g ^ (2 ^ params.cumLog r)) (params.ω ^ (2 ^ params.cumLog r)) cur).property]
+          exact idx.isLt) =
+        friSmoothHonestWord params f₀ j hj zs idx
+  | 0, r, hrem, cur, hcur, idx => by
+    have hr : r = j := by omega
+    subst hr
+    exact (hcur idx).trans (congrFun (friSmoothHonestWord_congr params f₀ r hj fun _ => rfl) idx)
+  | rem + 1, r, hrem, cur, hcur, idx => by
+    have hsplit := params.domainSize_eq_arity_mul_succ ⟨r, by omega⟩
+    have hpow (x : F) : (x ^ (2 ^ params.cumLog r)) ^ params.arity ⟨r, by omega⟩ =
+        x ^ (2 ^ params.cumLog (r + 1)) := by
+      rw [params.cumLog_succ ⟨r, by omega⟩, FRISmoothParams.arity, ← pow_mul, ← pow_add]
+    have hprev : cur.val.size =
+        params.arity ⟨r, by omega⟩ * 2 ^ (params.d - params.cumLog (r + 1)) :=
+      cur.property.trans hsplit
+    let next := foldArray (params.g ^ (2 ^ params.cumLog r)) (params.ω ^ (2 ^ params.cumLog r))
+      (params.arity ⟨r, by omega⟩) (2 ^ (params.d - params.cumLog (r + 1))) cur.val hprev
+      (zs ⟨r, by omega⟩)
+    have hnext : ∀ k : Fin (2 ^ (params.d - params.cumLog (r + 1))),
+        next.val[k.val]'(by rw [next.property]; exact k.isLt) =
+          friSmoothHonestWord params f₀ (r + 1) (by omega)
+            (fun t => zs ⟨t.val, by omega⟩) k := fun k =>
+      foldArray_getElem (params.g ^ (2 ^ params.cumLog r)) (params.ω ^ (2 ^ params.cumLog r))
+        cur.val hprev
+        (fun t => friSmoothHonestWord params f₀ r (by omega) (fun u => zs ⟨u.val, by omega⟩)
+          ⟨t.val, lt_of_lt_of_eq t.isLt hsplit.symm⟩)
+        (fun t => hcur ⟨t.val, lt_of_lt_of_eq t.isLt hsplit.symm⟩)
+        (zs ⟨r, by omega⟩) k
+    simpa only [friSmoothHonestLoop, hpow] using
+      friSmoothHonestLoop_getElem params f₀ hj zs rem (r + 1) (by omega) next hnext idx
+
+/-- Materialize the round-`j` honest smooth FRI word into a size-`2 ^ (d - cumLog j)` `Array F`
+by materializing `f₀` once and folding round-by-round via `foldArray`. -/
+@[noinline] def friSmoothHonestWordArray (params : FRISmoothParams F)
+    (f₀ : OracleTable params.d F) (j : ℕ) (hj : j ≤ params.m) (zs : Fin j → F) :
+    { arr : Array F // arr.size = 2 ^ (params.d - params.cumLog j) } :=
+  let init : { arr : Array F // arr.size = 2 ^ (params.d - params.cumLog 0) } :=
+    ⟨Array.ofFn f₀, by
+      simp only [Array.size_ofFn, FRISmoothParams.cumLog, friCumLog_zero, Nat.sub_zero]⟩
+  friSmoothHonestLoop params hj zs j 0 (Nat.zero_add j) params.g params.ω init
+
+/-- Array-materialized compiler implementation of `friSmoothHonestWord`: computes
+`friSmoothHonestWordArray` once and serves queries in `O(1)`. -/
+@[expose, macro_inline] def friSmoothHonestWordImpl (params : FRISmoothParams F)
+    (f₀ : OracleTable params.d F) (j : ℕ) (hj : j ≤ params.m) (zs : Fin j → F) :
+    Fin (2 ^ (params.d - params.cumLog j)) → F :=
+  have table := friSmoothHonestWordArray params f₀ j hj zs
+  fun idx => table.val[idx.val]'(by rw [table.property]; exact idx.isLt)
+
+/-- Unconditional `@[csimp]` compiler replacement of `friSmoothHonestWord` by
+`friSmoothHonestWordImpl`. -/
+@[csimp] theorem friSmoothHonestWord_eq_friSmoothHonestWordImpl :
+    @friSmoothHonestWord = @friSmoothHonestWordImpl := by
+  funext F _ params f₀ j hj zs idx
+  have hinit : ∀ (x : F), x = x ^ (2 ^ params.cumLog 0) := fun x => by
+    simp only [FRISmoothParams.cumLog, friCumLog_zero, pow_zero, pow_one]
+  have hcur : ∀ k : Fin (2 ^ (params.d - params.cumLog 0)),
+      (Array.ofFn f₀)[k.val]'(by simp only [Array.size_ofFn]; exact k.isLt) =
+        friSmoothHonestWord params f₀ 0 (Nat.zero_le params.m)
+          (fun t => zs ⟨t.val, by omega⟩) k := fun k => by
+    simp only [Array.getElem_ofFn, friSmoothHonestWord]
+    rfl
+  simpa only [friSmoothHonestWordImpl, friSmoothHonestWordArray, ← hinit params.g,
+    ← hinit params.ω] using
+    (friSmoothHonestLoop_getElem params f₀ hj zs j 0 (Nat.zero_add j)
+      ⟨Array.ofFn f₀, by
+        simp only [Array.size_ofFn, FRISmoothParams.cumLog, friCumLog_zero, Nat.sub_zero]⟩
+      hcur idx).symm
 
 end OraclePaddingAndHonestProver
 

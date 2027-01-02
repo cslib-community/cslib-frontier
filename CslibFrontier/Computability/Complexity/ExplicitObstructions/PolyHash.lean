@@ -94,19 +94,6 @@ private theorem fieldOfBits_one_word {w : ℕ} (hw : w ≠ 0) :
     rw [hu, List.getD_cons_succ, List.getD_cons_succ, List.getD_nil,
       List.getD_eq_getElem _ _ (by simp), List.getElem_replicate]
 
-private theorem fieldOfBits_zipWith_xor {w : ℕ} (hw : w ≠ 0) {a b : List Bool}
-    (ha : a.length = w) (hb : b.length = w) :
-    BinaryField.fieldOfBits (BinaryField.basis hw) (a.zipWith xor b) =
-      BinaryField.fieldOfBits (BinaryField.basis hw) a +
-        BinaryField.fieldOfBits (BinaryField.basis hw) b := by
-  apply (BinaryField.basis hw).repr.injective
-  ext u
-  rw [map_add, add_apply, BinaryField.repr_fieldOfBits, BinaryField.repr_fieldOfBits,
-    BinaryField.repr_fieldOfBits,
-    List.getD_eq_getElem _ _ (by simp [ha, hb, u.isLt]),
-    List.getD_eq_getElem _ _ (by omega), List.getD_eq_getElem _ _ (by omega), List.getElem_zipWith]
-  cases a[u.val] <;> cases b[u.val] <;> decide
-
 private theorem fieldOfBits_replicate_false {w : ℕ} (hw : w ≠ 0) :
     BinaryField.fieldOfBits (BinaryField.basis hw) (List.replicate w false) = 0 := by
   apply (BinaryField.basis hw).repr.injective
@@ -138,7 +125,8 @@ private theorem fieldOfBits_polyHashStep_foldl {w : ℕ} (hw : w ≠ 0) (α : Li
       cases b
       · simp only [Bool.false_eq_true, ↓reduceIte, bitEquiv_symm_false, map_zero, zero_add]
         ring
-      · simp only [↓reduceIte, bitEquiv_symm_true, map_one, fieldOfBits_zipWith_xor hw hacc hpow]
+      · simp only [↓reduceIte, bitEquiv_symm_true, map_one,
+          BinaryField.fieldOfBits_zipWith_xor (BinaryField.basis hw) (hacc.trans hpow.symm)]
         ring
 
 /-- Algebraic specification of `polyHashMod`: with `g = modulusBits w`, `polyHashMod g α x`

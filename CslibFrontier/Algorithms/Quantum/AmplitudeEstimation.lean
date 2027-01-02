@@ -7,15 +7,15 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Foundations.Algebra.Order.Round
-public import CslibFrontier.Foundations.Quantum.AmplitudeAmplification
 public import CslibFrontier.Foundations.Quantum.Fourier
+public import CslibFrontier.Foundations.Quantum.Qubits
 public import CslibFrontier.Foundations.Quantum.Register
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 
 import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.NumberTheory.FiniteField.Enumeration
+import CslibFrontier.Foundations.Quantum.AmplitudeAmplification
 import CslibFrontier.Foundations.Quantum.Bipartite
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds

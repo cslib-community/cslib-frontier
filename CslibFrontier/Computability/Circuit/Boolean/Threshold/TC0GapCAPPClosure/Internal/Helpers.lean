@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Circuit.Replication
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
+import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
 import CslibFrontier.Computability.Circuit.Encoding.CodeLength
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.ReplicationDepth
@@ -132,11 +133,8 @@ theorem size_add_totalFanIn_le_length_encCode {σ : Signature.{0}} {n m : ℕ}
     (c : Circuit σ n m) (encOp : σ.Op ↪ List Bool) :
     c.size + c.totalFanIn ≤ (Circuit.encCode encOp c.code).length := by
   have h := Circuit.length_add_sum_le_length_encCode encOp c.code
-  have hfan : (c.code.1.map fun g => g.2.length).sum = c.totalFanIn := by
-    simp [Circuit.code, Circuit.totalFanIn, Program.cost_eq_sum, Program.code_eq_ofFn_lines,
-      List.map_ofFn, Function.comp_def, List.sum_ofFn]
-  have := Circuit.length_code_fst c
-  omega
+  rw [Circuit.length_code_fst, c.sum_code_lengths, ← Program.cost_eq_sum] at h
+  exact (Nat.add_le_add_right (Nat.le_add_right _ _) _).trans h
 
 /-- Cubic upper bound on `Unbounded.encExtCircuit 1` encoding length from arity, size, and total
 fan-in. -/

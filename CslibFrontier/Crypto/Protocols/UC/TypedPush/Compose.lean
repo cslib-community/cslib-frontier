@@ -261,8 +261,7 @@ theorem runsWithin_runSubBurst {Sub : Type} [Fintype Sub] (embed : Sub ↪ Node)
 private theorem runsAtMost_lower {k : ℕ} {x : SysCfg S} {ν : PMF (SysCfg S)}
     (h : RunsAtMost S k x ν) :
     ∀ m ≥ k, ∀ b,
-      (ν.bind fun y => (runFrom S (m - k) y.1 y.2).eval.map (·.1.output)) (some b) ≤
-        ((runFrom S m x.1 x.2).eval.map (·.1.output)) (some b) := by
+      (ν.bind fun y => runOut S (m - k) y.1 y.2) (some b) ≤ runOut S m x.1 x.2 (some b) := by
   induction h with
   | pure k x =>
     intro m _ b
@@ -271,7 +270,7 @@ private theorem runsAtMost_lower {k : ℕ} {x : SysCfg S} {ν : PMF (SysCfg S)}
   | step hcont ih =>
     intro m hm b
     obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
-    rw [PMF.bind_bind, runFrom_succ, ProbComp.eval_bind, PMF.map_bind]
+    rw [PMF.bind_bind, runOut, runFrom_succ, ProbComp.eval_bind, PMF.map_bind]
     exact PMF.bind_apply_mono_on_support _ _ fun y hy => by
       simpa only [Nat.succ_sub_succ_eq_sub] using ih y hy m' (by omega) b
   | bind p f _ ih =>
@@ -282,8 +281,7 @@ private theorem runsAtMost_lower {k : ℕ} {x : SysCfg S} {ν : PMF (SysCfg S)}
 private theorem runsAtMost_upper {k : ℕ} {x : SysCfg S} {ν : PMF (SysCfg S)}
     (h : RunsAtMost S k x ν) :
     ∀ m b,
-      ((runFrom S m x.1 x.2).eval.map (·.1.output)) (some b) ≤
-        (ν.bind fun y => (runFrom S m y.1 y.2).eval.map (·.1.output)) (some b) := by
+      runOut S m x.1 x.2 (some b) ≤ (ν.bind fun y => runOut S m y.1 y.2) (some b) := by
   induction h with
   | pure _ _ =>
     intro m b
@@ -294,9 +292,7 @@ private theorem runsAtMost_upper {k : ℕ} {x : SysCfg S} {ν : PMF (SysCfg S)}
     cases m with
     | zero =>
       cases ho : x'.1.output with
-      | none =>
-        simp only [runFrom_zero, ProbComp.eval_pure, PMF.pure_map, PMF.pure_apply, ho,
-          reduceCtorEq, ↓reduceIte, zero_le]
+      | none => simp only [runOut_zero, PMF.pure_apply, ho, reduceCtorEq, ↓reduceIte, zero_le]
       | some c =>
         have hs : (step S x'.1 x'.2).eval = PMF.pure x' := by
           rw [step_of_output_isSome S (by simp only [ho, Option.isSome_some]) x'.2,
@@ -304,7 +300,7 @@ private theorem runsAtMost_upper {k : ℕ} {x : SysCfg S} {ν : PMF (SysCfg S)}
         rw [hs, PMF.pure_bind]
         exact ih x' (hs.symm ▸ (PMF.mem_support_pure_iff x' x').mpr rfl) 0 b
     | succ m' =>
-      rw [runFrom_succ, ProbComp.eval_bind, PMF.map_bind]
+      rw [runOut, runFrom_succ, ProbComp.eval_bind, PMF.map_bind]
       refine PMF.bind_apply_mono_on_support _ _ fun y hy => (ih y hy m' b).trans ?_
       exact PMF.bind_apply_mono_on_support _ _ fun z _ =>
         eval_runFrom_some_mono S (Nat.le_succ m') z.1 z.2 b
@@ -368,13 +364,13 @@ theorem BurstSim.step_of_runsWithin {S₁ : TypedSystem eSig₁ nSig₁} {S₂ :
   refine ⟨μ, hRel, hFst, ?_, ?_⟩
   · intro m hm b
     obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
-    rw [hmarg, PMF.bind_bind, runFrom_succ, ProbComp.eval_bind, PMF.map_bind]
+    rw [hmarg, PMF.bind_bind, runOut, runFrom_succ, ProbComp.eval_bind, PMF.map_bind]
     refine PMF.bind_apply_mono_on_support _ _ fun y hy => ?_
     simpa only [show m' + 1 - k = m' - (k - 1) by omega] using
       runsAtMost_lower (hcont y hy) m' (by omega) b
   · intro m hm b
     obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
-    rw [hmarg, PMF.bind_bind, runFrom_succ, ProbComp.eval_bind, PMF.map_bind]
+    rw [hmarg, PMF.bind_bind, runOut, runFrom_succ, ProbComp.eval_bind, PMF.map_bind]
     exact PMF.bind_apply_mono_on_support _ _ fun y hy => runsAtMost_upper (hcont y hy) m' b
 
 /-- Step-backed stuttering burst simulation from `S₁` to `S₂` with burst factor `k`: each undecided
@@ -526,41 +522,29 @@ private structure BurstLiftWitness {S₂ : TypedSystem eSig₂ nSig₂} {S₃ : 
     (ν₂ : PMF (SysCfg S₂)) (μ : PMF (SysCfg S₂ × SysCfg S₃)) : Prop where
   support_rel : ∀ y ∈ μ.support, Rel y.1 y.2
   map_fst : μ.map Prod.fst = ν₂
-  lower : ∀ m ≥ r, ∀ b,
-    ((μ.map Prod.snd).bind fun y => (runFrom S₃ (m - r) y.1 y.2).eval.map (·.1.output)) (some b) ≤
-      ((runFrom S₃ m x₃.1 x₃.2).eval.map (·.1.output)) (some b)
-  upper : ∀ m b,
-    ((runFrom S₃ m x₃.1 x₃.2).eval.map (·.1.output)) (some b) ≤
-      ((μ.map Prod.snd).bind fun y => (runFrom S₃ m y.1 y.2).eval.map (·.1.output)) (some b)
+  lower : ∀ m ≥ r, ∀ b, ((μ.map Prod.snd).bind fun y => runOut S₃ (m - r) y.1 y.2) (some b) ≤
+    runOut S₃ m x₃.1 x₃.2 (some b)
+  upper : ∀ m b, runOut S₃ m x₃.1 x₃.2 (some b) ≤
+    ((μ.map Prod.snd).bind fun y => runOut S₃ m y.1 y.2) (some b)
 
 omit [DecidableEq Node₂] in
 private theorem burst_step_combine_bounds {S₂ : TypedSystem eSig₂ nSig₂}
     {S₃ : TypedSystem eSig₃ nSig₃} {k₂ r : ℕ} {x₃ : SysCfg S₃}
     {μh : PMF (SysCfg S₂ × SysCfg S₃)} {K : SysCfg S₂ × SysCfg S₃ → PMF (SysCfg S₂ × SysCfg S₃)}
-    (hLoh : ∀ m ≥ k₂, ∀ b,
-      ((μh.map Prod.snd).bind fun y =>
-        (runFrom S₃ (m - k₂) y.1 y.2).eval.map (·.1.output)) (some b) ≤
-        ((runFrom S₃ m x₃.1 x₃.2).eval.map (·.1.output)) (some b))
-    (hHih : ∀ m ≥ 1, ∀ b,
-      ((runFrom S₃ m x₃.1 x₃.2).eval.map (·.1.output)) (some b) ≤
-        ((μh.map Prod.snd).bind fun y =>
-          (runFrom S₃ (m - 1) y.1 y.2).eval.map (·.1.output)) (some b))
+    (hLoh : ∀ m ≥ k₂, ∀ b, ((μh.map Prod.snd).bind fun y => runOut S₃ (m - k₂) y.1 y.2) (some b) ≤
+      runOut S₃ m x₃.1 x₃.2 (some b))
+    (hHih : ∀ m ≥ 1, ∀ b, runOut S₃ m x₃.1 x₃.2 (some b) ≤
+      ((μh.map Prod.snd).bind fun y => runOut S₃ (m - 1) y.1 y.2) (some b))
     (hLoK : ∀ y₂ y₃, (y₂, y₃) ∈ μh.support → ∀ m ≥ r, ∀ b,
-      (((K (y₂, y₃)).map Prod.snd).bind fun y =>
-        (runFrom S₃ (m - r) y.1 y.2).eval.map (·.1.output)) (some b) ≤
-        ((runFrom S₃ m y₃.1 y₃.2).eval.map (·.1.output)) (some b))
-    (hHiK : ∀ y₂ y₃, (y₂, y₃) ∈ μh.support → ∀ m b,
-      ((runFrom S₃ m y₃.1 y₃.2).eval.map (·.1.output)) (some b) ≤
-        (((K (y₂, y₃)).map Prod.snd).bind fun y =>
-          (runFrom S₃ m y.1 y.2).eval.map (·.1.output)) (some b)) :
+      (((K (y₂, y₃)).map Prod.snd).bind fun y => runOut S₃ (m - r) y.1 y.2) (some b) ≤
+        runOut S₃ m y₃.1 y₃.2 (some b))
+    (hHiK : ∀ y₂ y₃, (y₂, y₃) ∈ μh.support → ∀ m b, runOut S₃ m y₃.1 y₃.2 (some b) ≤
+      (((K (y₂, y₃)).map Prod.snd).bind fun y => runOut S₃ m y.1 y.2) (some b)) :
     (∀ m ≥ k₂ + r, ∀ b,
-      (((μh.bind K).map Prod.snd).bind fun y =>
-        (runFrom S₃ (m - (k₂ + r)) y.1 y.2).eval.map (·.1.output)) (some b) ≤
-        ((runFrom S₃ m x₃.1 x₃.2).eval.map (·.1.output)) (some b)) ∧
-    (∀ m ≥ 1, ∀ b,
-      ((runFrom S₃ m x₃.1 x₃.2).eval.map (·.1.output)) (some b) ≤
-        (((μh.bind K).map Prod.snd).bind fun y =>
-          (runFrom S₃ (m - 1) y.1 y.2).eval.map (·.1.output)) (some b)) := by
+      (((μh.bind K).map Prod.snd).bind fun y => runOut S₃ (m - (k₂ + r)) y.1 y.2) (some b) ≤
+        runOut S₃ m x₃.1 x₃.2 (some b)) ∧
+    (∀ m ≥ 1, ∀ b, runOut S₃ m x₃.1 x₃.2 (some b) ≤
+      (((μh.bind K).map Prod.snd).bind fun y => runOut S₃ (m - 1) y.1 y.2) (some b)) := by
   refine ⟨fun m hm b => ?_, fun m hm b => ?_⟩
   · rw [PMF.map_bind, PMF.bind_bind]
     refine le_trans ?_ (hLoh m (by omega) b)
@@ -622,7 +606,7 @@ private theorem lift_runsAtMost_burstSim
       · rw [Nat.succ_mul, Nat.add_comm] at hm ⊢
         exact hcomb.1 m hm b
       · cases m with
-        | zero => simp [runFrom_zero, PMF.pure_map, (bs₂.output_eq hrel).symm.trans ho₂]
+        | zero => simp [runOut_zero, (bs₂.output_eq hrel).symm.trans ho₂]
         | succ m' =>
           exact (hcomb.2 (m' + 1) (Nat.succ_pos m') b).trans
             (PMF.bind_apply_mono_on_support _ _ fun y _ =>

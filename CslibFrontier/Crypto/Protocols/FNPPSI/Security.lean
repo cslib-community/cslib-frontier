@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Crypto.Computational.Paillier.Security
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Protocols.FNPPSI
+public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
@@ -94,8 +95,8 @@ advantage identity `advantage_fnpWordClientGame_eq`.
   word-level server-response evaluation, certified simulator efficiency for server privacy,
   malicious-party security, and hashing-based balanced allocation remain open (#5293).
 * `DCR.fnpWordClientPrivate` inherits the prime-size hypothesis `hsize` of
-  `Cslib.Crypto.Paillier.DCR.indcpaOn_paillier` because `Paillier.encrypt` draws dyadic randomness
-  with `unitOrOne` rather than exact uniform units.
+  `Cslib.Crypto.Paillier.DCR.indcpaOn_paillier` because `Paillier.encrypt` draws randomness via
+  capped fair-bit nontrivial-unit rejection sampling rather than exact uniform units.
 
 ## References
 
@@ -393,32 +394,22 @@ private def rejectFNPHybridState : List Bool :=
 /-- The word Paillier encryption law viewed as a distribution over units in `(ZMod (N ^ 2))ˣ`. -/
 private noncomputable def paillierWordEncUnit (N : ℕ) [NeZero N] (n : ℕ) (m : ZMod N) :
     ProbComp (ZMod (N ^ 2))ˣ := do
-  let r ← ProbComp.sampleModNat (n + (encNat N).length) N
+  let r ← Paillier.sampleNontrivialUnitMod n N
   return Paillier.oneAddPowHom N (.ofAdd m) *
-    Paillier.powSelfHom N (ZMod.unitOfCoprime (unitOrOne N r) (coprime_unitOrOne N r))
+    Paillier.powSelfHom N (if h : r.Coprime N then ZMod.unitOfCoprime r h else 1)
 
-private theorem val_paillierWordEncUnit_eq_ciphertext (N : ℕ) [NeZero N] (m r : ℕ) :
-    ((Paillier.oneAddPowHom N (.ofAdd (m : ZMod N)) *
-      Paillier.powSelfHom N (ZMod.unitOfCoprime (unitOrOne N r) (coprime_unitOrOne N r)) :
-      (ZMod (N ^ 2))ˣ) : ZMod (N ^ 2)).val = Paillier.ciphertext N m (unitOrOne N r) := by
-  have hlt : Paillier.ciphertext N m (unitOrOne N r) < N ^ 2 :=
-    Nat.mod_lt _ (pow_pos (NeZero.pos N) 2)
-  rw [← ZMod.val_natCast_of_lt hlt]
-  congr 1
-  rw [Paillier.natCast_ciphertext (NeZero.ne N), Units.val_mul, Paillier.oneAddPowHom_apply,
-    Paillier.powSelfHom_apply, toAdd_ofAdd, ZMod.val_natCast,
-    ← Paillier.oneAddUnit_pow_mod, Units.val_pow_eq_pow_val, Paillier.coe_oneAddUnit,
-    Units.val_pow_eq_pow_val, Paillier.coe_liftUnit, ZMod.coe_unitOfCoprime, ZMod.val_natCast,
-    ← ZMod.natCast_pow_self_mod]
-
-private theorem eval_paillierEncrypt_eq_map (n : ℕ) (pk : List Bool) [NeZero (ofBits pk)]
-    (m : ℕ) :
+private theorem eval_paillierEncrypt_eq_map (n : ℕ) (pk : List Bool)
+    (hpk : Paillier.validModulusKey pk = true) [NeZero (ofBits pk)] (m : ℕ) :
     ProbComp.eval (Paillier.encrypt n pk m) =
       (ProbComp.eval (paillierWordEncUnit (ofBits pk) n (m : ZMod (ofBits pk)))).map
         fun c : (ZMod (ofBits pk ^ 2))ˣ => encNat (c : ZMod (ofBits pk ^ 2)).val := by
-  simp only [Paillier.encrypt, paillierWordEncUnit, pmf_norm, val_paillierWordEncUnit_eq_ciphertext]
+  simp only [Paillier.encrypt, hpk, ↓reduceIte, paillierWordEncUnit, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+  have hcop : r.Coprime (ofBits pk) := Paillier.coprime_of_mem_support_sampleNontrivialUnitMod hr
+  simp only [dite_eq_left hcop, ← Paillier.ciphertext_eq_val _ _ _ hcop]
 
-private theorem eval_mapM_paillierEncrypt_eq_pi (n : ℕ) (pk : List Bool) [NeZero (ofBits pk)]
+private theorem eval_mapM_paillierEncrypt_eq_pi (n : ℕ) (pk : List Bool)
+    (hpk : Paillier.validModulusKey pk = true) [NeZero (ofBits pk)]
     {k : ℕ} (L : List ℕ) (hL : L.length = k) :
     ProbComp.eval (L.mapM (Paillier.encrypt n pk)) =
       (ProbComp.eval (OracleComp.pi fun i : Fin k =>
@@ -435,7 +426,7 @@ private theorem eval_mapM_paillierEncrypt_eq_pi (n : ℕ) (pk : List Bool) [NeZe
     (fun i => Paillier.encrypt n pk (L.getD i 0))
     (fun _ c => encNat (c : ZMod (ofBits pk ^ 2)).val) fun i => ?_)
   rw [List.getD_eq_getElem L 0 (by omega)]
-  exact eval_paillierEncrypt_eq_map n pk (L[i.val]'(by omega))
+  exact eval_paillierEncrypt_eq_map n pk hpk (L[i.val]'(by omega))
 
 /-- View the `nX + 1` coefficients from `fnpRootCoeffs` as a vector `Fin (nX + 1) → ZMod N`. -/
 private def coeffVec (N nX : ℕ) (xs : List ℕ) : Fin (nX + 1) → ZMod N :=
@@ -447,12 +438,13 @@ private noncomputable def typedDistinguisher (adv : AdversaryOf (List ℕ)) (n :
   adv.guess n stateA (encList encBits (List.ofFn fun i : Fin k => encNat (v i : ZMod (N ^ 2)).val))
 
 /-- Poly-time validity guard checked by `fnpWordHybridAdversary.guess` before invoking
-`fnpHybridAdversary.guess`: the decoded state is active with a positive modulus, equal-length
-coefficient lists, an in-bounds challenge slot, and a canonical unit ciphertext word. -/
+`fnpHybridAdversary.guess`: the decoded state is active with a canonical public key (`1 < N`),
+equal-length coefficient lists, an in-bounds challenge slot, and a canonical unit ciphertext word.
+-/
 private def validGuessState (state ct : List Bool) : Bool :=
   let decoded := fnpHybridStateDecoder.decode state
   decoded.active &&
-    decide (0 < ofBits decoded.pk) &&
+    Paillier.validModulusKey decoded.pk &&
     decide (decoded.a₀.length = decoded.a₁.length) &&
     decide (decoded.slot < decoded.a₀.length) &&
     decide (Nat.gcd (ofBits ct) (ofBits decoded.pk) = 1) &&
@@ -482,8 +474,9 @@ private theorem computableInPolyTime_validGuessState {α : Type} {enc : α ↪ L
       enc encNat := by
     realize_ppt
   have h1 : ComputableInPolyTime
-      (fun a => decide (0 < ofBits (fnpHybridStateDecoder.decode (state a)).pk))
-      enc encBool := by realize_ppt
+      (fun a => Paillier.validModulusKey (fnpHybridStateDecoder.decode (state a)).pk)
+      enc encBool :=
+    Paillier.computableInPolyTime_validModulusKey (by realize_ppt)
   have h2 : ComputableInPolyTime
       (fun a => decide ((fnpHybridStateDecoder.decode (state a)).a₀.length =
         (fnpHybridStateDecoder.decode (state a)).a₁.length)) enc encBool := by realize_ppt
@@ -510,8 +503,9 @@ noncomputable def fnpWordHybridAdversary (nX : ℕ → ℕ)
     (adv : AdversaryOf (List ℕ)) : AdversaryOf ℕ where
   choose n pk := do
     let choice ← adv.choose n pk
-    if hv : fnpValidClientSets nX n pk choice.msg₀ choice.msg₁ then
-      have hpk : 0 < ofBits pk := (of_decide_eq_true hv).2.2
+    if hv : fnpValidClientSets nX n pk choice.msg₀ choice.msg₁ && Paillier.validModulusKey pk then
+      have hpk : 0 < ofBits pk :=
+        (of_decide_eq_true (Bool.and_eq_true_iff.mp hv).1).2.2
       let : NeZero (ofBits pk) := ⟨Nat.ne_of_gt hpk⟩
       let a₀ := fnpRootCoeffs (ofBits pk) (nX n) choice.msg₀
       let a₁ := fnpRootCoeffs (ofBits pk) (nX n) choice.msg₁
@@ -535,7 +529,8 @@ noncomputable def fnpWordHybridAdversary (nX : ℕ → ℕ)
       let decoded := fnpHybridStateDecoder.decode state
       have h : 0 < ofBits decoded.pk ∧ Nat.gcd (ofBits ct) (ofBits decoded.pk) = 1 := by
         simp only [validGuessState, Bool.and_eq_true, decide_eq_true_eq] at hv
-        exact ⟨hv.1.1.1.1.1.2, hv.1.1.2⟩
+        exact ⟨Nat.zero_lt_of_lt (Paillier.validModulusKey_eq_true_iff.mp hv.1.1.1.1.1.2).2,
+          hv.1.1.2⟩
       let : NeZero (ofBits decoded.pk) := ⟨Nat.ne_of_gt h.1⟩
       let vecOf (L : List ℕ) : Fin decoded.a₀.length → ZMod (ofBits decoded.pk) :=
         fun i => (L.getD i.val 0 : ZMod (ofBits decoded.pk))
@@ -553,7 +548,7 @@ private theorem eval_fnpWordHybridAdversary_choose (nX : ℕ → ℕ)
     ProbComp.eval ((fnpWordHybridAdversary nX adv).choose n pk) =
       ProbComp.eval (do
         let choice ← adv.choose n pk
-        if fnpValidClientSets nX n pk choice.msg₀ choice.msg₁ then
+        if fnpValidClientSets nX n pk choice.msg₀ choice.msg₁ && Paillier.validModulusKey pk then
           let a₀ := fnpRootCoeffs (ofBits pk) (nX n) choice.msg₀
           let a₁ := fnpRootCoeffs (ofBits pk) (nX n) choice.msg₁
           let slot ← ProbComp.sampleDyadicIndex (nX n + 1)
@@ -567,8 +562,9 @@ private theorem eval_fnpWordHybridAdversary_choose (nX : ℕ → ℕ)
           return { msg₀ := 0, msg₁ := 0, state := rejectFNPHybridState }) := by
   simp only [fnpWordHybridAdversary, ProbComp.eval_bind]
   refine congrArg _ (funext fun choice => ?_)
-  by_cases hv : fnpValidClientSets nX n pk choice.msg₀ choice.msg₁ = true
-  · have hpk : 0 < ofBits pk := (of_decide_eq_true hv).2.2
+  by_cases hv : (fnpValidClientSets nX n pk choice.msg₀ choice.msg₁ &&
+      Paillier.validModulusKey pk) = true
+  · have hpk : 0 < ofBits pk := (of_decide_eq_true (Bool.and_eq_true_iff.mp hv).1).2.2
     have : NeZero (ofBits pk) := ⟨Nat.ne_of_gt hpk⟩
     simp only [hv, ↓reduceDIte, ↓reduceIte, fnpHybridAdversary, ProbComp.eval_sampleDyadicIndex,
       ProbComp.eval_bind, ProbComp.eval_uniform, pmf_norm, Function.comp_def]
@@ -602,7 +598,9 @@ private theorem eval_fnpWordHybridAdversary_guess (nX : ℕ → ℕ)
     set decoded := fnpHybridStateDecoder.decode state with hdec_eq
     have hvalid := hv
     simp only [validGuessState, ← hdec_eq, Bool.and_eq_true, decide_eq_true_eq] at hvalid
-    rcases hvalid with ⟨⟨⟨⟨⟨⟨_, hpk⟩, hlen⟩, hslot⟩, hcop⟩, hct_lt⟩, hct_enc⟩
+    rcases hvalid with ⟨⟨⟨⟨⟨⟨_, hpk_valid⟩, hlen⟩, hslot⟩, hcop⟩, hct_lt⟩, hct_enc⟩
+    have hpk : 0 < ofBits decoded.pk :=
+      Nat.zero_lt_of_lt (Paillier.validModulusKey_eq_true_iff.mp hpk_valid).2
     have : NeZero (ofBits decoded.pk) := ⟨Nat.ne_of_gt hpk⟩
     set vecOf : List ℕ → Fin decoded.a₀.length → ZMod (ofBits decoded.pk) :=
       fun L i => (L.getD i.val 0 : ZMod (ofBits decoded.pk))
@@ -668,9 +666,9 @@ private theorem eval_fnpWordHybridAdversary_guess (nX : ℕ → ℕ)
         rw [Function.update_of_ne hi]
         by_cases hilt : i.val < decoded.slot
         · simp only [step, hvalne, hilt, ↓reduceIte, Game.hybridFamily, vecOf]
-          exact eval_paillierEncrypt_eq_map n decoded.pk (decoded.a₁.getD i.val 0)
+          exact eval_paillierEncrypt_eq_map n decoded.pk hpk_valid (decoded.a₁.getD i.val 0)
         · simp only [step, hvalne, hilt, ↓reduceIte, Game.hybridFamily, vecOf]
-          exact eval_paillierEncrypt_eq_map n decoded.pk (decoded.a₀.getD i.val 0)
+          exact eval_paillierEncrypt_eq_map n decoded.pk hpk_valid (decoded.a₀.getD i.val 0)
     have hrhs : ProbComp.eval (do
           let front ← (decoded.a₁.take decoded.slot).mapM (Paillier.encrypt n decoded.pk)
           let back ← (decoded.a₀.drop (decoded.slot + 1)).mapM (Paillier.encrypt n decoded.pk)
@@ -697,6 +695,7 @@ theorem isPPT_fnpWordHybridAdversary {nX : ℕ → ℕ}
     (fnpWordHybridAdversary nX adv).IsPPT encNat := by
   have hchooseA := hA.choose
   have hguessA := hA.guess
+  have _ := @Paillier.computableInPolyTime_validModulusKey
   constructor
   · exact IsPPTOn.congr (by realize_ppt [fnpValidClientSets, rejectFNPHybridState]) fun x =>
       (eval_fnpWordHybridAdversary_choose nX adv x.1 x.2).symm
@@ -710,7 +709,8 @@ theorem isPPT_fnpWordHybridAdversary {nX : ℕ → ℕ}
 /-! ### Exact bridge to `fnpHybridAdversary` and asymptotic client privacy -/
 
 private theorem eval_wordHybrid_slot_eq (nX : ℕ → ℕ) (adv : AdversaryOf (List ℕ)) (n : ℕ)
-    (pk : List Bool) [NeZero (ofBits pk)] (xs₀ xs₁ : List ℕ) (stateA : List Bool)
+    (pk : List Bool) (hpk : Paillier.validModulusKey pk = true) [NeZero (ofBits pk)]
+    (xs₀ xs₁ : List ℕ) (stateA : List Bool)
     {slot : ℕ} (hslot : slot < nX n + 1) (bit : Bool) :
     ProbComp.eval (do
       let ct ← Paillier.encrypt n pk
@@ -746,7 +746,7 @@ private theorem eval_wordHybrid_slot_eq (nX : ℕ → ℕ) (adv : AdversaryOf (L
     (ProbComp.eval_mapM_splice (Paillier.encrypt n pk) (a₁.take slot)
       (if bit then a₁.getD slot 0 else a₀.getD slot 0) (a₀.drop (slot + 1)))
   simp only [pmf_norm, hL] at hsplice ⊢
-  rw [hsplice, eval_mapM_paillierEncrypt_eq_pi n pk _ hlenL]
+  rw [hsplice, eval_mapM_paillierEncrypt_eq_pi n pk hpk _ hlenL]
   simp only [pmf_norm]
   refine congrArg (PMF.bind · fun x => ProbComp.eval (typedDistinguisher adv n stateA x))
     (congrArg ProbComp.eval (congrArg OracleComp.pi (funext fun i =>
@@ -770,8 +770,9 @@ private theorem eval_gameOn_fnpWordHybridAdversary_eq
       (gameOn Paillier.validMessages keyGen Paillier.encrypt
         (fnpWordHybridAdversary nX adv) bit n) =
       (ProbComp.eval (keyGen n)).bind fun keys =>
-        if hpk : 0 < ofBits keys.1 then
-          let : NeZero (ofBits keys.1) := ⟨Nat.ne_of_gt hpk⟩
+        if hpk : Paillier.validModulusKey keys.1 = true then
+          let : NeZero (ofBits keys.1) :=
+            ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt (Paillier.validModulusKey_eq_true_iff.mp hpk).2)⟩
           (ProbComp.eval (adv.choose n keys.1)).bind fun choice =>
             if fnpValidClientSets nX n keys.1 choice.msg₀ choice.msg₁ then
               ProbComp.eval (lrExperiment (fun _ _ _ => true)
@@ -788,9 +789,11 @@ private theorem eval_gameOn_fnpWordHybridAdversary_eq
           PMF.pure false := by
   simp only [gameOn, ProbComp.eval_bind, eval_fnpWordHybridAdversary_choose]
   refine congrArg _ (funext fun keys => ?_)
-  by_cases hpk : 0 < ofBits keys.1
-  · let : NeZero (ofBits keys.1) := ⟨Nat.ne_of_gt hpk⟩
-    simp only [hpk, ↓reduceDIte, pmf_norm]
+  by_cases hpk : Paillier.validModulusKey keys.1 = true
+  · have hpk_pos : 0 < ofBits keys.1 :=
+      Nat.zero_lt_of_lt (Paillier.validModulusKey_eq_true_iff.mp hpk).2
+    let : NeZero (ofBits keys.1) := ⟨Nat.ne_of_gt hpk_pos⟩
+    simp only [hpk, Bool.and_true, ↓reduceDIte, pmf_norm]
     refine congrArg _ (funext fun choice => ?_)
     by_cases hv : fnpValidClientSets nX n keys.1 choice.msg₀ choice.msg₁
     · simp only [hv, ↓reduceIte, eval_lrExperiment_fnpHybridAdversary,
@@ -800,7 +803,7 @@ private theorem eval_gameOn_fnpWordHybridAdversary_eq
       · have ha (xs : List ℕ) : (fnpRootCoeffs (ofBits keys.1) (nX n) xs).getD k.val 0 <
             ofBits keys.1 := by
           rw [List.getD_eq_getElem _ 0 (by simp [hk])]
-          exact fnpRootCoeffs_lt hpk _ _ (List.getElem_mem _)
+          exact fnpRootCoeffs_lt hpk_pos _ _ (List.getElem_mem _)
         simp only [hk, decide_true, ↓reduceIte, Paillier.validMessages, ha, and_self, pmf_norm]
         have hvalid_ct : ∀ ct ∈ (ProbComp.eval (Paillier.encrypt n keys.1
             (if bit = true then (fnpRootCoeffs (ofBits keys.1) (nX n) choice.msg₁).getD k.val 0
@@ -809,7 +812,7 @@ private theorem eval_gameOn_fnpWordHybridAdversary_eq
               fnpRootCoeffs (ofBits keys.1) (nX n) choice.msg₀,
               fnpRootCoeffs (ofBits keys.1) (nX n) choice.msg₁, choice.state⟩) ct = true := by
           intro ct hct
-          rw [eval_paillierEncrypt_eq_map, PMF.mem_support_map_iff] at hct
+          rw [eval_paillierEncrypt_eq_map n keys.1 hpk, PMF.mem_support_map_iff] at hct
           obtain ⟨u, _, rfl⟩ := hct
           have hcop : (u : ZMod (ofBits keys.1 ^ 2)).val.Coprime (ofBits keys.1) :=
             (ZMod.val_coe_unit_coprime u).coprime_dvd_right (dvd_pow_self _ two_ne_zero)
@@ -817,21 +820,40 @@ private theorem eval_gameOn_fnpWordHybridAdversary_eq
             ofBits_encNat, hpk, hk, hcop.gcd_eq_one, ZMod.val_lt, decide_true, Bool.and_self]
         conv_rhs =>
           rw [← ProbComp.eval_bind,
-            ← eval_wordHybrid_slot_eq nX adv n keys.1 choice.msg₀ choice.msg₁ choice.state hk bit]
+            ← eval_wordHybrid_slot_eq nX adv n keys.1 hpk choice.msg₀ choice.msg₁ choice.state
+              hk bit]
         simp only [ProbComp.eval_bind]
         refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
         rw [eval_fnpWordHybridAdversary_guess, hvalid_ct ct hct]
         simp only [↓reduceIte, fnpHybridStateDecoder.decode_enc, ProbComp.eval_bind]
       · simp only [hk, decide_false, Bool.false_eq_true, ↓reduceIte, Paillier.validMessages,
-          hpk, and_self, decide_true, eval_fnpWordHybridAdversary_guess, validGuessState,
+          hpk_pos, and_self, decide_true, eval_fnpWordHybridAdversary_guess, validGuessState,
           decode_rejectFNPHybridState, Bool.false_and, pmf_norm, PMF.bind_const]
-    · simp only [hv, Bool.false_eq_true, ↓reduceIte, Paillier.validMessages, hpk, and_self,
+    · simp only [hv, Bool.false_eq_true, ↓reduceIte, Paillier.validMessages, hpk_pos, and_self,
         decide_true, eval_fnpWordHybridAdversary_guess, validGuessState,
         decode_rejectFNPHybridState, Bool.false_and, pmf_norm, PMF.bind_const]
-  · have hzero : ofBits keys.1 = 0 := by omega
-    simp only [↓reduceDIte, fnpValidClientSets, Paillier.validMessages, hzero,
-      lt_self_iff_false, and_false, decide_false, Bool.false_eq_true, ↓reduceIte, pmf_norm,
-      PMF.bind_const]
+  · simp only [hpk, Bool.and_false, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte, pmf_norm]
+    by_cases hvm : Paillier.validMessages n keys.1 0 0 = true
+    · simp only [hvm, ↓reduceIte, eval_fnpWordHybridAdversary_guess, validGuessState,
+        decode_rejectFNPHybridState, Bool.false_and, Bool.false_eq_true, pmf_norm, PMF.bind_const]
+    · simp only [hvm, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.bind_const]
+
+private theorem eval_mapM_pure_const {α β : Type} (b : β) :
+    ∀ L : List α, ProbComp.eval (L.mapM fun _ => (pure b : ProbComp β)) =
+      PMF.pure (List.replicate L.length b)
+  | [] => by simp
+  | _ :: xs => by
+    simp only [List.mapM_cons, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      eval_mapM_pure_const b xs, List.length_cons, List.replicate_succ]
+
+private theorem eval_fnpWordClientMsg_of_validModulusKey_false (nX : ℕ → ℕ) (n : ℕ)
+    {pk : List Bool} (hpk : Paillier.validModulusKey pk = false) (xs : List ℕ) :
+    ProbComp.eval (fnpWordClientMsg nX n pk xs) =
+      PMF.pure (encList encBits (List.replicate (nX n + 1) [])) := by
+  simp only [fnpWordClientMsg, ProbComp.eval_map,
+    show Paillier.encrypt n pk = fun _ => pure [] from
+      funext fun m => Paillier.encrypt_of_validModulusKey_false n hpk m,
+    eval_mapM_pure_const, fnpRootCoeffs_length, PMF.pure_map]
 
 /-- **Exact concrete word-level client-privacy hybrid identity**: the FNP client-message
 distinguishing advantage of `adv` is exactly `dyadicSize (nX n + 1)` times the single-message
@@ -851,8 +873,9 @@ theorem advantage_fnpWordClientGame_eq (nX : ℕ → ℕ)
   simp only [gameOn, ProbComp.eval_bind]
   refine Game.succProbability_bind_gap (ProbComp.eval (keyGen n)) _ _ _ _
     (dyadicSize (nX n + 1) : ℝ) fun keys _ => ?_
-  by_cases hpk : 0 < ofBits keys.1
-  · let : NeZero (ofBits keys.1) := ⟨Nat.ne_of_gt hpk⟩
+  by_cases hpk : Paillier.validModulusKey keys.1 = true
+  · let : NeZero (ofBits keys.1) :=
+      ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt (Paillier.validModulusKey_eq_true_iff.mp hpk).2)⟩
     simp only [hpk, ↓reduceDIte]
     refine Game.succProbability_bind_gap (ProbComp.eval (adv.choose n keys.1)) _ _ _ _
       (dyadicSize (nX n + 1) : ℝ) fun choice _ => ?_
@@ -865,7 +888,7 @@ theorem advantage_fnpWordClientGame_eq (nX : ℕ → ℕ)
                 paillierWordEncUnit (ofBits keys.1) n (coeffVec (ofBits keys.1) (nX n) xs i)) >>=
                 typedDistinguisher adv n choice.state) := by
         simp only [fnpWordClientMsg, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
-          eval_mapM_paillierEncrypt_eq_pi n keys.1 _ (fnpRootCoeffs_length _ _ _)]
+          eval_mapM_paillierEncrypt_eq_pi n keys.1 hpk _ (fnpRootCoeffs_length _ _ _)]
         rfl
       rw [hmsg choice.msg₀, hmsg choice.msg₁]
       exact succProbability_encryptVec_sub_eq
@@ -876,11 +899,22 @@ theorem advantage_fnpWordClientGame_eq (nX : ℕ → ℕ)
         (dyadicSize (nX n + 1))
         (lt_dyadicSize (nX n + 1)).le
     · simp [hv]
-  · have hzero : ofBits keys.1 = 0 := by omega
-    have hvfalse : ∀ choice : ChoiceOut (List ℕ),
-        fnpValidClientSets nX n keys.1 choice.msg₀ choice.msg₁ = false := fun _ => by
-      simp [fnpValidClientSets, hzero]
-    simp [hpk, hvfalse, PMF.bind_const]
+  · have hpkf : Paillier.validModulusKey keys.1 = false := Bool.eq_false_iff.mpr hpk
+    have heq :
+        (ProbComp.eval (adv.choose n keys.1)).bind (fun choice =>
+          ProbComp.eval (if fnpValidClientSets nX n keys.1 choice.msg₀ choice.msg₁ then
+            fnpWordClientMsg nX n keys.1 choice.msg₀ >>= adv.guess n choice.state
+          else pure false)) =
+        (ProbComp.eval (adv.choose n keys.1)).bind (fun choice =>
+          ProbComp.eval (if fnpValidClientSets nX n keys.1 choice.msg₀ choice.msg₁ then
+            fnpWordClientMsg nX n keys.1 choice.msg₁ >>= adv.guess n choice.state
+          else pure false)) := by
+      refine congrArg _ (funext fun choice => ?_)
+      by_cases hv : fnpValidClientSets nX n keys.1 choice.msg₀ choice.msg₁ = true
+      · simp only [hv, ↓reduceIte, ProbComp.eval_bind,
+          eval_fnpWordClientMsg_of_validModulusKey_false nX n hpkf]
+      · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+    simp only [hpk, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte, heq, sub_self, mul_zero]
 
 /-- **Semi-honest FNP client-message privacy from Paillier IND-CPA** (client-privacy half of
 [FreedmanNissimPinkas2004]; full two-party protocol security including server-privacy simulator
@@ -934,7 +968,8 @@ theorem exists_fnpWordHybridAdversary_choose_decomp {nX : ℕ → ℕ}
             return post (((n, pk), slot), choice)) := by
   let post : ((ℕ × List Bool) × ℕ) × ChoiceOut (List ℕ) → ChoiceOut ℕ :=
     fun ⟨⟨⟨n, pk⟩, slot⟩, choice⟩ =>
-      if fnpValidClientSets nX n pk choice.msg₀ choice.msg₁ && decide (slot < nX n + 1) then
+      if fnpValidClientSets nX n pk choice.msg₀ choice.msg₁ && Paillier.validModulusKey pk &&
+          decide (slot < nX n + 1) then
         let a₀ := fnpRootCoeffs (ofBits pk) (nX n) choice.msg₀
         let a₁ := fnpRootCoeffs (ofBits pk) (nX n) choice.msg₁
         { msg₀ := a₀.getD slot 0
@@ -944,13 +979,15 @@ theorem exists_fnpWordHybridAdversary_choose_decomp {nX : ℕ → ℕ}
               stateA := choice.state } }
       else
         { msg₀ := 0, msg₁ := 0, state := rejectFNPHybridState }
+  have _ := @Paillier.computableInPolyTime_validModulusKey
   refine ⟨post, by realize_ppt [post, fnpValidClientSets, rejectFNPHybridState],
     fun adv n pk => ?_⟩
   rw [eval_fnpWordHybridAdversary_choose]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   pmf_swap
   rename_i choice
-  by_cases hv : fnpValidClientSets nX n pk choice.msg₀ choice.msg₁ = true
+  by_cases hv : (fnpValidClientSets nX n pk choice.msg₀ choice.msg₁ &&
+      Paillier.validModulusKey pk) = true
   · simp only [hv, ↓reduceIte, ProbComp.eval_bind]
     refine congrArg (PMF.bind _) (funext fun slot => ?_)
     by_cases hs : slot < nX n + 1

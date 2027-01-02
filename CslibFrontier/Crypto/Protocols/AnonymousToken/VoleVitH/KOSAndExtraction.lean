@@ -229,7 +229,8 @@ theorem vithKosHash_bracket_eq {F V W : Type*} [Field F] [CharP F 2]
     (((m - 1 : ℕ) : ℝ) / (N : ℝ)) ^ 4 *
       min 1 (((m - 1 : ℕ) : ℝ) / (K64card : ℝ))
 
-private theorem vithKosEta_nonneg (N m K64card : ℕ) : 0 ≤ vithKosEta N m K64card := by
+/-- The five-key KOS collision bound `vithKosEta` is nonnegative. -/
+theorem vithKosEta_nonneg (N m K64card : ℕ) : 0 ≤ vithKosEta N m K64card := by
   unfold vithKosEta
   have hmin : (0 : ℝ) ≤ min 1 (((m - 1 : ℕ) : ℝ) / (K64card : ℝ)) :=
     le_min zero_le_one (by positivity)

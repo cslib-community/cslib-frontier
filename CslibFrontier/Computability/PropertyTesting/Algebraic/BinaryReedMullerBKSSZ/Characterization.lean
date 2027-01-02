@@ -11,12 +11,11 @@ public import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMu
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ.Internal.AffineAndFlat
-import CslibFrontier.Foundations.Data.Code.Linear
+import CslibFrontier.Foundations.Data.Code.ReedMullerExtension
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Tactic.NormNum
 
 /-!
 # Binary Reed–Muller Minimum Distance, `k`-Wise Uniformity, and AKKLR Flat Characterization
@@ -104,8 +103,8 @@ private theorem kwise_surjective_reedMuller_zmod2 {n d : ℕ} (S : Finset (Fin n
 
 open scoped Classical in
 /-- **Exact minimum distance `2 ^ (n - d)`, `(2 ^ (d + 1) - 1)`-wise coordinate surjectivity, and
-`(2 ^ (d + 1) - 1)`-wise uniformity** (`d ≤ n`) [Reed1954] [Muller1954]. -/
-theorem minDist_and_kwise_reedMuller_zmod2 {n d : ℕ} (hdn : d ≤ n) :
+`(2 ^ (d + 1) - 1)`-wise uniformity** [Reed1954] [Muller1954]. -/
+theorem minDist_and_kwise_reedMuller_zmod2 {n d : ℕ} :
     Code.minDist (Code.reedMuller (ZMod 2) n d : Set ((Fin n → ZMod 2) → ZMod 2)) =
       ((2 ^ (n - d) : ℕ) : ℕ∞) ∧
     (∀ S : Finset (Fin n → ZMod 2), #S < 2 ^ (d + 1) →
@@ -114,26 +113,12 @@ theorem minDist_and_kwise_reedMuller_zmod2 {n d : ℕ} (hdn : d ≤ n) :
       ∀ y : S → ZMod 2,
         #{g : Code.reedMuller (ZMod 2) n d | (fun x : S => g.val x.val) = y} * 2 ^ #S =
           Fintype.card (Code.reedMuller (ZMod 2) n d)) := by
-  refine ⟨le_antisymm ?_ ((Code.le_minDist_iff_hammingNorm _).2 fun f hf hf0 =>
-      Nat.cast_le.2 (pow_sub_le_hammingNorm_reedMuller hf hf0)),
-    kwise_surjective_reedMuller_zmod2, fun S hS y => ?_⟩
-  · let P : MvPolynomial (Fin n) (ZMod 2) := ∏ i : Fin d, MvPolynomial.X (Fin.castLE hdn i)
-    have hnorm : hammingNorm (fun x => MvPolynomial.eval x P) = 2 ^ (n - d) := by
-      rw [hammingNorm, show (univ.filter fun x : Fin n → ZMod 2 => MvPolynomial.eval x P ≠ 0) =
-          univ.filter fun x : Fin n → ZMod 2 => ∀ j : Fin d, x (Fin.castLE hdn j) = 1 by
-        ext x
-        simp only [mem_filter, mem_univ, true_and, P, map_prod, MvPolynomial.eval_X,
-          prod_ne_zero_iff, ForMathlib.ZMod.ne_zero_iff_eq_one, forall_const],
-        card_filter_prefix_eq hdn 1]
-    exact (Code.minDist_le_hammingDist
-      (Code.eval_mem_reedMuller (by total_degree : P.totalDegree ≤ d)) (Submodule.zero_mem _)
-      (hammingNorm_pos_iff.1 (hnorm ▸ pow_pos (by norm_num) _))).trans_eq
-      (by rw [hammingDist_zero_right, hnorm])
-  · let res : Code.reedMuller (ZMod 2) n d →+ (S → ZMod 2) :=
-      { toFun := fun g x => g.val x.val, map_zero' := rfl, map_add' := fun _ _ => rfl }
-    simpa only [res, AddMonoidHom.coe_mk, ZeroHom.coe_mk, Fintype.card_fun, Fintype.card_coe,
-      ZMod.card] using AddMonoidHom.card_filter_eq_mul_card_of_surjective res
-        (kwise_surjective_reedMuller_zmod2 S hS) y
+  refine ⟨Code.minDist_reedMuller_zmod_two n d, kwise_surjective_reedMuller_zmod2, fun S hS y => ?_⟩
+  let res : Code.reedMuller (ZMod 2) n d →+ (S → ZMod 2) :=
+    { toFun := fun g x => g.val x.val, map_zero' := rfl, map_add' := fun _ _ => rfl }
+  simpa only [res, AddMonoidHom.coe_mk, ZeroHom.coe_mk, Fintype.card_fun, Fintype.card_coe,
+    ZMod.card] using AddMonoidHom.card_filter_eq_mul_card_of_surjective res
+      (kwise_surjective_reedMuller_zmod2 S hS) y
 
 /-- **AKKLR `(d + 1)`-flat exact characterization** [AlonKaufmanKrivelevichLitsynRon2005]. -/
 theorem mem_reedMuller_zmod2_iff_forall_flatSum {n d : ℕ}

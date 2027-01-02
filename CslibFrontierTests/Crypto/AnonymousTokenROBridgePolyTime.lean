@@ -7,18 +7,11 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime
-import CslibFrontier.Crypto.Protocols.FAEST.Conversion
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Probability.PMF.Bind
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -43,8 +36,11 @@ conditional single-repetition transfer bounds via a `module` client with ordinar
   exercising `isOraclePPT_extractedForgerWordOfROM`, `isOraclePPT_extractedAdversaryWordOfROM`,
   `romUnextractedTokenWordGame_succProbability_le_negligible_add_of_soundnessError`, and
   `romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError` with a
-  non-rejecting word MAC check compiler (`wordMACCheckRel` at `ε_rel = 1 / 4`, yielding explicit
-  `< 1` bounds `neg n + 1 / 2` and `neg n + 3 / 4`, plus honest completeness) and the
+  soundness-only (non-ZK, witness-in-`preMsg`) non-rejecting word MAC check compiler
+  (`wordMACCheckRel` at `ε_rel = 1 / 4`, yielding explicit `< 1` bounds `neg n + 1 / 2` and
+  `neg n + 3 / 4`, with a polynomially growing `S`-derived `rowLen` and self-delimiting
+  `undelimit` witness decoder supporting honest completeness on both `.issue` and `.spend`
+  witnesses plus negative invalid-signature and constant-width truncation checks) and the
   `ε_rel = 0` boundary.
 -/
 
@@ -907,16 +903,107 @@ private def macConsRel (S : WordSignatureScheme) (n : ℕ) (ck stmtW w : List Bo
   romConservationRel (Conservation.wordNoteCom idHash n ck) Prod.mk
     (Conservation.pairScheme S Conservation.wordTag n)
     (wordROMConservationStmtDecoder.decode stmtW)
-    (wordROMConservationWitnessDecoder.decode w)
+    (wordROMConservationWitnessDecoder.decode (Cslib.Encoding.undelimit w))
+
+private def macConsOnIssue (p : (ℕ × List Bool) × List Bool × List Bool)
+    (q : ROMIssueStatement (List Bool) (List Bool)) : Bool :=
+  (romConservationWitnessEquiv
+    (wordROMConservationWitnessDecoder.decode (Cslib.Encoding.undelimit p.2.2))).elim
+    (fun w => decide (Conservation.encComInput
+      ⟨w.nullifier, q.ctx, q.amount, w.opening⟩ = q.commitment))
+    (fun _ => false)
+
+private def macConsOnSpend (S : WordSignatureScheme)
+    (p : (ℕ × List Bool) × List Bool × List Bool)
+    (q : ROMSpendStatement (List Bool) (List Bool) (List Bool)) : Bool :=
+  (romConservationWitnessEquiv
+    (wordROMConservationWitnessDecoder.decode (Cslib.Encoding.undelimit p.2.2))).elim
+    (fun _ => false)
+    (fun w =>
+      S.verify (wordROMConservationStmtDecoder.decode p.2.1).publicKey
+          (Conservation.wordTag (Conservation.encComInput
+            ⟨q.nullifier, q.ctx, w.oldCredit, w.oldOpening⟩) w.oldRefund) w.signature &&
+        decide (Conservation.encComInput
+          ⟨w.newNullifier, q.ctx, w.newCredit, w.newOpening⟩ = q.changeCommitment) &&
+        decide (w.oldCredit + w.oldRefund = w.newCredit + q.debit))
+
+private theorem computableInPolyTime_macConsWitSum :
+    ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × List Bool × List Bool =>
+        romConservationWitnessEquiv
+          (wordROMConservationWitnessDecoder.decode (Cslib.Encoding.undelimit p.2.2)))
+      (encProd encParamInput (encProd encBits encBits))
+      (encSum encROMIssueWitness encROMSpendWitness) := by
+  let E := encProd encParamInput (encProd encBits encBits)
+  have hwit := (wordROMConservationWitnessDecoder.computableInPolyTime.comp
+    ComputableInPolyTime.undelimit).comp (ComputableInPolyTime.id' (encIn := E)).snd'.snd'
+  exact (ComputableInPolyTime.of_eq (f := romConservationWitnessEquiv)
+    (encOut := encSum encROMIssueWitness encROMSpendWitness) fun _ => rfl).comp hwit
+
+private theorem computableInPolyTime_macConsOnIssue :
+    ComputableInPolyTime
+      (fun p : ((ℕ × List Bool) × List Bool × List Bool) ×
+          ROMIssueStatement (List Bool) (List Bool) => macConsOnIssue p.1 p.2)
+      (encProd (encProd encParamInput (encProd encBits encBits)) encROMIssueStatement) encBool := by
+  let E := encProd encParamInput (encProd encBits encBits)
+  have hp := ComputableInPolyTime.id' (encIn := encProd E encROMIssueStatement)
+  refine ComputableInPolyTime.sumElimWithInput (computableInPolyTime_macConsWitSum.comp hp.fst')
+    ?_ (ComputableInPolyTime.const false)
+  have h2 := ComputableInPolyTime.id'
+    (encIn := encProd (encProd E encROMIssueStatement) encROMIssueWitness)
+  exact ComputableInPolyTime.decide_eq'
+    (ComputableInPolyTime.encoding_comp (Conservation.encComInput_mk_polyTime
+      (encROMIssueWitness_nullifier_polyTime h2.snd')
+      (encROMIssueStatement_ctx_polyTime h2.fst'.snd')
+      (encROMIssueStatement_amount_polyTime h2.fst'.snd')
+      (encROMIssueWitness_opening_polyTime h2.snd')))
+    (encROMIssueStatement_commitment_polyTime h2.fst'.snd')
+
+private theorem computableInPolyTime_macConsOnSpend (S : WordSignatureScheme) :
+    ComputableInPolyTime
+      (fun p : ((ℕ × List Bool) × List Bool × List Bool) ×
+          ROMSpendStatement (List Bool) (List Bool) (List Bool) => macConsOnSpend S p.1 p.2)
+      (encProd (encProd encParamInput (encProd encBits encBits)) encROMSpendStatement) encBool := by
+  let E := encProd encParamInput (encProd encBits encBits)
+  have hp := ComputableInPolyTime.id' (encIn := encProd E encROMSpendStatement)
+  refine ComputableInPolyTime.sumElimWithInput (computableInPolyTime_macConsWitSum.comp hp.fst')
+    (ComputableInPolyTime.const false) ?_
+  have h2 := ComputableInPolyTime.id'
+    (encIn := encProd (encProd E encROMSpendStatement) encROMSpendWitness)
+  have hstmt := wordROMConservationStmtDecoder.computableInPolyTime.comp
+    (ComputableInPolyTime.id' (encIn := E)).snd'.fst'
+  have hcom1 := ComputableInPolyTime.encoding_comp (Conservation.encComInput_mk_polyTime
+    (encROMSpendStatement_nullifier_polyTime h2.fst'.snd')
+    (encROMSpendStatement_ctx_polyTime h2.fst'.snd')
+    (encROMSpendWitness_oldCredit_polyTime h2.snd')
+    (encROMSpendWitness_oldOpening_polyTime h2.snd'))
+  have htag := ComputableInPolyTime.encoding_comp
+    (hcom1.prod (encROMSpendWitness_oldRefund_polyTime h2.snd'))
+  have hv := S.computableInPolyTime_verify_comp
+    (encWordROMConservationStmt_publicKey_polyTime (hstmt.comp h2.fst'.fst')) htag
+    (encROMSpendWitness_signature_polyTime h2.snd')
+  have hcom2 := ComputableInPolyTime.encoding_comp (Conservation.encComInput_mk_polyTime
+    (encROMSpendWitness_newNullifier_polyTime h2.snd')
+    (encROMSpendStatement_ctx_polyTime h2.fst'.snd')
+    (encROMSpendWitness_newCredit_polyTime h2.snd')
+    (encROMSpendWitness_newOpening_polyTime h2.snd'))
+  have hc2 := ComputableInPolyTime.decide_eq' hcom2
+    (encROMSpendStatement_changeCommitment_polyTime h2.fst'.snd')
+  have hbal := ComputableInPolyTime.decide_eq'
+    (ComputableInPolyTime.binary_add' (encROMSpendWitness_oldCredit_polyTime h2.snd')
+      (encROMSpendWitness_oldRefund_polyTime h2.snd'))
+    (ComputableInPolyTime.binary_add' (encROMSpendWitness_newCredit_polyTime h2.snd')
+      (encROMSpendStatement_debit_polyTime h2.fst'.snd'))
+  exact ComputableInPolyTime.bool_and.comp
+    ((ComputableInPolyTime.bool_and.comp (hv.prod hc2)).prod hbal)
 
 private theorem computableInPolyTime_macConsRel (S : WordSignatureScheme) :
     ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool × List Bool => macConsRel S p.1.1 p.1.2 p.2.1 p.2.2)
       (encProd encParamInput (encProd encBits encBits)) encBool := by
   let E := encProd encParamInput (encProd encBits encBits)
-  have hid := ComputableInPolyTime.id' (encIn := E)
-  have hstmt := wordROMConservationStmtDecoder.computableInPolyTime.comp hid.snd'.fst'
-  have hwit := wordROMConservationWitnessDecoder.computableInPolyTime.comp hid.snd'.snd'
+  have hstmt := wordROMConservationStmtDecoder.computableInPolyTime.comp
+    (ComputableInPolyTime.id' (encIn := E)).snd'.fst'
   have hqsum : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool × List Bool =>
         romConservationQueryEquiv (wordROMConservationStmtDecoder.decode p.2.1).query)
@@ -924,143 +1011,118 @@ private theorem computableInPolyTime_macConsRel (S : WordSignatureScheme) :
     (ComputableInPolyTime.of_eq (f := romConservationQueryEquiv)
       (encOut := encSum encROMIssueStatement encROMSpendStatement) fun _ => rfl).comp
       (encWordROMConservationStmt_query_polyTime hstmt)
-  have hwsum : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool × List Bool =>
-        romConservationWitnessEquiv (wordROMConservationWitnessDecoder.decode p.2.2))
-      E (encSum encROMIssueWitness encROMSpendWitness) :=
-    (ComputableInPolyTime.of_eq (f := romConservationWitnessEquiv)
-      (encOut := encSum encROMIssueWitness encROMSpendWitness) fun _ => rfl).comp hwit
-  have hcom : ∀ {γ : Type} {eg : γ ↪ List Bool} {nf ctx op : γ → List Bool}
-      (hnf : ComputableInPolyTime nf eg encBits) (hctx : ComputableInPolyTime ctx eg encBits)
-      {crn : γ → ℕ} (hcrn : ComputableInPolyTime crn eg encNat)
-      (hop : ComputableInPolyTime op eg encBits),
-      ComputableInPolyTime
-        (fun x => Conservation.encComInput ⟨nf x, ctx x, crn x, op x⟩) eg encBits := by
-    intro γ eg nf ctx op hnf hctx crn hcrn hop
-    exact ComputableInPolyTime.encoding_comp
-      (Conservation.encComInput_mk_polyTime hnf hctx hcrn hop)
-  let onIssue :
-      ((ℕ × List Bool) × List Bool × List Bool) →
-        ROMIssueStatement (List Bool) (List Bool) → Bool :=
-    fun p q =>
-      (romConservationWitnessEquiv (wordROMConservationWitnessDecoder.decode p.2.2)).elim
-        (fun w => decide (Conservation.wordNoteCom idHash p.1.1 p.1.2 w.nullifier q.ctx
-          q.amount w.opening = q.commitment))
-        (fun _ => false)
-  let onSpend :
-      ((ℕ × List Bool) × List Bool × List Bool) →
-        ROMSpendStatement (List Bool) (List Bool) (List Bool) → Bool :=
-    fun p q =>
-      (romConservationWitnessEquiv (wordROMConservationWitnessDecoder.decode p.2.2)).elim
-        (fun _ => false)
-        (fun w =>
-          let pk := (wordROMConservationStmtDecoder.decode p.2.1).publicKey
-          S.verify pk
-              (Conservation.wordTag
-                (Conservation.wordNoteCom idHash p.1.1 p.1.2 q.nullifier q.ctx
-                  w.oldCredit w.oldOpening)
-                w.oldRefund)
-              w.signature &&
-            decide (Conservation.wordNoteCom idHash p.1.1 p.1.2 w.newNullifier q.ctx
-              w.newCredit w.newOpening = q.changeCommitment) &&
-            decide (w.oldCredit + w.oldRefund = w.newCredit + q.debit))
-  have hiss : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool × List Bool) ×
-          ROMIssueStatement (List Bool) (List Bool) => onIssue p.1 p.2)
-      (encProd E encROMIssueStatement) encBool := by
-    have hp := ComputableInPolyTime.id' (encIn := encProd E encROMIssueStatement)
-    have hwl := hwsum.comp hp.fst'
-    refine ComputableInPolyTime.sumElimWithInput hwl ?_ (ComputableInPolyTime.const false)
-    have h2 := ComputableInPolyTime.id'
-      (encIn := encProd (encProd E encROMIssueStatement) encROMIssueWitness)
-    have hnote : ComputableInPolyTime
-        (fun x : (((ℕ × List Bool) × List Bool × List Bool) ×
-            ROMIssueStatement (List Bool) (List Bool)) ×
-            ROMIssueWitness (List Bool) (List Bool) =>
-          Conservation.wordNoteCom idHash x.1.1.1.1 x.1.1.1.2 x.2.nullifier x.1.2.ctx
-            x.1.2.amount x.2.opening)
-        (encProd (encProd E encROMIssueStatement) encROMIssueWitness) encBits := by
-      have hsub := hcom
-        (encROMIssueWitness_nullifier_polyTime h2.snd')
-        (encROMIssueStatement_ctx_polyTime h2.fst'.snd')
-        (encROMIssueStatement_amount_polyTime h2.fst'.snd')
-        (encROMIssueWitness_opening_polyTime h2.snd')
-      simpa only [Conservation.wordNoteCom, idHash] using hsub
-    exact ComputableInPolyTime.decide_eq' hnote
-      (encROMIssueStatement_commitment_polyTime h2.fst'.snd')
-  have hspend : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool × List Bool) ×
-          ROMSpendStatement (List Bool) (List Bool) (List Bool) => onSpend p.1 p.2)
-      (encProd E encROMSpendStatement) encBool := by
-    have hp := ComputableInPolyTime.id' (encIn := encProd E encROMSpendStatement)
-    have hwr := hwsum.comp hp.fst'
-    refine ComputableInPolyTime.sumElimWithInput hwr (ComputableInPolyTime.const false) ?_
-    have h2 := ComputableInPolyTime.id'
-      (encIn := encProd (encProd E encROMSpendStatement) encROMSpendWitness)
-    have hpk := encWordROMConservationStmt_publicKey_polyTime (hstmt.comp h2.fst'.fst')
-    have hcom1 : ComputableInPolyTime
-        (fun x : (((ℕ × List Bool) × List Bool × List Bool) ×
-            ROMSpendStatement (List Bool) (List Bool) (List Bool)) ×
-            ROMSpendWitness (List Bool) (List Bool) (List Bool) =>
-          Conservation.wordNoteCom idHash x.1.1.1.1 x.1.1.1.2 x.1.2.nullifier x.1.2.ctx
-            x.2.oldCredit x.2.oldOpening)
-        (encProd (encProd E encROMSpendStatement) encROMSpendWitness) encBits := by
-      have hsub := hcom
-        (encROMSpendStatement_nullifier_polyTime h2.fst'.snd')
-        (encROMSpendStatement_ctx_polyTime h2.fst'.snd')
-        (encROMSpendWitness_oldCredit_polyTime h2.snd')
-        (encROMSpendWitness_oldOpening_polyTime h2.snd')
-      simpa only [Conservation.wordNoteCom, idHash] using hsub
-    have htag : ComputableInPolyTime
-        (fun x : (((ℕ × List Bool) × List Bool × List Bool) ×
-            ROMSpendStatement (List Bool) (List Bool) (List Bool)) ×
-            ROMSpendWitness (List Bool) (List Bool) (List Bool) =>
-          Conservation.wordTag
-            (Conservation.wordNoteCom idHash x.1.1.1.1 x.1.1.1.2 x.1.2.nullifier x.1.2.ctx
-              x.2.oldCredit x.2.oldOpening)
-            x.2.oldRefund)
-        (encProd (encProd E encROMSpendStatement) encROMSpendWitness) encBits :=
-      ComputableInPolyTime.encoding_comp
-        (hcom1.prod (encROMSpendWitness_oldRefund_polyTime h2.snd'))
-    have hv := S.computableInPolyTime_verify_comp hpk htag
-      (encROMSpendWitness_signature_polyTime h2.snd')
-    have hcom2 : ComputableInPolyTime
-        (fun x : (((ℕ × List Bool) × List Bool × List Bool) ×
-            ROMSpendStatement (List Bool) (List Bool) (List Bool)) ×
-            ROMSpendWitness (List Bool) (List Bool) (List Bool) =>
-          Conservation.wordNoteCom idHash x.1.1.1.1 x.1.1.1.2 x.2.newNullifier x.1.2.ctx
-            x.2.newCredit x.2.newOpening)
-        (encProd (encProd E encROMSpendStatement) encROMSpendWitness) encBits := by
-      have hsub := hcom
-        (encROMSpendWitness_newNullifier_polyTime h2.snd')
-        (encROMSpendStatement_ctx_polyTime h2.fst'.snd')
-        (encROMSpendWitness_newCredit_polyTime h2.snd')
-        (encROMSpendWitness_newOpening_polyTime h2.snd')
-      simpa only [Conservation.wordNoteCom, idHash] using hsub
-    have hc2 := ComputableInPolyTime.decide_eq' hcom2
-      (encROMSpendStatement_changeCommitment_polyTime h2.fst'.snd')
-    have hadd1 := ComputableInPolyTime.binary_add'
-      (encROMSpendWitness_oldCredit_polyTime h2.snd')
-      (encROMSpendWitness_oldRefund_polyTime h2.snd')
-    have hadd2 := ComputableInPolyTime.binary_add'
-      (encROMSpendWitness_newCredit_polyTime h2.snd')
-      (encROMSpendStatement_debit_polyTime h2.fst'.snd')
-    have hbal := ComputableInPolyTime.decide_eq' hadd1 hadd2
-    exact ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.bool_and.comp (hv.prod hc2)).prod hbal)
-  refine (ComputableInPolyTime.sumElimWithInput (eg := E)
-    (left := onIssue) (right := onSpend) hqsum hiss hspend).of_enc_eq fun p => ?_
+  refine (ComputableInPolyTime.sumElimWithInput (eg := E) (left := macConsOnIssue)
+    (right := macConsOnSpend S) hqsum computableInPolyTime_macConsOnIssue
+    (computableInPolyTime_macConsOnSpend S)).of_enc_eq fun p => ?_
   dsimp only [macConsRel, romConservationRel, Credit.target, Conservation.pairScheme,
-    onIssue, onSpend]
+    Conservation.wordNoteCom, idHash]
   cases (wordROMConservationStmtDecoder.decode p.2.1).query <;>
-    cases wordROMConservationWitnessDecoder.decode p.2.2 <;>
-    simp [romConservationQueryEquiv, romConservationWitnessEquiv]
+    cases hw : wordROMConservationWitnessDecoder.decode (Cslib.Encoding.undelimit p.2.2) <;>
+    simp [macConsOnIssue, macConsOnSpend, romConservationQueryEquiv, romConservationWitnessEquiv,
+      hw] <;>
+    grind
 
-private def macConsWitnessWord : List Bool :=
-  encWordROMConservationWitness (.issue ⟨[], []⟩)
+private def macConsIssueWitnessWord : List Bool :=
+  Cslib.Encoding.delimit (encWordROMConservationWitness (.issue ⟨[], []⟩))
 
-private def macConsRowLen : ℕ :=
-  macConsWitnessWord.length
+private def macConsSpendWitness (sig : List Bool) :
+    ROMConservationWitness (List Bool) (List Bool) (List Bool) :=
+  .spend
+    { oldCredit := 1, oldOpening := [], oldRefund := 0, signature := sig,
+      newNullifier := [true], newCredit := 0, newOpening := [true] }
+
+private def macConsSpendWitnessWord (sig : List Bool) : List Bool :=
+  Cslib.Encoding.delimit (encWordROMConservationWitness (macConsSpendWitness sig))
+
+private def macConsHonestMsgLen : ℕ :=
+  (Conservation.wordTag (Conservation.wordNoteCom idHash 0 [] [] [] 1 []) 0).length
+
+private def macConsPolyRowLen (sc sd n : ℕ) : ℕ :=
+  4 * (sc * (2 * n + macConsHonestMsgLen + 3) ^ sd) + 40
+
+private theorem computableInPolyTime_macConsPolyRowLen (sc sd : ℕ) :
+    ComputableInPolyTime (macConsPolyRowLen sc sd) encUnary encUnary := by
+  unfold macConsPolyRowLen
+  fun_prop
+
+private theorem length_delimit_eq (w : List Bool) :
+    (Cslib.Encoding.delimit w).length = 2 * w.length + 1 := by
+  induction w with
+  | nil => rfl
+  | cons b tl ih =>
+    change (true :: b :: Cslib.Encoding.delimit tl).length = 2 * (tl.length + 1) + 1
+    simp only [List.length_cons, ih]
+    omega
+
+private theorem length_macConsSpendWitnessWord (sig : List Bool) :
+    (macConsSpendWitnessWord sig).length = 4 * sig.length + 25 := by
+  have hinner :
+      (encWordROMConservationWitness (macConsSpendWitness sig)).length = 2 * sig.length + 12 := by
+    change (true :: encROMSpendWitness
+      ⟨1, [], 0, sig, [true], 0, [true]⟩).length = 2 * sig.length + 12
+    rw [encROMSpendWitness_apply]
+    simp only [encProd_apply, encNat_apply, encBits_apply, List.length_cons, List.length_append,
+      length_delimit_eq, List.length_nil]
+    have h1 : (Nat.bits 1).length = 1 := by decide
+    have h0 : (Nat.bits 0).length = 0 := by decide
+    rw [h1, h0]
+    omega
+  rw [macConsSpendWitnessWord, length_delimit_eq, hinner]
+  omega
+
+private theorem undelimit_normWordBits_delimit {L : ℕ} {raw : List Bool}
+    (hlen : (Cslib.Encoding.delimit raw).length ≤ L) :
+    Cslib.Encoding.undelimit (normWordBits L (Cslib.Encoding.delimit raw)) = raw := by
+  rw [normWordBits, List.take_append, List.take_of_length_le hlen,
+    Cslib.Encoding.undelimit_delimit_append]
+
+private theorem wordMACCheckRel_cons_complete (S : WordSignatureScheme)
+    (rowLen : ℕ → ℕ) (n : ℕ) (ck : List Bool)
+    (stmt : ROMConservationStmt (List Bool) (List Bool) (List Bool) (List Bool))
+    (wit : ROMConservationWitness (List Bool) (List Bool) (List Bool))
+    (hlen : (Cslib.Encoding.delimit (encWordROMConservationWitness wit)).length ≤ rowLen n)
+    (hrelTrue : romConservationRel (Conservation.wordNoteCom idHash n ck) Prod.mk
+      (Conservation.pairScheme S Conservation.wordTag n) stmt wit = true)
+    (rows : Fin (2 ^ 2) → BitString (rowLen n)) :
+    let u := (FAEST.convertExpandedRows 2 rows).u
+    let v := (FAEST.convertExpandedRows 2 rows).columns
+    let delimW := Cslib.Encoding.delimit (encWordROMConservationWitness wit)
+    let dCorr := BitString.ofList (rowLen n) delimW + u
+    let preMsg := encProd (encProd encBits encBits) encBits
+      ((encBitString (rowLen n) (v 0), encBitString (rowLen n) (v 1)),
+        normWordBits (rowLen n) delimW)
+    ∀ delta : BitString 2,
+      wordVOLECheckRelBit 2 rowLen (fun _ => 2) encWordROMConservationStmt
+          (wordMACCheckRel rowLen (macConsRel S)) n ck stmt
+          (FAEST.convertExpandedRows 2
+            (FAEST.verifierRows rows
+              (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns
+          dCorr preMsg delta = true := by
+  intro u v delimW dCorr preMsg delta
+  have hd : dCorr + u = BitString.ofList (rowLen n) delimW := by
+    ext k
+    simp only [dCorr, Pi.add_apply, Bool.add_eq_xor]
+    rw [Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+  have henc : encBitString (rowLen n) (dCorr + u) = normWordBits (rowLen n) delimW := by
+    rw [hd, normWordBits_eq_encBitString]
+  have hdec :
+      wordConsDecWitBit rowLen (fun _ w => Cslib.Encoding.undelimit w) n
+          (dCorr + (FAEST.convertExpandedRows 2 rows).u) = wit := by
+    change wordROMConservationWitnessDecoder.decode
+      (Cslib.Encoding.undelimit (encBitString (rowLen n) (dCorr + u))) = wit
+    rw [henc, undelimit_normWordBits_delimit hlen, wordROMConservationWitnessDecoder.decode_enc]
+  have hcomp := wordMACCheckRel_complete rowLen
+    (wordConsDecWitBit rowLen (fun _ w => Cslib.Encoding.undelimit w))
+    (fun n ck => romConservationRel (Conservation.wordNoteCom idHash n ck) Prod.mk
+      (Conservation.pairScheme S Conservation.wordTag n))
+    (macConsRel S)
+    (fun _ ck s w => by
+      dsimp only [macConsRel, wordConsDecWitBit]
+      rw [wordROMConservationStmtDecoder.decode_enc s, encBitString_apply])
+    n ck stmt rows dCorr (by rwa [hdec]) delta
+  change wordVOLECheckRelBit 2 rowLen (fun _ => 2) encWordROMConservationStmt
+      (wordMACCheckRel rowLen (macConsRel S)) n ck stmt _ dCorr preMsg delta = true
+  simpa only [preMsg, ← henc] using hcomp
 
 -- Positive completeness sanity check: `wordMACCheckRel` accepts every challenge on honest Token
 -- witnesses with `rowLen = 2` (unlike `rejectAllCheckRel`).
@@ -1090,66 +1152,163 @@ example (n : ℕ) (ck : List Bool) (rows : Fin (2 ^ 2) → BitString 2)
       (encBitString 2 (dCorr + (FAEST.convertExpandedRows 2 rows).u)))
     rows dCorr (by simp [romTokenRel])
 
--- Positive completeness sanity check: `wordMACCheckRel` accepts every challenge on honest
--- Conservation issuance witnesses.
-example (S : WordSignatureScheme) (n : ℕ) (ck : List Bool)
-    (rows : Fin (2 ^ 2) → BitString macConsRowLen) :
-    let u := (FAEST.convertExpandedRows 2 rows).u
-    let v := (FAEST.convertExpandedRows 2 rows).columns
-    let dCorr := BitString.ofList macConsRowLen macConsWitnessWord + u
-    let stmt : ROMConservationStmt (List Bool) (List Bool) (List Bool) (List Bool) :=
+private theorem exists_macConsPolyRowLen (S : WordSignatureScheme) :
+    ∃ rowLen : ℕ → ℕ, ComputableInPolyTime rowLen encUnary encUnary ∧
+      (∀ n, macConsIssueWitnessWord.length ≤ rowLen n) ∧
+      (∀ n pk sk, (pk, sk) ∈ (S.keyGen n).eval.support →
+        ∀ ck sig,
+          sig ∈ (S.sign sk (Conservation.wordTag
+            (Conservation.wordNoteCom idHash n ck [] [] 1 []) 0)).eval.support →
+          (macConsSpendWitnessWord sig).length ≤ rowLen n) := by
+  obtain ⟨sigBound, hsigPoly, hsigLen⟩ := S.toSignatureScheme.exists_sign_length_bound
+  simp only [WordSignatureScheme.toSignatureScheme_keyGen,
+    WordSignatureScheme.toSignatureScheme_sign] at hsigLen
+  obtain ⟨sc, sd, hsc⟩ := hsigPoly.polyBounded_length.exists_le
+  refine ⟨macConsPolyRowLen sc sd, computableInPolyTime_macConsPolyRowLen sc sd, ?_, ?_⟩
+  · intro n
+    have h5 : macConsIssueWitnessWord.length = 5 := by decide
+    rw [h5]
+    unfold macConsPolyRowLen
+    omega
+  · intro n pk sk hkeys ck sig hsig
+    have hmsgEq : Conservation.wordTag (Conservation.wordNoteCom idHash n ck [] [] 1 []) 0 =
+        Conservation.wordTag (Conservation.wordNoteCom idHash 0 [] [] [] 1 []) 0 := rfl
+    have h1 := hsigLen n (pk, sk) hkeys _ sig hsig
+    have hpair : (encNatPair (n, macConsHonestMsgLen)).length + 1 ≤
+        2 * n + macConsHonestMsgLen + 3 := by
+      simp only [encNatPair, encProd_apply, encUnary_apply, length_delimit_eq, List.length_append,
+        List.length_replicate]
+      omega
+    have h2 := hsc (n, macConsHonestMsgLen)
+    simp only [encUnary_apply, List.length_replicate] at h2
+    rw [hmsgEq] at h1
+    have hsigLe : sig.length ≤ sc * (2 * n + macConsHonestMsgLen + 3) ^ sd :=
+      h1.trans (h2.trans (Nat.mul_le_mul_left sc (Nat.pow_le_pow_left hpair sd)))
+    rw [length_macConsSpendWitnessWord]
+    unfold macConsPolyRowLen
+    omega
+
+-- Positive completeness sanity check: `wordMACCheckRel` (soundness-only, non-ZK witness-in-
+-- `preMsg` compiler) accepts every challenge on honest Conservation `.issue` witnesses AND on
+-- honest `.spend` witnesses carrying genuine `S`-issued note signatures under the `S`-derived
+-- polynomially growing `macConsPolyRowLen`.
+example (S : WordSignatureScheme) :
+    ∃ rowLen : ℕ → ℕ, ComputableInPolyTime rowLen encUnary encUnary ∧
+      (∀ n ck (rows : Fin (2 ^ 2) → BitString (rowLen n)),
+        let u := (FAEST.convertExpandedRows 2 rows).u
+        let v := (FAEST.convertExpandedRows 2 rows).columns
+        let dCorr := BitString.ofList (rowLen n) macConsIssueWitnessWord + u
+        let stmt : ROMConservationStmt (List Bool) (List Bool) (List Bool) (List Bool) :=
+          ⟨[], .issue ⟨[], 0, Conservation.wordNoteCom idHash n ck [] [] 0 []⟩⟩
+        let preMsg := encProd (encProd encBits encBits) encBits
+          ((encBitString (rowLen n) (v 0), encBitString (rowLen n) (v 1)),
+            normWordBits (rowLen n) macConsIssueWitnessWord)
+        ∀ delta : BitString 2,
+          wordVOLECheckRelBit 2 rowLen (fun _ => 2) encWordROMConservationStmt
+              (wordMACCheckRel rowLen (macConsRel S)) n ck stmt
+              (FAEST.convertExpandedRows 2
+                (FAEST.verifierRows rows
+                  (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns
+              dCorr preMsg delta = true) ∧
+      (∀ n pk sk, (pk, sk) ∈ (S.keyGen n).eval.support →
+        ∀ ck sig,
+          sig ∈ (S.sign sk (Conservation.wordTag
+            (Conservation.wordNoteCom idHash n ck [] [] 1 []) 0)).eval.support →
+          ∀ (rows : Fin (2 ^ 2) → BitString (rowLen n)),
+            let u := (FAEST.convertExpandedRows 2 rows).u
+            let v := (FAEST.convertExpandedRows 2 rows).columns
+            let dCorr := BitString.ofList (rowLen n) (macConsSpendWitnessWord sig) + u
+            let stmt : ROMConservationStmt (List Bool) (List Bool) (List Bool) (List Bool) :=
+              ⟨pk, .spend ⟨[], [], 1, 0, Conservation.wordNoteCom idHash n ck [true] [] 0 [true]⟩⟩
+            let preMsg := encProd (encProd encBits encBits) encBits
+              ((encBitString (rowLen n) (v 0), encBitString (rowLen n) (v 1)),
+                normWordBits (rowLen n) (macConsSpendWitnessWord sig))
+            ∀ delta : BitString 2,
+              wordVOLECheckRelBit 2 rowLen (fun _ => 2) encWordROMConservationStmt
+                  (wordMACCheckRel rowLen (macConsRel S)) n ck stmt
+                  (FAEST.convertExpandedRows 2
+                    (FAEST.verifierRows rows
+                      (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns
+                  dCorr preMsg delta = true) := by
+  obtain ⟨rowLen, hrowLen, hissLen, hspendLen⟩ := exists_macConsPolyRowLen S
+  refine ⟨rowLen, hrowLen, ?_, ?_⟩
+  · intro n ck rows
+    exact wordMACCheckRel_cons_complete S rowLen n ck
       ⟨[], .issue ⟨[], 0, Conservation.wordNoteCom idHash n ck [] [] 0 []⟩⟩
+      (.issue ⟨[], []⟩) (hissLen n) (by simp [romConservationRel]) rows
+  · intro n pk sk hkeys ck sig hsig rows
+    have hver : S.verify pk
+        (Conservation.wordTag (Conservation.wordNoteCom idHash n ck [] [] 1 []) 0) sig = true :=
+      S.verify_sign n pk sk hkeys _ sig hsig
+    exact wordMACCheckRel_cons_complete S rowLen n ck
+      ⟨pk, .spend ⟨[], [], 1, 0, Conservation.wordNoteCom idHash n ck [true] [] 0 [true]⟩⟩
+      (macConsSpendWitness sig) (hspendLen n pk sk hkeys ck sig hsig)
+      (by simp [romConservationRel, Conservation.pairScheme, Credit.target, macConsSpendWitness,
+        hver]) rows
+
+-- Negative checks for `wordMACCheckRel` / `macConsRel`:
+-- (1) an invalid signature (`S.verify = false`) is rejected for every challenge;
+-- (2) truncating a `.spend` witness at constant issue-witness width starves its signature bits and
+-- corrupts decoding, whereas the self-delimiting width recovers the exact `.spend` witness.
+example (S : WordSignatureScheme) (n : ℕ) (ck pk sig : List Bool)
+    (hbad : S.verify pk (Conservation.wordTag
+      (Conservation.wordNoteCom idHash n ck [] [] 1 []) 0) sig = false)
+    (L : ℕ) (hlen : (macConsSpendWitnessWord sig).length ≤ L)
+    (cols : Fin 2 → List Bool) (dCorr p0 p1 chal : List Bool) :
+    let stmt : ROMConservationStmt (List Bool) (List Bool) (List Bool) (List Bool) :=
+      ⟨pk, .spend ⟨[], [], 1, 0, Conservation.wordNoteCom idHash n ck [true] [] 0 [true]⟩⟩
     let preMsg := encProd (encProd encBits encBits) encBits
-      ((encBitString macConsRowLen (v 0), encBitString macConsRowLen (v 1)), macConsWitnessWord)
-    ∀ delta : BitString 2,
-      wordVOLECheckRelBit 2 (fun _ => macConsRowLen) (fun _ => 2) encWordROMConservationStmt
-          (wordMACCheckRel (fun _ => macConsRowLen) (macConsRel S)) n ck stmt
-          (FAEST.convertExpandedRows 2
-            (FAEST.verifierRows rows
-              (wordChalToIdxBit 2 (fun _ => 2) macChalToIdx n delta))).columns
-          dCorr preMsg delta = true := by
-  intro u v dCorr stmt preMsg delta
-  have hd : dCorr + u = BitString.ofList macConsRowLen macConsWitnessWord := by
-    ext k
-    simp only [dCorr, Pi.add_apply, Bool.add_eq_xor]
-    rw [Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
-  have henc : encBitString macConsRowLen (dCorr + u) = macConsWitnessWord := by
-    rw [hd, encBitString_apply, BitString.ofFn_ofList_eq_take]
-    exact List.take_length (l := macConsWitnessWord)
-  have hdec :
-      wordConsDecWitBit (fun _ => macConsRowLen) (fun _ w => w) n
-          (dCorr + (FAEST.convertExpandedRows 2 rows).u) = .issue ⟨[], []⟩ := by
-    change wordROMConservationWitnessDecoder.decode (encBitString macConsRowLen (dCorr + u)) = _
-    rw [henc, macConsWitnessWord, wordROMConservationWitnessDecoder.decode_enc]
-  have hTrue :
-      romConservationRel (Conservation.wordNoteCom idHash n ck) Prod.mk
-          (Conservation.pairScheme S Conservation.wordTag n) stmt
-          (wordConsDecWitBit (fun _ => macConsRowLen) (fun _ w => w) n
-            (dCorr + (FAEST.convertExpandedRows 2 rows).u)) = true := by
-    rw [hdec]
-    simp [stmt, romConservationRel]
-  have hcomp := wordMACCheckRel_complete (fun _ => macConsRowLen)
-    (wordConsDecWitBit (fun _ => macConsRowLen) (fun _ w => w))
-    (fun n ck => romConservationRel (Conservation.wordNoteCom idHash n ck) Prod.mk
-      (Conservation.pairScheme S Conservation.wordTag n))
-    (macConsRel S)
-    (fun _ ck s w => by
-      dsimp only [macConsRel, wordConsDecWitBit]
-      rw [wordROMConservationStmtDecoder.decode_enc s, encBitString_apply])
-    n ck stmt rows dCorr hTrue delta
-  change wordVOLECheckRelBit 2 (fun _ => macConsRowLen) (fun _ => 2) encWordROMConservationStmt
-      (wordMACCheckRel (fun _ => macConsRowLen) (macConsRel S)) n ck stmt _ dCorr
-      (encProd (encProd encBits encBits) encBits
-        ((encBitString macConsRowLen (v 0), encBitString macConsRowLen (v 1)),
-          macConsWitnessWord))
-      delta = true
-  rw [← henc]
-  exact hcomp
+      ((p0, p1), normWordBits L (macConsSpendWitnessWord sig))
+    wordMACCheckRel (fun _ => L) (macConsRel S) n ck
+      (encWordROMConservationStmt stmt) cols dCorr preMsg chal = false := by
+  intro stmt preMsg
+  have hnorm : normWordBits L (normWordBits L (macConsSpendWitnessWord sig)) =
+      normWordBits L (macConsSpendWitnessWord sig) := by
+    rw [normWordBits]
+    exact List.take_left' (length_normWordBits L _)
+  simp only [wordMACCheckRel, preMsg, macPreMsgDecoder.decode_enc, hnorm, macConsRel,
+    wordROMConservationStmtDecoder.decode_enc]
+  rw [macConsSpendWitnessWord, undelimit_normWordBits_delimit hlen,
+    wordROMConservationWitnessDecoder.decode_enc]
+  simp only [romConservationRel, Conservation.pairScheme, Credit.target, macConsSpendWitness,
+    stmt, hbad, Bool.false_and]
+
+example :
+    let constWidth : ℕ := (encWordROMConservationWitness (.issue ⟨[], []⟩)).length
+    let longSig : List Bool := List.replicate (constWidth + 1) true
+    let wRaw := encWordROMConservationWitness (macConsSpendWitness longSig)
+    let truncDec := wordROMConservationWitnessDecoder.decode (normWordBits constWidth wRaw)
+    let delimDec := wordROMConservationWitnessDecoder.decode
+      (Cslib.Encoding.undelimit
+        (normWordBits (macConsSpendWitnessWord longSig).length (macConsSpendWitnessWord longSig)))
+    truncDec ≠ macConsSpendWitness longSig ∧ delimDec = macConsSpendWitness longSig := by
+  intro constWidth longSig wRaw truncDec delimDec
+  refine ⟨?_, ?_⟩
+  · have hc : constWidth = 2 := by decide
+    have htrunc : normWordBits constWidth wRaw = [true, true] := by
+      rw [hc]
+      decide
+    intro heq
+    let getSig : ROMConservationWitness (List Bool) (List Bool) (List Bool) → List Bool :=
+      fun w => match w with | .spend s => s.signature | .issue _ => []
+    have hsig : getSig truncDec = longSig := congrArg getSig heq
+    rw [show truncDec = wordROMConservationWitnessDecoder.decode [true, true] from by
+      simp [truncDec, htrunc]] at hsig
+    have hempty : getSig (wordROMConservationWitnessDecoder.decode [true, true]) = [] := by
+      simp [getSig, wordROMConservationWitnessDecoder, romSpendWitnessDecoder,
+        romConservationWitnessEquiv, Decoder.map, Decoder.sum, Decoder.pair, Decoder.bits,
+        Decoder.nat]
+    rw [hempty] at hsig
+    have hlen : ([] : List Bool).length = longSig.length := congrArg List.length hsig
+    simp [longSig, hc] at hlen
+  · dsimp only [delimDec, macConsSpendWitnessWord]
+    rw [undelimit_normWordBits_delimit le_rfl, wordROMConservationWitnessDecoder.decode_enc]
 
 -- Non-vacuous query-bounded instantiation for `AnonymousToken.Basic` with `comLen n = n`,
 -- `idHash` (`CollisionResistant`), concrete `.leaf`/`.fs`/`.sign` oracle-PPT adversary
--- (`Q_FS = 1`, `Q_leaf = 1`, `m = 1`), arbitrary `S.EUFCMA`, and non-rejecting `wordMACCheckRel`
--- at `ε_rel = 1 / 4` (`d = 2`), yielding the informative bound `neg n + 1 / 2` (eventually `< 1`).
+-- (`Q_FS = 1`, `Q_leaf = 1`, `m = 1`), arbitrary `S.EUFCMA`, and soundness-only (non-ZK,
+-- witness-in-`preMsg`) non-rejecting `wordMACCheckRel` at `ε_rel = 1 / 4` (`d = 2`), yielding
+-- the informative bound `neg n + 1 / 2` (eventually `< 1`).
 example (S : WordSignatureScheme) (hS : S.EUFCMA) :
     ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
       (∀ n, Game.succProbability
@@ -1204,37 +1363,46 @@ example (S : WordSignatureScheme) (hS : S.EUFCMA) :
 
 -- Non-vacuous query-bounded instantiation for `AnonymousToken.Conservation` with `comLen n = n`,
 -- `idHash`, concrete `.leaf`/`.fs`/`.sign` adversary (`Q_FS = 1`, `Q_leaf = 1`, `m = 2`),
--- arbitrary `S.EUFCMA`, and non-rejecting `wordMACCheckRel` at `ε_rel = 1 / 4` (`d = 2`), yielding
--- the informative bound `neg n + 3 / 4` (eventually `< 1`).
+-- arbitrary `S.EUFCMA`, a polynomially growing `S`-derived `rowLen` (wide enough for honest
+-- `.spend` signatures via `S.toSignatureScheme.exists_sign_length_bound`) with self-delimiting
+-- `undelimit` decoding, and soundness-only (non-ZK, witness-in-`preMsg`) non-rejecting
+-- `wordMACCheckRel` at `ε_rel = 1 / 4` (`d = 2`), yielding `neg n + 3 / 4` (eventually `< 1`).
 example (S : WordSignatureScheme) (hS : S.EUFCMA) :
-    ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
-      (∀ n, Game.succProbability
-        (romUnextractedConservationWordGame 2 (fun n => n) (fun n => n)
-          (fun _ => macConsRowLen) (fun _ => 2)
-          (fun _ w => w) macChalToIdx (wordMACCheckRel (fun _ => macConsRowLen) (macConsRel S))
-          S toyROMConsWordAdv n).eval ≤ neg n + (3 : ℝ≥0) / 4) ∧
-      ∃ N : ℕ, ∀ n ≥ N, Game.succProbability
-        (romUnextractedConservationWordGame 2 (fun n => n) (fun n => n)
-          (fun _ => macConsRowLen) (fun _ => 2)
-          (fun _ w => w) macChalToIdx (wordMACCheckRel (fun _ => macConsRowLen) (macConsRel S))
-          S toyROMConsWordAdv n).eval < 1 := by
+    ∃ rowLen : ℕ → ℕ, ComputableInPolyTime rowLen encUnary encUnary ∧
+      (∀ n pk sk, (pk, sk) ∈ (S.keyGen n).eval.support →
+        ∀ ck sig,
+          sig ∈ (S.sign sk (Conservation.wordTag
+            (Conservation.wordNoteCom idHash n ck [] [] 1 []) 0)).eval.support →
+          (macConsSpendWitnessWord sig).length ≤ rowLen n) ∧
+      ∃ neg : ℕ → ℝ≥0, Negligible neg ∧
+        (∀ n, Game.succProbability
+          (romUnextractedConservationWordGame 2 (fun n => n) (fun n => n)
+            rowLen (fun _ => 2)
+            (fun _ w => w) macChalToIdx (wordMACCheckRel rowLen (macConsRel S))
+            S toyROMConsWordAdv n).eval ≤ neg n + (3 : ℝ≥0) / 4) ∧
+        ∃ N : ℕ, ∀ n ≥ N, Game.succProbability
+          (romUnextractedConservationWordGame 2 (fun n => n) (fun n => n)
+            rowLen (fun _ => 2)
+            (fun _ w => w) macChalToIdx (wordMACCheckRel rowLen (macConsRel S))
+            S toyROMConsWordAdv n).eval < 1 := by
+  obtain ⟨rowLen, hrowLen, _, hfit⟩ := exists_macConsPolyRowLen S
   have hMain :=
     romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError
       S hS idHash computableInPolyTime_idHash collisionResistant_idHash
-      2 (fun n => n) (fun n => n) (fun _ => macConsRowLen) (fun _ => 2)
+      2 (fun n => n) (fun n => n) rowLen (fun _ => 2)
       ComputableInPolyTime.id' ComputableInPolyTime.id'
-      (ComputableInPolyTime.const macConsRowLen) (ComputableInPolyTime.const 2)
+      hrowLen (ComputableInPolyTime.const 2)
       negligible_inv_two_pow
-      (fun _ w => w) (fun _ w => w)
-      (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.snd _ _)
+      (fun _ w => w) (fun _ w => Cslib.Encoding.undelimit w)
+      (ComputableInPolyTime.snd _ _)
+      (ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.snd _ _))
       macChalToIdx computableInPolyTime_macChalToIdx
-      (wordMACCheckRel (fun _ => macConsRowLen) (macConsRel S))
-      (computableInPolyTime_wordMACCheckRelCons (fun _ => macConsRowLen)
-        (ComputableInPolyTime.const macConsRowLen) (macConsRel S)
+      (wordMACCheckRel rowLen (macConsRel S))
+      (computableInPolyTime_wordMACCheckRelCons rowLen hrowLen (macConsRel S)
         (computableInPolyTime_macConsRel S))
       (ε_rel := fun _ => (1 : ℝ≥0) / 4)
-      (fun n ck => wordMACCheckRel_sound_error (fun _ => macConsRowLen)
-        (wordConsDecWitBit (fun _ => macConsRowLen) (fun _ w => w))
+      (fun n ck => wordMACCheckRel_sound_error rowLen
+        (wordConsDecWitBit rowLen (fun _ w => Cslib.Encoding.undelimit w))
         (fun n ck => romConservationRel (Conservation.wordNoteCom idHash n ck) Prod.mk
           (Conservation.pairScheme S Conservation.wordTag n))
         (macConsRel S)
@@ -1252,11 +1420,11 @@ example (S : WordSignatureScheme) (hS : S.EUFCMA) :
   have hnorm : ((1 + 2 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 4) = (3 : ℝ≥0) / 4 := by norm_num
   have hle : ∀ n, Game.succProbability
       (romUnextractedConservationWordGame 2 (fun n => n) (fun n => n)
-        (fun _ => macConsRowLen) (fun _ => 2)
-        (fun _ w => w) macChalToIdx (wordMACCheckRel (fun _ => macConsRowLen) (macConsRel S))
+        rowLen (fun _ => 2)
+        (fun _ w => w) macChalToIdx (wordMACCheckRel rowLen (macConsRel S))
         S toyROMConsWordAdv n).eval ≤ neg n + (3 : ℝ≥0) / 4 := fun n => by
     simpa only [hnorm] using hbound n
-  refine ⟨neg, hneg, hle, ?_⟩
+  refine ⟨rowLen, hrowLen, hfit, neg, hneg, hle, ?_⟩
   obtain ⟨N, hN⟩ := (Filter.eventually_atTop.mp (hneg.eventually_le_inv_polynomial (.const 8)
     (fun _ => by decide)))
   refine ⟨N, fun n hn => ?_⟩

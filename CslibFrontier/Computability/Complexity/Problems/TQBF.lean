@@ -42,6 +42,7 @@ closed, so `var v ∉ TQBF`, while `ex v (var v) ∈ TQBF` and `all v (var v) �
 
 * `Cslib.Logic.PL.QBF.Kind`, `Cslib.Logic.PL.QBF.tokens`: the tokens of a formula.
 * `Cslib.Logic.PL.QBF.Kind.isQuantifier`: whether a kind of nodes is a quantifier.
+* `Cslib.Complexity.TQBF.wellFormed`: whether a token list is the token list of a formula.
 * `Cslib.Complexity.encQBF`: the encoding of formulas.
 * `Cslib.Complexity.TQBF`: the true closed formulas.
 
@@ -49,6 +50,7 @@ closed, so `var v ∉ TQBF`, while `ex v (var v) ∈ TQBF` and `all v (var v) �
 
 * `Cslib.Logic.PL.QBF.tokens_append_inj`: tokens in prefix order determine the formula.
 * `Cslib.Logic.PL.QBF.length_tokens`: one token for each node.
+* `Cslib.Complexity.TQBF.foldl_wfStep_eq_iff`: the pending-root check recognizes token forests.
 * `Cslib.Complexity.mem_TQBF`, `Cslib.Complexity.top_mem_TQBF`, `Cslib.Complexity.bot_notMem_TQBF`,
   `Cslib.Complexity.var_notMem_TQBF`: membership and the boundary cases.
 
@@ -184,12 +186,126 @@ def kindIndex : QBF.Kind → ℕ
 theorem kindIndex_injective : Function.Injective kindIndex :=
   fun a b h => by cases a <;> cases b <;> simp_all [kindIndex]
 
+/-- The kind of a given index, `all` from `7` on. -/
+def kindOfIndex : ℕ → QBF.Kind
+  | 0 => .var
+  | 1 => .top
+  | 2 => .bot
+  | 3 => .not
+  | 4 => .and
+  | 5 => .or
+  | 6 => .ex
+  | _ => .all
+
 /-- Kinds encoded by their index in unary. -/
 def encKind : QBF.Kind ↪ List Bool :=
   ⟨fun k => encUnary (kindIndex k), encUnary.injective.comp kindIndex_injective⟩
 
 /-- Tokens encoded as framed pairs of the kind in unary and the variable in binary. -/
 abbrev encToken : QBF.Kind × ℕ ↪ List Bool := encProd encKind encNat
+
+/-! ### Well-formed token lists -/
+
+/-- The number of operands of a node of the kind. -/
+def arity : QBF.Kind → ℕ
+  | .var | .top | .bot => 0
+  | .not | .ex | .all => 1
+  | .and | .or => 2
+
+/-- Whether the token can occur in a formula: only variables and quantifiers carry a variable. -/
+def tokenOk (t : QBF.Kind × ℕ) : Bool :=
+  match t.1 with
+  | .var | .ex | .all => true
+  | _ => decide (t.2 = 0)
+
+/-- A step of the well-formedness check: whether every token so far has been expected, and the
+number of formulas still expected. -/
+def wfStep (s : Bool × ℕ) (t : QBF.Kind × ℕ) : Bool × ℕ :=
+  (s.1 && decide (s.2 ≠ 0) && tokenOk t, s.2 - 1 + arity t.1)
+
+/-- Once a token is rejected, the rest of the token stream cannot make the check succeed. -/
+theorem foldl_wfStep_false (ts : List (QBF.Kind × ℕ)) (n : ℕ) :
+    (ts.foldl wfStep (false, n)).1 = false := by
+  induction ts generalizing n with
+  | nil => rfl
+  | cons t ts ih => exact ih (n - 1 + arity t.1)
+
+/-- Reading the tokens of a formula consumes one expected formula. -/
+private theorem foldl_wfStep_tokens (φ : QBF ℕ) (n : ℕ) (rest : List (QBF.Kind × ℕ)) :
+    (φ.tokens ++ rest).foldl wfStep (true, n + 1) = rest.foldl wfStep (true, n) := by
+  induction φ generalizing n rest with
+  | var _ | top | bot => simp [QBF.tokens, wfStep, tokenOk, arity]
+  | not φ ih | ex _ φ ih | all _ φ ih =>
+    simp only [QBF.tokens, List.cons_append, List.foldl_cons, wfStep, tokenOk, arity]
+    simpa using ih n rest
+  | and φ ψ ihφ ihψ | or φ ψ ihφ ihψ =>
+    simp only [QBF.tokens, List.cons_append, List.foldl_cons, wfStep, tokenOk, arity,
+      List.append_assoc]
+    have e : (true && decide (n + 1 ≠ 0) && decide True, n + 1 - 1 + 2) = (true, n + 1 + 1) := by
+      simp
+    rw [e, ihφ, ihψ]
+
+/-- The concatenated tokens of `n` formulas are accepted. -/
+private theorem foldl_wfStep_flatten (φs : List (QBF ℕ)) :
+    (φs.map QBF.tokens).flatten.foldl wfStep (true, φs.length) = (true, 0) := by
+  induction φs with
+  | nil => rfl
+  | cons φ φs ih =>
+    rw [List.map_cons, List.flatten_cons, List.length_cons, foldl_wfStep_tokens, ih]
+
+/-- **The check accepts exactly the concatenated tokens of `n` formulas.** -/
+theorem foldl_wfStep_eq_iff (ts : List (QBF.Kind × ℕ)) (n : ℕ) :
+    ts.foldl wfStep (true, n) = (true, 0) ↔
+      ∃ φs : List (QBF ℕ), φs.length = n ∧ ts = (φs.map QBF.tokens).flatten := by
+  refine ⟨fun h => ?_, fun ⟨φs, hlen, hts⟩ => hlen ▸ hts ▸ foldl_wfStep_flatten φs⟩
+  induction ts generalizing n with
+  | nil =>
+    simp only [List.foldl_nil, Prod.mk.injEq, true_and] at h
+    exact ⟨[], h.symm, rfl⟩
+  | cons t ts ih =>
+    simp only [List.foldl_cons, wfStep] at h
+    obtain ⟨k, v⟩ := t
+    by_cases hok : (true && decide (n ≠ 0) && tokenOk (k, v)) = true
+    · rw [hok] at h
+      obtain ⟨φs, hlen, hts⟩ := ih _ h
+      simp only [Bool.true_and, Bool.and_eq_true, decide_eq_true_eq] at hok
+      obtain ⟨hn, hok⟩ := hok
+      obtain ⟨n, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn
+      have unary (ctor : QBF ℕ → QBF ℕ) (htok : ∀ φ, (ctor φ).tokens = (k, v) :: φ.tokens)
+          (hl : φs.length = n + 1) :
+          ∃ ψs : List (QBF ℕ), ψs.length = n + 1 ∧ (k, v) :: ts = (ψs.map QBF.tokens).flatten := by
+        obtain ⟨φ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one hl
+        exact ⟨ctor φ :: φs, by simpa using hl, by simp [htok, hts]⟩
+      have binary (ctor : QBF ℕ → QBF ℕ → QBF ℕ)
+          (htok : ∀ φ ψ, (ctor φ ψ).tokens = (k, v) :: φ.tokens ++ ψ.tokens)
+          (hl : φs.length = n + 2) :
+          ∃ ψs : List (QBF ℕ), ψs.length = n + 1 ∧ (k, v) :: ts = (ψs.map QBF.tokens).flatten := by
+        obtain ⟨φ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one hl
+        obtain ⟨ψ, φs, rfl⟩ := List.exists_cons_of_length_eq_add_one (by simpa using hl)
+        exact ⟨ctor φ ψ :: φs, by simpa using hl, by simp [htok, hts]⟩
+      cases k <;> simp only [arity, tokenOk, decide_eq_true_eq] at hlen hok
+      · exact ⟨.var v :: φs, by simpa using hlen, by simp [QBF.tokens, hts]⟩
+      · subst hok; exact ⟨.top :: φs, by simpa using hlen, by simp [QBF.tokens, hts]⟩
+      · subst hok; exact ⟨.bot :: φs, by simpa using hlen, by simp [QBF.tokens, hts]⟩
+      · subst hok; exact unary .not (fun _ => rfl) (by simpa using hlen)
+      · subst hok; exact binary .and (fun _ _ => rfl) (by simpa using hlen)
+      · subst hok; exact binary .or (fun _ _ => rfl) (by simpa using hlen)
+      · exact unary (.ex v) (fun _ => rfl) (by simpa using hlen)
+      · exact unary (.all v) (fun _ => rfl) (by simpa using hlen)
+    · rw [Bool.not_eq_true] at hok
+      have h1 := congrArg Prod.fst (hok ▸ h)
+      simp [foldl_wfStep_false] at h1
+
+/-- Whether a token list is the token list of a formula. -/
+def wellFormed (ts : List (QBF.Kind × ℕ)) : Bool := decide (ts.foldl wfStep (true, 1) = (true, 0))
+
+/-- `wellFormed ts` holds exactly when `ts` is the token list of a formula. -/
+theorem wellFormed_iff (ts : List (QBF.Kind × ℕ)) :
+    wellFormed ts = true ↔ ∃ φ : QBF ℕ, φ.tokens = ts := by
+  rw [wellFormed, decide_eq_true_iff, foldl_wfStep_eq_iff]
+  refine ⟨fun ⟨φs, hlen, hts⟩ => ?_, fun ⟨φ, hφ⟩ => ⟨[φ], rfl, by simp [hφ]⟩⟩
+  obtain ⟨φ, rfl⟩ := List.length_eq_one_iff.mp hlen
+  exact ⟨φ, by simpa using hts.symm⟩
 
 end TQBF
 

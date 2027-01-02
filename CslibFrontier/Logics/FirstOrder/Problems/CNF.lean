@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Encoding
 public import CslibFrontier.Logics.FirstOrder.Interpretation.Tagged
+public import CslibFrontier.Logics.FirstOrder.Vocabulary
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Tactic.FirstOrder.Simp
 

@@ -20,6 +20,7 @@ distinct from the observation-first `(·, v)` lemmas in `CslibFrontier.Probabili
 
 ## Main results
 
+* `Cslib.Probability.PMF.map_snd_apply`: second-marginal mass as a sum over the first coordinate.
 * `Cslib.Probability.PMF.map_map_eq_self`: `(p.map f).map g = p` whenever `g` is a left inverse of
   `f`.
 * `Cslib.Probability.PMF.map_map_eq_map`: `(p.map f).map g = p.map k` whenever `g ∘ f = k`
@@ -35,6 +36,12 @@ public section
 namespace Cslib.Probability.PMF
 
 variable {α β γ : Type*}
+
+/-- The second marginal is the sum of the corresponding joint slice. -/
+theorem map_snd_apply (joint : PMF (α × β)) (b : β) :
+    (joint.map Prod.snd) b = ∑' a, joint (a, b) := by
+  classical
+  simp only [PMF.map_apply, tsum_prod', tsum_ite_eq']
 
 /-- Mapping by `f` and then by a left inverse `g` recovers the original distribution. -/
 theorem map_map_eq_self (p : PMF α) {f : α → β} {g : β → α} (h : ∀ a, g (f a) = a) :

@@ -59,8 +59,9 @@ pp. 11–12), and Ajtai's hash-function reduction `SIS.collisionResistantForOn_a
 * `Cslib.Crypto.SIS.MR07.IncGDDBasisInput`, `Cslib.Crypto.SIS.MR07.IncGDDBasisInput.enc`:
   structured worst-case `IncGDD` input `(secParam, basisB, basisS, target, rSq)` without internal
   reduction schedules.
-* `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`: infinitely-often worst-case hardness of `SIVP_γ` on
-  full-rank integer lattice bases against uniform strict-PPT algorithms.
+* `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`: almost-everywhere worst-case hardness (no uniform
+  strict-PPT solver succeeds on all full-rank bases for infinitely many `κ`, i.e., `∀ᶠ κ, ∃ B`
+  hard; `SIVP_γ ∉ i.o.-BPP`) of `SIVP_γ` on full-rank integer lattice bases.
 * `Cslib.Crypto.SIS.MR07.mr07AjtaiParams`: concrete `Õ(n)` polytime compressing SIS parameter
   family.
 
@@ -226,7 +227,8 @@ integer lattice basis with probability at least `1 - (1 / 4) * 2 ^ (-κ)` for in
 Theorem 5.16 is formalized (not `GDD_γ` or `GapCRP_γ`; open under #6861); `P.β κ : ℕ` is an
 integer bound; instances are full-rank integer bases `B ∈ ℤ^{n×n}` rather than arbitrary rational
 bases; and `GIVPInput.enc` passes the security parameter `κ` in unary, so `IsPPTOn` grants time
-`poly(κ, |B|)` (matching `poly(|B|)` whenever `P.n κ` grows polynomially in `κ`). -/
+`poly(κ, |B|)` (matching `poly(|B|)` when `κ ≤ poly(P.n κ)`, i.e., `P.n κ` grows at least
+polynomially in `κ`; stronger assumption when `P.n κ` grows subpolynomially). -/
 theorem mr07GIVPReduction_solves_sivp_frequently {P : SISParams} {γ : ℕ → ℝ}
     (hP : MR07ParamPolyTime P)
     (hn : ∀ᶠ κ in atTop, 1 ≤ P.n κ)
@@ -271,16 +273,18 @@ solution on every full-rank integer basis `B ∈ ℤ^{n(κ) × n(κ)}` with prob
 for infinitely many `κ`.
 
 *Formal conventions and differences from [MicciancioRegev2007]:*
-* **Infinitely-often worst-case hardness:** ruling out solvers succeeding on all full-rank
-  `n(κ) × n(κ)` integer bases for infinitely many `κ` is the exact contrapositive matched to
-  asymptotic `Negligible` average-case advantage (`SISEll2`, `SIS`).
+* **Almost-everywhere worst-case hardness:** no uniform strict-PPT solver succeeds on all full-rank
+  `n(κ) × n(κ)` integer bases for infinitely many `κ` (i.e., `∀ᶠ κ, ∃ B` hard; `SIVP_γ ∉ i.o.-BPP`),
+  which is the exact contrapositive matched to asymptotic `Negligible` average-case advantage
+  (`SISEll2`, `SIS`).
 * **Integer lattice bases vs. rational bases:** instances are full-rank integer matrices
   `B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ` with `B.det ≠ 0` generating `intLattice B`, presented as
   row-major `IntTable`s via `RowTable.ofMatrix B`, rather than arbitrary rational bases.
 * **Uniform strict PPT with unary `κ` and BPP threshold `2 / 3`:** solvers satisfy
   `IsPPTOn GIVPInput.enc IntTable.enc`, which passes `κ` in unary alongside `IntTable.enc B`,
-  granting running time `poly(κ, |B|)`. This matches `poly(|B|)` when `n(κ)` grows polynomially
-  in `κ` (such as `n(κ) = κ + 1`), and is a stronger assumption when `n(κ)` grows subpolynomially.
+  granting running time `poly(κ, |B|)`. This matches `poly(|B|)` when `κ ≤ poly(n(κ))` (i.e.,
+  `n(κ)` grows at least polynomially in `κ`, such as `n(κ) = κ + 1`; stronger assumption when
+  `n(κ)` grows subpolynomially).
   Solvers must succeed with BPP probability at least `2 / 3`. The factor must be at least
   one eventually, excluding impossible approximation targets. -/
 @[expose] def WorstCaseSIVPHard (n : ℕ → ℕ) (γ : ℕ → ℝ) : Prop :=
@@ -520,8 +524,9 @@ worst-case hardness of `SIVP_γ` for any `γ(n) = ω(n log n)` implies collision
 *Scope and deviations:* inherits the `SIVP_γ`-branch, integer-`β`, and `WorstCaseSIVPHard`
 conventions of `collisionResistantForOn_ajtaiWordHash_of_worstCaseSIVPHard`; additionally,
 `mr07AjtaiParams` fixes one concrete compressing schedule (`β = Nat.sqrt m + 1 < √m · q^{n/m}`,
-below Lemma 5.2's existence threshold while `q^n < 2^m` still guarantees `0/1` pigeonhole
-solutions of norm `≤ √m ≤ β`) rather than quantifying `∀ m(n) = Θ(n log n), ∃ q`, does not
+below Lemma 5.2's existence threshold while `q^n < 2^m` still guarantees `{-1, 0, 1}` pigeonhole
+solutions (differences of colliding `{0, 1}^m` words) of norm `≤ √m ≤ β`) rather than quantifying
+`∀ m(n) = Θ(n log n), ∃ q`, does not
 separately register `SISEll2 mr07AjtaiParams` (which follows from `SISEll2_of_worstCaseSIVPHard`),
 and does not certify PPT key sampling for `ajtaiSetup` or polytime evaluation of `ajtaiWordHash`. -/
 theorem collisionResistantForOn_ajtaiWordHash_mr07AjtaiParams {γ : ℕ → ℝ}

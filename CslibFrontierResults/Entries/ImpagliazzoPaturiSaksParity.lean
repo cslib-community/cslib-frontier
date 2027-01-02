@@ -18,8 +18,8 @@ import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSa
 
 Registers Corollary 2, Theorem 1, Lemma 3.1, Lemma 2.1 with Corollary 1, and Lemma 5.2 of
 Impagliazzo, Paturi and Saks (1997). The variants of Corollary 4, the recursion of Theorem 3 and
-the ratio form of Lemma 6.1 are steps and are not registered; the faithful Corollary 4 is open
-(issue #16265).
+the ratio form of Lemma 6.1 are steps and are not registered; the faithful Corollary 4 is not
+formalized here.
 -/
 
 register_result "impagliazzo-paturi-saks-parity-wire-bound" where

@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Complexity
+import CslibFrontier.Computability.PCP.Approximation.UniqueGames.DictatorTest
 import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime
 import Mathlib.Tactic.NormNum
 meta import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime
@@ -185,5 +186,160 @@ example :
       ([[], [0, 0], [2], [2, 0, 0], [1], [1, 0], [1, 0, 2, 0], [1, 3, 0], [1, 0, 3],
         [1, 99, 5]].map fun ws => (decodeSolution 3 2 ws).isNone) = List.replicate 10 true := by
   decide
+
+section DictatorTestClients
+
+open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Complexity.CSP Cslib.Complexity.UniqueGames
+open Turing.MultiTapeTM
+
+private def dupXorConstraint : Constraint Bool ℕ := ⟨true, [0, 0]⟩
+
+private def distinctXorConstraint : Constraint Bool ℕ := ⟨true, [0, 1]⟩
+
+/-- Exercise 7.31 concrete checks: `tupleList`, `cloneCSP`, `dedupScopes`, mixed-arity well-formed
+distinctness, and `exists_optVal_lt_optVal_cloneCSP` plus distinct-scope equality and deletion
+bounds. -/
+example :
+    (tupleList [0, 1] 2).length = 4 ∧
+    (cloneCSP 2 2 [dupXorConstraint]).length = 4 ∧
+    (dedupScopes (cloneCSP 2 2 [dupXorConstraint])).length = 2 ∧
+    (∀ c ∈ dedupScopes (cloneCSP 2 2 [dupXorConstraint]), c.scope.Nodup) ∧
+    (∀ c ∈ dedupScopes (cloneCSP 3 3 [⟨true, [0]⟩, dupXorConstraint]), c.scope.Nodup) := by
+  decide
+
+example :
+    let F : CSP Bool ℕ := [distinctXorConstraint]
+    CSP.optVal paritySem (cloneCSP 2 3 F) = CSP.optVal paritySem F ∧
+    |CSP.optVal paritySem (dedupScopes (cloneCSP 2 3 F)) -
+      CSP.optVal paritySem (cloneCSP 2 3 F)| ≤ (2 : ℝ) * (2 - 1) / (2 * 3) ∧
+    |CSP.optVal paritySem (dedupScopes (cloneCSP 2 3 F)) -
+      CSP.optVal paritySem (cloneCSP 2 3 F)| ≤ (2 : ℝ) ^ 2 / 3 := by
+  refine ⟨?_, ?_, ?_⟩
+  · exact optVal_cloneCSP_eq_of_nodup paritySem (r := 2) (M := 3) (by decide)
+      (fun _ hc => by rcases List.mem_singleton.1 hc with rfl; decide)
+      (fun _ hc => by rcases List.mem_singleton.1 hc with rfl; decide)
+  · have h := abs_optVal_dedupScopes_cloneCSP_sub_le_half paritySem (r := 2) (M := 3)
+      (by decide) [distinctXorConstraint]
+    norm_num at h ⊢
+    exact h
+  · have h := abs_optVal_dedupScopes_cloneCSP_sub_le paritySem (r := 2) (M := 3)
+      (by decide) [distinctXorConstraint]
+    norm_num at h ⊢
+    exact h
+
+example :
+    |CSP.optVal paritySem (dedupScopes (cloneCSP 3 1 [distinctXorConstraint])) -
+      CSP.optVal paritySem (cloneCSP 3 1 [distinctXorConstraint])| ≤
+      (3 : ℝ) * (3 - 1) / (2 * 1) := by
+  have h := abs_optVal_dedupScopes_cloneCSP_sub_le_half paritySem (r := 3) (M := 1)
+    (by decide) [distinctXorConstraint]
+  norm_num at h ⊢
+  exact h
+
+/-- Concrete non-regular 3-vertex path `0 - 1 - 2` (degrees `1, 2, 1`) and all four branches of
+`ugReduceWithLoops`, plus `bipartiteCyclicUG` and `e3SatCSPToCNF`. -/
+private def pathUG2 : Graph (Fin 2 → Fin 2) :=
+  ⟨3, [⟨0, 1, id⟩, ⟨1, 2, fun i => i + 1⟩]⟩
+
+private def toyTest2 : CSP Bool (Fin 2 → Bool) :=
+  [⟨true, [fun i => decide (i.val = 0), fun i => decide (i.val = 1)]⟩]
+
+private def sampleLoopedUG : Graph (Fin 3 → Fin 3) :=
+  ⟨2, [⟨0, 0, id⟩, ⟨0, 0, fun i => i + 1⟩, ⟨0, 1, id⟩]⟩
+
+private def highSatLoopUG : Graph (Fin 2 → Fin 2) :=
+  ⟨2, [⟨0, 0, id⟩, ⟨0, 0, id⟩, ⟨0, 1, id⟩]⟩
+
+private def highUnsatLoopUG : Graph (Fin 2 → Fin 2) :=
+  ⟨2, [⟨0, 0, fun i => i + 1⟩, ⟨0, 0, fun i => i + 1⟩, ⟨0, 1, id⟩]⟩
+
+private def dummyNoCSP : CSP Bool ℕ := [⟨false, [99, 100]⟩]
+
+example :
+    (halfEdges (by decide : 0 < 2) pathUG2).length = 4 ∧
+    (activeVerts (by decide : 0 < 2) pathUG2).length = 3 ∧
+    (incEdges (by decide : 0 < 2) pathUG2 0).length = 1 ∧
+    (incEdges (by decide : 0 < 2) pathUG2 1).length = 2 ∧
+    (incEdges (by decide : 0 < 2) pathUG2 2).length = 1 ∧
+    (∀ c ∈ ugReduce toyTest2 2 1 2 (by decide : 0 < 2) pathUG2, c.scope.Nodup) ∧
+    ugReduceWithLoops toyTest2 2 1 2 4 4 (by decide : 0 < 2) dummyNoCSP ⟨1, []⟩ = [] ∧
+    ugReduceWithLoops toyTest2 2 1 2 4 4 (by decide : 0 < 2) dummyNoCSP highSatLoopUG = [] ∧
+    ugReduceWithLoops toyTest2 2 1 2 4 4 (by decide : 0 < 2) dummyNoCSP highUnsatLoopUG =
+      dummyNoCSP ∧
+    ugReduceWithLoops toyTest2 2 1 2 4 4 (by decide : 0 < 2) dummyNoCSP pathUG2 =
+      ugReduce toyTest2 2 1 2 (by decide : 0 < 2) pathUG2 ∧
+    (bipartiteCyclicUG 3).edges.length = 3 ∧
+    (loopEdges sampleLoopedUG).length = 2 ∧
+    (nonLoopEdges sampleLoopedUG).length = 1 ∧
+    optLoopCount sampleLoopedUG = 1 := by
+  decide
+
+example :
+    IsUniqueGame (bipartiteCyclicUG 4) ∧
+    (∀ e ∈ (bipartiteCyclicUG 4).edges, e.src ≠ e.dst) ∧
+    1 - ((bipartiteCyclicUG 4).toGraph permutationEval).unsatVal ≤ 1 / 4 := by
+  refine ⟨isUniqueGame_bipartiteCyclicUG 4, loopless_bipartiteCyclicUG 4, ?_⟩
+  simpa using one_sub_unsatVal_bipartiteCyclicUG_le (q₀ := 4) (by norm_num)
+
+private def sampleE3Sat : CSP (Fin 3 → Bool) ℕ :=
+  [⟨fun i => decide (i.val = 0), [0, 1, 2]⟩]
+
+example :
+    e3SatCSPToCNF sampleE3Sat = [[(0, true), (1, false), (2, false)]] ∧
+    (e3SatCSPToCNF sampleE3Sat).IsExactThreeDistinct := by
+  decide
+
+/-- Direct API client exercising Theorem 7.40 (`GapCSP_npHard_of_isDictatorVsNoNotables` and
+`P_eq_NP_of_isApproxAlg_of_isDictatorVsNoNotables`) on an arbitrary DvNN test. -/
+example {Rel : Type} {arity : Rel → ℕ} {sem : Rel → List Bool → Bool} {α β : ℝ}
+    {T : ∀ n : ℕ, CSP Rel (Fin n → Bool)} (hUGC : UniqueGamesConjecture)
+    (hT : IsDictatorVsNoNotables arity sem α β T) (encRel : Rel ↪ List Bool)
+    {δ : ℝ} (hδ : 0 < δ) (hgap : α + δ ≤ β - δ) :
+    PromiseProblem.NPHard (encCSP encRel encNat)
+      (GapCSP sem (fun F => F.WellFormed arity ∧ ∀ c ∈ F, c.scope.Nodup) (β - δ) (α + δ) hgap) :=
+  GapCSP_npHard_of_isDictatorVsNoNotables hUGC hT encRel hδ hgap
+
+example {Rel : Type} {arity : Rel → ℕ} {sem : Rel → List Bool → Bool} {α β : ℝ}
+    {T : ∀ n : ℕ, CSP Rel (Fin n → Bool)} (hUGC : UniqueGamesConjecture)
+    (hT : IsDictatorVsNoNotables arity sem α β T) (encRel : Rel ↪ List Bool)
+    {δ : ℝ} (hδ : 0 < δ) {A : CSP Rel ℕ → List (ℕ × Bool)}
+    (hA : IsApproxAlg sem encRel encBool false
+      (fun F => F.WellFormed arity ∧ ∀ c ∈ F, c.scope.Nodup) (α + δ) (β - δ) A) :
+    P encCNF = NP encCNF :=
+  P_eq_NP_of_isApproxAlg_of_isDictatorVsNoNotables hUGC hT encRel hδ hA encCNF
+
+/-- Clients exercising Corollary 7.43 (`GapMaxExactThreeSAT`) and Corollary 7.44
+(`GapExactThreeLin`), including the large-`δ` boundary `α + δ > β - δ`. -/
+example (hUGC : UniqueGamesConjecture) :
+    PromiseProblem.NPHard encCNF (GapMaxExactThreeSAT (31 / 32) (29 / 32)) ∧
+    PromiseProblem.NPHard (encCSP encBool encNat) (GapExactThreeLin (7 / 8) (5 / 8)) := by
+  have h1 := GapMaxExactThreeSAT_npHard_of_uniqueGamesConjecture hUGC (δ := 1 / 32)
+    (by norm_num) (by norm_num)
+  have h2 := GapExactThreeLin_npHard_of_uniqueGamesConjecture hUGC (δ := 1 / 8)
+    (by norm_num) (by norm_num)
+  norm_num at h1 h2
+  exact ⟨h1, h2⟩
+
+example (hUGC : UniqueGamesConjecture) (A : CSP (Fin 3 → Bool) ℕ → List (ℕ × Bool))
+    (hA : IsApproxAlg e3SatSem (encPi encBool) encBool false
+      (fun F => F.WellFormed e3SatArity ∧ ∀ c ∈ F, c.scope.Nodup) (9 / 8) (3 / 4) A) :
+    P encCNF = NP encCNF := by
+  have hA' : IsApproxAlg e3SatSem (encPi encBool) encBool false
+      (fun F => F.WellFormed e3SatArity ∧ ∀ c ∈ F, c.scope.Nodup)
+      (7 / 8 + 1 / 4) (1 - 1 / 4) A := by
+    convert hA using 1 <;> norm_num
+  exact P_eq_NP_of_isApproxAlg_e3Sat hUGC (by norm_num) hA' encCNF
+
+example (hUGC : UniqueGamesConjecture) (A : CSP Bool ℕ → List (ℕ × Bool))
+    (hA : IsApproxAlg paritySem encBool encBool false
+      (fun F => F.WellFormed e3LinArity ∧ ∀ c ∈ F, c.scope.Nodup) (3 / 4) (3 / 4) A) :
+    P encCNF = NP encCNF := by
+  have hA' : IsApproxAlg paritySem encBool encBool false
+      (fun F => F.WellFormed e3LinArity ∧ ∀ c ∈ F, c.scope.Nodup)
+      (1 / 2 + 1 / 4) (1 - 1 / 4) A := by
+    convert hA using 1 <;> norm_num
+  exact P_eq_NP_of_isApproxAlg_e3Lin hUGC (by norm_num) hA' encCNF
+
+end DictatorTestClients
 
 end CslibFrontierTests.UniqueGames

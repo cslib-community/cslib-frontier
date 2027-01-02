@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.Finset.CardFilter
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PrincipalMinorExpansion
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 
 /-!
 # Principal-minor rank characterization for symmetric matrices
@@ -244,12 +244,10 @@ theorem det_one_add_diag_pow_mul {R ι : Type*} [CommRing R] [Fintype ι] [Decid
     ∑ j : Fin L,
       (∑ S : Finset ι with ∑ i ∈ S, w i = j.val,
         (A.submatrix (Subtype.val : S → ι) Subtype.val).det) * x ^ j.val := by
-  let E : Matrix ι ι R := diagonal (fun i => x ^ w i) * A
-  rw [add_comm, show (E + 1).det = detRowAlternating (E.row + (1 : Matrix ι ι R).row) from rfl,
-    detRowAlternating.map_add_univ,
-    Finset.sum_congr rfl fun (S : Finset ι) _ =>
-      show detRowAlternating (S.piecewise E.row _) = _ from det_piecewise_one_eq_submatrix_det E S,
-    ← Finset.sum_fiberwise_of_maps_to (g := fun S : Finset ι =>
+  set E : Matrix ι ι R := diagonal (fun i => x ^ w i) * A
+  rw [add_comm, ← diagonal_one (n := ι) (α := R), det_add_diagonal_eq_sum_principal_minors]
+  simp only [Finset.prod_const_one, mul_one]
+  rw [← Finset.sum_fiberwise_of_maps_to (g := fun S : Finset ι =>
       (⟨∑ i ∈ S, w i, (sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _).trans_lt hw⟩ : Fin L))
       (fun _ _ => mem_univ _)]
   refine Finset.sum_congr rfl fun j _ => (Finset.sum_mul _ _ (x ^ j.val)).symm ▸

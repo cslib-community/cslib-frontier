@@ -56,6 +56,7 @@ most `(1 - δ)ᵏ` for every `k`, which gives inequality (11.33) (the book weake
 public section
 
 open MeasureTheory ProbabilityTheory Finset Real
+open Cslib.ForMathlib.MvPolynomial (multilinearEval)
 open scoped BigOperators NNReal
 
 namespace Cslib.BitString

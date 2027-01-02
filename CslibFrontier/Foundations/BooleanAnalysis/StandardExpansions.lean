@@ -87,6 +87,7 @@ Fourier degree classification of [O'Donnell, Exercise 1.10(c)][ODonnell2014]:
   `Cslib.BitString.fourierCoeff_bitVal_nae`, `Cslib.BitString.totalDegree_bitVal_equ`,
   `Cslib.BitString.totalDegree_bitVal_nae`
 * `Cslib.BitString.completeQuadratic_eq_decide_odd_card_pairs`,
+  `Cslib.BitString.completeQuadratic_eq_true_iff`,
   `Cslib.BitString.fourierCoeff_signVal_completeQuadratic`,
   `Cslib.BitString.abs_fourierCoeff_signVal_completeQuadratic_even`,
   `Cslib.BitString.fourierCoeff_signVal_completeQuadratic_odd_eq_zero`,
@@ -591,6 +592,13 @@ private theorem odd_choose2_iff (k : ℕ) : Odd (k * (k - 1) / 2) ↔ k % 4 = 2 
       rw [hmul, Nat.add_mul_div_left _ _ (by norm_num), Nat.odd_add,
         iff_true_intro (even_two_mul _), iff_true, Nat.add_mod_right]
       exact ih m (by omega)
+
+/-- `completeQuadratic n x = true` iff the Hamming weight `k = #{i : Fin n | x i = true}`
+satisfies `k % 4 ∈ {2, 3}` (equivalently `2 ≤ k % 4`). -/
+theorem completeQuadratic_eq_true_iff (n : ℕ) (x : BitString n) :
+    completeQuadratic n x = true ↔ 2 ≤ #{i : Fin n | x i = true} % 4 := by
+  rw [completeQuadratic_apply, decide_eq_true_eq, odd_choose2_iff]
+  omega
 
 private theorem signVal_completeQuadratic_eq_re (n : ℕ) (x : BitString n) :
     signVal (completeQuadratic n x) =

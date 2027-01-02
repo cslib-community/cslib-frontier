@@ -530,10 +530,10 @@ theorem linFlowVel_lipschitz {R : F → ℝ} (h : E → F) (w₀ : E) (α : ℝ)
 
 /-- Extract uniform derivative and Lipschitz bounds on `closedBall w₀ r` in a finite-dimensional
 domain from differentiability of `h` and local Lipschitzness of `fderiv ℝ h`. -/
-private theorem ball_bounds_of_locLip {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+theorem ball_bounds_of_locLip {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     [FiniteDimensional ℝ E] [NormedAddCommGroup F] [NormedSpace ℝ F]
     {h : E → F} (hh : Differentiable ℝ h) (hDh : LocallyLipschitz (fderiv ℝ h))
-    (w₀ : E) {r : ℝ} (hr : 0 ≤ r) :
+    (w₀ : E) (r : ℝ) :
     ∃ Lh LDh : ℝ, 0 ≤ Lh ∧ 0 ≤ LDh ∧
       (∀ x ∈ closedBall w₀ r, ‖fderiv ℝ h x‖ ≤ Lh) ∧
       (∀ x ∈ closedBall w₀ r, ∀ y ∈ closedBall w₀ r, ‖h x - h y‖ ≤ Lh * ‖x - y‖) ∧
@@ -541,13 +541,15 @@ private theorem ball_bounds_of_locLip {E F : Type*} [NormedAddCommGroup E] [Norm
         ‖fderiv ℝ h x - fderiv ℝ h y‖ ≤ LDh * ‖x - y‖) := by
   obtain ⟨K, hK⟩ := hDh.locallyLipschitzOn.exists_lipschitzOnWith_of_compact
     (isCompact_closedBall w₀ r)
-  let Lh : ℝ := ‖fderiv ℝ h w₀‖ + (K : ℝ) * r
+  let Lh : ℝ := ‖fderiv ℝ h w₀‖ + (K : ℝ) * max r 0
   have hDhlip : ∀ x ∈ closedBall w₀ r, ∀ y ∈ closedBall w₀ r,
       ‖fderiv ℝ h x - fderiv ℝ h y‖ ≤ (K : ℝ) * ‖x - y‖ := fun x hx y hy => by
     simpa [dist_eq_norm] using hK.dist_le_mul x hx y hy
   have hDhbdd : ∀ x ∈ closedBall w₀ r, ‖fderiv ℝ h x‖ ≤ Lh := fun x hx => by
+    have hr : 0 ≤ r := dist_nonneg.trans (mem_closedBall.mp hx)
     have hd := hDhlip x hx w₀ (mem_closedBall_self hr)
-    have hxr : ‖x - w₀‖ ≤ r := by simpa [dist_eq_norm] using mem_closedBall.mp hx
+    have hxr : ‖x - w₀‖ ≤ max r 0 :=
+      (by simpa [dist_eq_norm] using mem_closedBall.mp hx : ‖x - w₀‖ ≤ r).trans (le_max_left _ _)
     nlinarith [norm_le_norm_sub_add (fderiv ℝ h x) (fderiv ℝ h w₀), K.coe_nonneg]
   exact ⟨Lh, K, by positivity, K.coe_nonneg, hDhbdd,
     fun x hx y hy => (convex_closedBall w₀ r).norm_image_sub_le_of_norm_fderiv_le
@@ -640,7 +642,7 @@ theorem flow_existsUnique_Icc [FiniteDimensional ℝ E] {R : F → ℝ} {h : E �
   let r : ℝ := Real.sqrt (T * scaledObj R h α w₀) + 1
   have hr : 0 < r := by positivity
   obtain ⟨Lh, LDh, hLh, hLDh, hDhbdd, hhlip, hDhlip⟩ :=
-    ball_bounds_of_locLip hA.h_diff hA.h_fderiv_locLip w₀ hr.le
+    ball_bounds_of_locLip hA.h_diff hA.h_fderiv_locLip w₀ r
   obtain ⟨K, hK⟩ := flowVel_lipschitzOn_closedBall α hLh hLDh hhlip hDhbdd hDhlip hRlip
   have hF0 : 0 ≤ scaledObj R h α w₀ := mul_nonneg (inv_nonneg.mpr (sq_nonneg α)) (hA.R_nonneg _)
   have hconf : ∀ s ∈ Icc (0 : ℝ) T, ∀ w : ℝ → E, IsFlowOn R h w₀ α s w →
@@ -654,9 +656,8 @@ theorem flow_existsUnique_Icc [FiniteDimensional ℝ E] {R : F → ℝ} {h : E �
       fun s hs w hw0 hwd => hconf s hs w ⟨hw0, hwd⟩, fun w₁ w₂ hw₁ hw₂ => ?_⟩
   have hloc : ∀ R₀ : ℝ, ∃ K₀ : ℝ≥0, ∀ _t ∈ Icc (0 : ℝ) R₀,
       LipschitzOnWith K₀ (flowVel R h α) (closedBall (0 : E) R₀) := fun R₀ => by
-    have hR0 : 0 ≤ max R₀ 0 + ‖w₀‖ := by positivity
     obtain ⟨Lh', LDh', hLh', hLDh', hDhbdd', hhlip', hDhlip'⟩ :=
-      ball_bounds_of_locLip hA.h_diff hA.h_fderiv_locLip w₀ hR0
+      ball_bounds_of_locLip hA.h_diff hA.h_fderiv_locLip w₀ (max R₀ 0 + ‖w₀‖)
     obtain ⟨K₀, hK₀⟩ := flowVel_lipschitzOn_closedBall α hLh' hLDh' hhlip' hDhbdd' hDhlip' hRlip
     refine ⟨K₀, fun _ _ => hK₀.mono fun x hx => ?_⟩
     rw [mem_closedBall, dist_eq_norm]

@@ -195,12 +195,12 @@ section PolyTimeCerts
     ComputableInPolyTime (fun x => execModIdx (M x) (v x)) encIn encUnary := by
   polytime [execModIdx]
 
-@[local fun_prop] private lemma toeplitzMulList_poly {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop] private lemma toeplitzMulBits_poly {γ : Type} {encIn : γ ↪ List Bool}
     {L M : γ → ℕ} {a w : γ → List Bool}
     (hL : ComputableInPolyTime L encIn encUnary) (hM : ComputableInPolyTime M encIn encUnary)
     (ha : ComputableInPolyTime a encIn encBits) (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime (fun x => toeplitzMulList (L x) (M x) (a x) (w x)) encIn encBits := by
-  dsimp only [toeplitzMulList]
+    ComputableInPolyTime (fun x => toeplitzMulBits (L x) (M x) (a x) (w x)) encIn encBits := by
+  dsimp only [toeplitzMulBits]
   fun_prop
 
 @[local fun_prop] private lemma unpackARow_poly {γ : Type} {encIn : γ ↪ List Bool}
@@ -385,7 +385,7 @@ private lemma execMsg_comp_poly :
           (fam_Q_poly fam (by fun_prop) (witIdx_poly (by fun_prop) (by fun_prop)) (by fun_prop))
           (by fun_prop)))
       (ComputableInPolyTime.decide_eq'
-        (toeplitzMulList_poly (by fun_prop) (by fun_prop) (by fun_prop)
+        (toeplitzMulBits_poly (by fun_prop) (by fun_prop) (by fun_prop)
           (execEmbedIdxList_poly (by fun_prop) (by fun_prop)
             (witIdx_poly (by fun_prop) (by fun_prop)) (by fun_prop)))
         (by fun_prop)))

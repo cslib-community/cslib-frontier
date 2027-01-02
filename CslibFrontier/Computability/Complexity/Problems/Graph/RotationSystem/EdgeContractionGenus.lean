@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeContraction
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Differences
-import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FacePotential
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Lifting
-import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionGenus
 
 /-!
@@ -48,16 +46,8 @@ theorem exists_faceEven_extension_contractLastEdge {G : Graph} {u v : ℕ}
   let A : Perm (Option (Option (Dart (contractLastEdgeGraph G u v)))) := swap (some none) none
   let f := e.permCongr r.faceNext
   let g := A * f * A
-  let q := Perm.extendRemoveNone (removeNone g) p false
-  let P := Perm.extendRemoveNone g q false
-  have houter : P (g none) = P none := (Perm.extendRemoveNone_none g q false).symm
-  have hinner : P (g (some none)) = P (some none) :=
-    Perm.extendRemoveNone_extendRemoveNone_apply_some_none g p false false
-  have hold (a : Dart (contractLastEdgeGraph G u v)) : P (some (some a)) = p a := rfl
-  have hnext (a : Dart (contractLastEdgeGraph G u v)) :
-      P (g (some (some a))) = p ((r.contractLastEdge huv).faceNext a) := by
-    dsimp only [P, q]
-    rw [Perm.extendRemoveNone_extendRemoveNone_apply_some_some, r.faceNext_contractLastEdge huv]
+  obtain ⟨P, houter, hinner, hretained⟩ :=
+    exists_extend_facePotential hp g (r.faceNext_contractLastEdge huv)
   have hrestore (z : Option (Option (Dart (contractLastEdgeGraph G u v)))) :
       A (f z) = g (A z) := by
     simp only [g, Perm.coe_mul, Function.comp_apply, A, swap_apply_self]
@@ -87,8 +77,8 @@ theorem exists_faceEven_extension_contractLastEdge {G : Graph} {u v : ℕ}
     · rw [show A none = some none from swap_apply_right _ _, hinner, hyOuter, Bool.xor_self]
     · rw [show A (some none) = none from swap_apply_left _ _, houter, hyInner, Bool.xor_self]
     · rw [show A (some (some a)) = some (some a) from
-        swap_apply_of_ne_of_ne (by simp) (by simp), hnext, hold, hyOld]
-      exact hp a
+        swap_apply_of_ne_of_ne (by simp) (by simp), hyOld]
+      exact hretained a
   · change (if h : G.edges.length < (contractLastEdgeGraph G u v).edges.length then _ else false) =
       false
     rw [dite_eq_right (by simp [contractLastEdgeGraph, Graph.relabel])]

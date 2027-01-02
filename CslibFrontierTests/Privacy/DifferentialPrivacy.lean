@@ -1482,8 +1482,25 @@ example :
     norm_num at h1 h2 ⊢
     linarith
   refine ⟨isPrivatePACLearner_privateERM_of_fintype_vcDim hH hvc
-    (by norm_num) zero_le_one hm_uc hm_dp,
+    (by norm_num) (by norm_num) zero_le_one hm_uc hm_dp,
     privateERM_support_subset H hH 100000 1, by norm_num, by norm_num⟩
+
+/-- Negative excess-error or failure-probability parameters are rejected by `IsPrivatePACLearner`
+even for a constant learner whose output equals the sole concept `id`. -/
+example :
+    ¬ IsPrivatePACLearner (fun _ : LabeledSample Bool Bool 0 => PMF.pure id)
+      {id} Set.univ (-1) (1 / 2) 0 0 :=
+  fun h => (by norm_num : ¬ (0 : ℝ) ≤ -1) h.alpha_nonneg
+
+example :
+    ¬ IsPrivatePACLearner (fun _ : LabeledSample Bool Bool 0 => PMF.pure id)
+      {id} Set.univ (1 / 2) (-1) 0 0 :=
+  fun h => (by norm_num : ¬ (0 : ℝ) ≤ -1) h.beta_nonneg
+
+example :
+    ¬ IsPrivatePACLearner (fun _ : LabeledSample Bool Bool 0 => PMF.pure id)
+      {id} Set.univ (-1) (-1) 0 0 :=
+  fun h => (by norm_num : ¬ (0 : ℝ) ≤ -1) h.alpha_nonneg
 
 /-- Tightness witness for `pointwiseSensitivity_privateERMUtility`: flipping one label changes the
 utility score by exactly `1`. -/
@@ -1564,7 +1581,7 @@ example :
     linarith
   obtain ⟨hpac, hprop⟩ := isPrivatePACLearner_privateParityLearner_calibrated (ι := Fin 4)
     (t := 5) (m := 100) (α_err := 1 / 4) (β_conf := 1 / 10) (ε := 1)
-    (by norm_num) zero_le_one ht hm
+    (by norm_num) (by norm_num) zero_le_one ht hm
   exact ⟨hpac, hprop, by norm_num, by norm_num⟩
 
 end CslibFrontierTests.Privacy.PrivateParities

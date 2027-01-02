@@ -68,6 +68,8 @@ and [Burris and Sankappanavar][BurrisSankappanavar1981].
 * `Cslib.Logic.Polymorphism.IdemAlg.irredCongCover_spec`
 * `Cslib.Logic.Polymorphism.IdemAlg.IsDividingStep.comp_cong`
 * `Cslib.Logic.Polymorphism.IdemAlg.IsIrredCong.preimage_of_surjHom`
+* `Cslib.Logic.Polymorphism.IdemAlg.isIrredCong_of_preimage_surjHom`
+* `Cslib.Logic.Polymorphism.IdemAlg.mem_of_isIrredCong_eq_biInter`
 
 ## References
 
@@ -355,6 +357,79 @@ theorem IsIrredCong.preimage_of_surjHom {sig : AlgSig.{w}} {α : Type u} {β : T
     · right
       change ff ⁻¹' σ' = T
       rw [h, hpre_img hTs]
+
+/-- Pushing forward an irreducible congruence pullback along a surjective algebra homomorphism
+recovers irreducibility on the codomain (converse of `IsIrredCong.preimage_of_surjHom`; no
+finiteness needed). -/
+theorem isIrredCong_of_preimage_surjHom {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    {A : IdemAlg sig α} {A' : IdemAlg sig β} (f : α → β)
+    (hf : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → α),
+      f (A.op g x) = A'.op g (f ∘ x))
+    (hsurj : Function.Surjective f) {σ' : SetRel β β}
+    (hpre : A.IsIrredCong {p : α × α | (f p.1, f p.2) ∈ σ'}) :
+    A'.IsIrredCong σ' := by
+  have hσ'_eq : Equivalence (fun a b => (a, b) ∈ σ') :=
+    ⟨fun a => let ⟨c, hc⟩ := hsurj a; hc ▸ hpre.1.1.refl c,
+     fun {a b} h => let ⟨c₁, hc₁⟩ := hsurj a; let ⟨c₂, hc₂⟩ := hsurj b
+       hc₁ ▸ hc₂ ▸ hpre.1.1.symm (show (f c₁, f c₂) ∈ σ' by rwa [hc₁, hc₂]),
+     fun {a b d} h₁ h₂ =>
+       let ⟨c₁, hc₁⟩ := hsurj a; let ⟨c₂, hc₂⟩ := hsurj b; let ⟨c₃, hc₃⟩ := hsurj d
+       hc₁ ▸ hc₃ ▸ hpre.1.1.trans (show (f c₁, f c₂) ∈ σ' by rwa [hc₁, hc₂])
+         (show (f c₂, f c₃) ∈ σ' by rwa [hc₂, hc₃])⟩
+  have hσ'_sub : (A'.prod A').IsSubalg σ' := fun _ g x hx => by
+    choose c₁ hc₁ using fun i => hsurj (x i).1
+    choose c₂ hc₂ using fun i => hsurj (x i).2
+    have hmem : (f (A.op g c₁), f (A.op g c₂)) ∈ σ' :=
+      hpre.1.2.op_mem g (fun i => (c₁ i, c₂ i)) fun i => by
+        change (f (c₁ i), f (c₂ i)) ∈ σ'; rw [hc₁ i, hc₂ i]; exact hx i
+    change (A'.op g fun i => (x i).1, A'.op g fun i => (x i).2) ∈ σ'
+    simpa only [hf, Function.comp_def, hc₁, hc₂] using hmem
+  have hpre_sub {S : SetRel β β} (hS : (A'.prod A').IsSubalg S) :
+      (A.prod A).IsSubalg {q : α × α | (f q.1, f q.2) ∈ S} := fun _ g x hx => by
+    change (f (A.op g fun i => (x i).1), f (A.op g fun i => (x i).2)) ∈ S
+    rw [hf, hf]
+    exact hS.op_mem g (fun i => (f (x i).1, f (x i).2)) hx
+  have hpre_stab {S : SetRel β β} (hsS : IsStableRel σ' S) :
+      IsStableRel {q : α × α | (f q.1, f q.2) ∈ σ'} {q : α × α | (f q.1, f q.2) ∈ S} :=
+    fun _ _ _ _ h h1 h2 => hsS _ _ _ _ h h1 h2
+  have hof {S : SetRel β β}
+      (heq : {q : α × α | (f q.1, f q.2) ∈ σ'} = {q | (f q.1, f q.2) ∈ S}) :
+      σ' = S := Set.ext fun ⟨a, b⟩ => by
+    obtain ⟨c₁, rfl⟩ := hsurj a; obtain ⟨c₂, rfl⟩ := hsurj b
+    exact Set.ext_iff.mp heq (c₁, c₂)
+  refine ⟨⟨hσ'_eq, hσ'_sub⟩, fun hU => hpre.2.1 (Set.eq_univ_of_forall fun _ => hU ▸ trivial),
+    fun S T hS hT hsS hsT hST => (hpre.2.2 _ _ (hpre_sub hS) (hpre_sub hT) (hpre_stab hsS)
+      (hpre_stab hsT) (Set.ext fun q => Set.ext_iff.mp hST (f q.1, f q.2))).imp hof hof⟩
+
+/-- An irreducible congruence equal to a finite intersection of `ω`-stable binary subalgebras
+belongs to that finite set. -/
+theorem mem_of_isIrredCong_eq_biInter {sig : AlgSig.{w}} {α : Type*} {A : IdemAlg sig α}
+    {ω : SetRel α α} (hirr : A.IsIrredCong ω) (s : Finset (SetRel α α))
+    (hs : ∀ ξ ∈ s, (A.prod A).IsSubalg ξ ∧ IsStableRel ω ξ) (heq : ω = ⋂ ξ ∈ s, ξ) :
+    ω ∈ s := by
+  by_contra hnot
+  have hlt : ∀ t : Finset (SetRel α α),
+      (∀ ξ ∈ t, ((A.prod A).IsSubalg ξ ∧ IsStableRel ω ξ) ∧ ω ⊂ ξ) → ω ⊂ ⋂ ξ ∈ t, ξ :=
+    fun t => by
+      induction t using Finset.induction_on with
+      | empty =>
+        intro _
+        simpa only [Finset.notMem_empty, Set.iInter_of_empty, Set.iInter_univ] using
+          Set.ssubset_univ_iff.mpr hirr.2.1
+      | insert ξ t _ ih =>
+        intro ht
+        have h1 := ht ξ (Finset.mem_insert_self _ _)
+        have h2 := ih fun ζ hζ => ht ζ (Finset.mem_insert_of_mem hζ)
+        rw [Finset.set_biInter_insert]
+        refine lt_of_le_of_ne (Set.subset_inter h1.2.subset h2.subset) fun he => ?_
+        have hTs : (A.prod A).IsSubalg (⋂ ζ ∈ t, ζ) :=
+          isSubalg_iInter fun _ => isSubalg_iInter fun h => (ht _ (Finset.mem_insert_of_mem h)).1.1
+        have hTst : IsStableRel ω (⋂ ζ ∈ t, ζ) := fun _ _ _ _ hab ha hb =>
+          Set.mem_iInter₂.mpr fun ζ hζ =>
+            (ht ζ (Finset.mem_insert_of_mem hζ)).1.2 _ _ _ _ (Set.mem_iInter₂.mp hab ζ hζ) ha hb
+        exact (hirr.2.2 ξ _ h1.1.1 hTs h1.1.2 hTst he).elim h1.2.ne h2.ne
+  exact (hlt s fun ξ hξ => ⟨hs ξ hξ, lt_of_le_of_ne
+    (heq.le.trans (Set.biInter_subset_of_mem hξ)) fun h => hnot (h ▸ hξ)⟩).ne heq
 
 end
 

@@ -65,7 +65,8 @@ zero-RO-query, one-encryption-query majority-bit attack breaking the unsalted sc
   `P / (|Salt| * |K|) + 2 * ((q + 1) * T) / |K| + q.choose 2 / |N|`.
 * `Cslib.Crypto.AIROM.airom_saltedSymEncRealRand_le`,
   `Cslib.Crypto.AIROM.airom_saltedSymEncRealRand_le_sqrt`,
-  `Cslib.Crypto.AIROM.airom_saltedSymEncLR_le`: concrete `(S, T)`-`AI-ROM` bounds.
+  `Cslib.Crypto.AIROM.airom_saltedSymEncLR_le`,
+  `Cslib.Crypto.AIROM.airom_saltedSymEncLR_le_sqrt`: concrete `(S, T)`-`AI-ROM` bounds.
 * `Cslib.Crypto.AIROM.negligible_airom_saltedSymEncRealRand`,
   `Cslib.Crypto.AIROM.negligible_airom_saltedSymEncLR`: asymptotic IND$-CPA and IND-CPA security.
 * `Cslib.Crypto.AIROM.isQueryBounded_unsaltedSymEncMajAdversary`,
@@ -887,6 +888,32 @@ public theorem airom_saltedSymEncLR_le {S q T P : ℕ}
     (fun _ hB => isQueryBounded_saltedSymEncLRExp false hB)
     (fun _ hB => isQueryBounded_saltedSymEncLRExp true hB)
     A hA hP hslack fun O σ => bfrom_saltedSymEncLR_le O (A.online σ) (hA.online_bounded σ)
+
+/-- **Balanced Square-Root `AI-ROM` Left-vs-Right IND-CPA Bound.** -/
+public theorem airom_saltedSymEncLR_le_sqrt {S q T : ℕ}
+    (A : AIROMAdversary (Salt × K × N) (BitString mLen) S
+      (Salt × Option (State × N × BitString mLen))
+      (((BitString mLen × BitString mLen) × State) ⊕ Bool))
+    (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack) :
+    let T_exp : ℝ := (((q + 1) * T + q : ℕ) : ℝ)
+    let SK : ℝ := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)
+    (Game.advantage (saltedSymEncLRGame q false A) (saltedSymEncLRGame q true A) : ℝ) ≤
+      (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * T_exp / SK) +
+        1 / SK + 2 * (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
+        (q.choose 2 : ℝ) / (Fintype.card N : ℝ) + (2 : ℝ) ^ (-slack) := by
+  have h := airom_sqrt_of_exp_le
+    (adv := (Game.advantage (saltedSymEncLRGame q false A) (saltedSymEncLRGame q true A) : ℝ))
+    (SK := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ))
+    (num := ((S : ℝ) + slack) * (((q + 1) * T + q : ℕ) : ℝ))
+    (rest := 2 * (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
+      (q.choose 2 : ℝ) / (Fintype.card N : ℝ))
+    (slack := slack) (by positivity) (by positivity) fun P hP => by
+      have hp := airom_saltedSymEncLR_le (q := q) (P := P) A hA hP hslack
+      have harg : Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + q : ℕ) : ℝ) / (P : ℝ) =
+          Real.log 2 * (((S : ℝ) + slack) * (((q + 1) * T + q : ℕ) : ℝ)) / (P : ℝ) := by ring
+      rw [harg] at hp
+      linarith
+  linarith
 
 end MainBounds
 

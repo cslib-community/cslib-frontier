@@ -45,10 +45,10 @@ register_result "monotone-real-clique-coloring-lower-bound" where
     (t ≥ 1), and monRealDAG_clique_coloring_exp_lb_of_le extends this to every vertex count \
     n ≥ rpN 1 at rpK (rpT n) with n < 737280 * (Nat.log 2 n + 2) ^ 2 * rpR (rpT n) ^ 8, giving \
     2^{Ω((n / log² n)^{1/8})} for all sufficiently large n (weaker in exponent than Pudlák's \
-    1997 Alon–Boppana bound 2^{Ω((n / log n)^{1/3})}, which is not formalized here; tracked in \
-    #12269). eventually_lt_binCount_monRealDAG_cliqueColoring rules out every PolynomiallyBounded \
+    1997 Alon–Boppana bound 2^{Ω((n / log n)^{1/3})}, which is not formalized here). \
+    eventually_lt_binCount_monRealDAG_cliqueColoring rules out every PolynomiallyBounded \
     upper bound for all sufficiently large n (specializing to \
     not_exists_polynomiallyBounded_monRealDAG_cliqueColoring along rpN t), and \
     monRealDAG_clique_coloring_log_lb proves 2 ^ (m ^ 3) ≤ D.binCount at k = 4 * m ^ 2 + 1, \
     n = 2 ^ k (m ≥ 11). Cutting planes feasible interpolation and proof lower bounds live in \
-    separate modules (see #12269)."
+    separate modules."

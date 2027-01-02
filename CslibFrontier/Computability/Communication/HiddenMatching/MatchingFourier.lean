@@ -498,12 +498,11 @@ private theorem avg_partialMatching_sum_edgeVertices_card_eq {n m k : ℕ} (hkm 
     prob_exists_edgeVertices_eq hkm hmn S (mem_filter.mp hS).2]
 
 /-- **Expected degree-2 matching Fourier weight bound for `HM_n`**
-[BarYossefJayramKerenidis2004]: for `n ≥ 1` and any nonempty
+[BarYossefJayramKerenidis2004]: for `n ≥ 1` and any
 `A : Finset (BitString (2 * n))` with density `α` and `L = log α⁻¹`,
 `(1 / |PartialMatching n n|) * ∑ M, ∑ r, f̂_A({M.left r, M.right r})² ≤ (9 L² + 3) α² / (2n - 1)`.
 -/
-theorem hm_set_expect_edge_sq_le {n : ℕ} (hn : 1 ≤ n) (A : Finset (BitString (2 * n)))
-    (_hA : A.Nonempty) :
+theorem hm_set_expect_edge_sq_le {n : ℕ} (hn : 1 ≤ n) (A : Finset (BitString (2 * n))) :
     (Fintype.card (PartialMatching n n) : ℝ)⁻¹ *
       ∑ M : PartialMatching n n, ∑ r : Fin n,
         BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)

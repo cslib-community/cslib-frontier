@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
-public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
+import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -19,6 +19,8 @@ proves completeness of `Pigeon`, `EndOfLine`, `Leaf` and `LocalOpt` for `PPP`, `
 `PLS`, respectively, under `SearchReducible` across arbitrary encoded instance types.
 The reductions preserve vertex witnesses. Local-search costs are compiled as fixed-width binary
 words with leading zeros, preserving numerical values rather than merely the existence of optima.
+The companion `TFNP.Subclasses.CircuitFlip` module reduces this `LocalOpt` presentation to
+the single-bit neighborhood of Johnson, Papadimitriou, and Yannakakis's `FLIP`.
 
 ## Main results
 
@@ -138,11 +140,16 @@ theorem leafRel_searchReducible_Leaf {n : α → ℕ} {N₁ N₂ : α × List Bo
       hedge _ (hN₁_len a u hu), hedge _ (hN₂_len a u hu)]
   exact ⟨hu, by simpa only [hodd] using hw.2⟩
 
-private theorem exists_costCodes {n : α → ℕ} {C : α × List Bool → ℕ}
+/-- Compile polynomial-time natural-valued costs into circuits computing fixed-width binary
+words with the same numerical value. Both the output width and the circuit code are computable
+in polynomial time from the instance. -/
+theorem exists_uniformCostCircuitFamily {n : α → ℕ} {C : α × List Bool → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
     (hC : ComputableInPolyTime C (encProd enc encBits) encNat) :
-    ∃ code : α → CircuitCode, ComputableInPolyTime code enc encCode ∧
-      ∀ a u, u.length = n a → binaryValue (evalCircuitOutputs (code a) u) = C (a, u) := by
+    ∃ (m : α → ℕ) (circuits : (a : α) → Circuit signature (n a) (m a)),
+      ComputableInPolyTime m enc encUnary ∧
+      ComputableInPolyTime (fun a => (circuits a).code) enc encCode ∧
+      ∀ a u, u.length = n a → binaryValue (evalCircuitOutputs (circuits a).code u) = C (a, u) := by
   obtain ⟨m, hm, hbits⟩ := exists_length_bits_le hn hC
   have hword : ComputableInPolyTime
       (fun p : α × List Bool => binaryWord (m p.1) (C p)) (encProd enc encBits) encBits := by
@@ -154,9 +161,9 @@ private theorem exists_costCodes {n : α → ℕ} {C : α × List Bool → ℕ}
     have := hbits a u hu
     simp only [binaryWord, List.length_append, List.length_replicate, List.length_reverse]
     omega
-  obtain ⟨code, hcode, hsem⟩ := exists_uniformCircuitCodes hn hm
-    hword hword_len
-  refine ⟨code, hcode, fun a u hu => ?_⟩
+  obtain ⟨circuits, _, hcode, _, hsem⟩ :=
+    CircuitValue.exists_uniformCircuitFamily_exact hn hm hword hword_len
+  refine ⟨m, circuits, hm, hcode, fun a u hu => ?_⟩
   rw [hsem a u hu, binaryValue_binaryWord]
 
 /-- A uniform polynomial-time local-search family reduces to the canonical circuit problem.
@@ -168,13 +175,13 @@ theorem localOptRel_searchReducible_LocalOpt {n : α → ℕ}
     (hC : ComputableInPolyTime C (encProd enc encBits) encNat)
     (hlen : PreservesWidth n N) : SearchReducible enc encLocalOpt (localOptRel n N C) LocalOpt := by
   obtain ⟨cN, hcN, hNs⟩ := exists_endomorphismCodes hn hN hlen
-  obtain ⟨cC, hcC, hCs⟩ := exists_costCodes hn hC
+  obtain ⟨_, circuits, _, hcC, hCs⟩ := exists_uniformCostCircuitFamily hn hC
   apply SearchReducible.of_isTotalSearch isTotalSearch_LocalOpt
     ((hn.prod (hcN.prod hcC))) ((snd enc encBits))
   intro a u hw
   change u.length = n a ∧
-    binaryValue (evalCircuitOutputs (cC a) u) ≤
-      binaryValue (evalCircuitOutputs (cC a) (evalCircuitCode (n a) (cN a) u)) at hw
+    binaryValue (evalCircuitOutputs (circuits a).code u) ≤
+      binaryValue (evalCircuitOutputs (circuits a).code (evalCircuitCode (n a) (cN a) u)) at hw
   refine ⟨hw.1, ?_⟩
   simpa only [hNs a u hw.1, hCs a u hw.1, hCs a _ (hlen a u hw.1)] using hw.2
 

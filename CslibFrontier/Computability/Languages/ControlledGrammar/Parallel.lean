@@ -347,17 +347,17 @@ theorem isRussianParallel_of_isContextFree {L : _root_.Language T} (h : L.IsCont
 
 /-! ### Classical Indian parallel witness: `{a^(2^n)}` vs unconstrained `{a^k | k ≥ 1}` -/
 
-open Classical in
 /-- The classical two-rule grammar `S → S S`, `S → a` over terminal `a : T`
 [Dassow, Păun, and Salomaa][DassowPaunSalomaa1997]. Under Indian parallel semantics it
 generates `{a^(2^n) | n : ℕ}`; under unconstrained context-free semantics it generates all
 nonempty powers `{a^k | 0 < k}`. -/
-noncomputable abbrev powerOfTwoGrammar (a : T) : ContextFreeGrammar T where
+abbrev powerOfTwoGrammar [DecidableEq T] (a : T) : ContextFreeGrammar T where
   NT := Unit
   initial := ()
   rules := {⟨(), [.nonterminal (), .nonterminal ()]⟩, ⟨(), [.terminal a]⟩}
 
-private lemma powerOfTwoGrammar_indianParallel_inv (a : T) {x : List (Symbol T Unit)}
+private lemma powerOfTwoGrammar_indianParallel_inv [DecidableEq T] (a : T)
+    {x : List (Symbol T Unit)}
     (hder : (powerOfTwoGrammar a).IndianParallelDerives [.nonterminal ()] x) :
     (∃ n : ℕ, x = List.replicate (2 ^ n) (Symbol.nonterminal (T := T) ())) ∨
       (∃ n : ℕ, x = (List.replicate (2 ^ n) a).map (Symbol.terminal (N := Unit))) := by
@@ -378,7 +378,7 @@ private lemma powerOfTwoGrammar_indianParallel_inv (a : T) {x : List (Symbol T U
     · simp at hmem
 
 /-- Under Indian parallel derivations, `powerOfTwoGrammar a` generates `{a^(2^n) | n : ℕ}`. -/
-theorem powerOfTwoGrammar_indianParallelLanguage (a : T) :
+theorem powerOfTwoGrammar_indianParallelLanguage [DecidableEq T] (a : T) :
     (powerOfTwoGrammar a).indianParallelLanguage =
       {w | ∃ n : ℕ, w = List.replicate (2 ^ n) a} := by
   classical
@@ -414,12 +414,13 @@ theorem powerOfTwoGrammar_indianParallelLanguage (a : T) :
 
 /-- The language `{a^(2^n) | n : ℕ}` is Indian parallel (and hence Russian parallel). -/
 theorem isIndianParallel_powerOfTwo (a : T) :
-    IsIndianParallel {w : List T | ∃ n : ℕ, w = List.replicate (2 ^ n) a} :=
-  ⟨powerOfTwoGrammar a, powerOfTwoGrammar_indianParallelLanguage a⟩
+    IsIndianParallel {w : List T | ∃ n : ℕ, w = List.replicate (2 ^ n) a} := by
+  classical
+  exact ⟨powerOfTwoGrammar a, powerOfTwoGrammar_indianParallelLanguage a⟩
 
 /-- Under ordinary unconstrained context-free derivations, `powerOfTwoGrammar a` generates all
 nonempty powers `{a^k | 0 < k}`. -/
-theorem powerOfTwoGrammar_language (a : T) :
+theorem powerOfTwoGrammar_language [DecidableEq T] (a : T) :
     (powerOfTwoGrammar a).language = {w | ∃ k : ℕ, 0 < k ∧ w = List.replicate k a} := by
   classical
   ext w
@@ -501,18 +502,17 @@ theorem exists_isIndianParallel_not_isContextFree (a : T) :
 
 /-! ### The copy language `{ww}` (Example 2.11 of Dassow, Păun, and Salomaa) -/
 
-open Classical in
 /-- The Indian parallel grammar of [Dassow, Păun, and Salomaa, Example 2.11][DassowPaunSalomaa1997]
 over a finite set `Γ` of letters: nonterminals `S = false` and `A = true`, and rules `S → AA`,
 `A → cA`, and `A → c` for each `c ∈ Γ`. -/
-noncomputable abbrev copyGrammar (Γ : Finset T) : ContextFreeGrammar T where
+abbrev copyGrammar [DecidableEq T] (Γ : Finset T) : ContextFreeGrammar T where
   NT := Bool
   initial := false
   rules := insert ⟨false, [.nonterminal true, .nonterminal true]⟩
     (Γ.image (fun c => ⟨true, [.terminal c, .nonterminal true]⟩) ∪
       Γ.image (fun c => ⟨true, [.terminal c]⟩))
 
-private lemma mem_copyGrammar_rules {Γ : Finset T} {r : ContextFreeRule T Bool} :
+private lemma mem_copyGrammar_rules [DecidableEq T] {Γ : Finset T} {r : ContextFreeRule T Bool} :
     r ∈ (copyGrammar Γ).rules ↔ r = ⟨false, [.nonterminal true, .nonterminal true]⟩ ∨
       (∃ c ∈ Γ, r = ⟨true, [.terminal c, .nonterminal true]⟩) ∨
       ∃ c ∈ Γ, r = ⟨true, [.terminal c]⟩ := by
@@ -526,7 +526,7 @@ private lemma flatMap_map_terminal [DecidableEq (Symbol T Bool)] (u : List T) (n
   | nil => rfl
   | cons c u ih => simp [ih]
 
-private lemma copyGrammar_inv {Γ : Finset T} {x : List (Symbol T Bool)}
+private lemma copyGrammar_inv [DecidableEq T] {Γ : Finset T} {x : List (Symbol T Bool)}
     (hder : (copyGrammar Γ).IndianParallelDerives [.nonterminal false] x) :
     x = [.nonterminal false] ∨
       (∃ u : List T, (∀ c ∈ u, c ∈ Γ) ∧
@@ -560,7 +560,7 @@ private lemma copyGrammar_inv {Γ : Finset T} {x : List (Symbol T Bool)}
 Example 2.11][DassowPaunSalomaa1997]): `copyGrammar Γ` generates `{ww | w ∈ Γ⁺}` under Indian
 parallel derivations. The Handbook writes `{ww | w ∈ {a, b}*}`, but the empty word is not
 generated, because the nonterminal `A` has no erasing rule. -/
-theorem copyGrammar_indianParallelLanguage (Γ : Finset T) :
+theorem copyGrammar_indianParallelLanguage [DecidableEq T] (Γ : Finset T) :
     (copyGrammar Γ).indianParallelLanguage =
       {w | ∃ u : List T, u ≠ [] ∧ (∀ c ∈ u, c ∈ Γ) ∧ w = u ++ u} := by
   classical
@@ -605,7 +605,8 @@ theorem copyGrammar_indianParallelLanguage (Γ : Finset T) :
 
 /-- The copy language `{ww | w ∈ Γ⁺}` is Indian parallel. -/
 theorem isIndianParallel_copy (Γ : Finset T) :
-    IsIndianParallel {w : List T | ∃ u : List T, u ≠ [] ∧ (∀ c ∈ u, c ∈ Γ) ∧ w = u ++ u} :=
-  ⟨copyGrammar Γ, copyGrammar_indianParallelLanguage Γ⟩
+    IsIndianParallel {w : List T | ∃ u : List T, u ≠ [] ∧ (∀ c ∈ u, c ∈ Γ) ∧ w = u ++ u} := by
+  classical
+  exact ⟨copyGrammar Γ, copyGrammar_indianParallelLanguage Γ⟩
 
 end Cslib.Language

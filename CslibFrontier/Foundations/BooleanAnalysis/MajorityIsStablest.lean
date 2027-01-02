@@ -92,6 +92,7 @@ universe u
 namespace Cslib.BitString
 
 open Finset MeasureTheory ProbabilityTheory Real Set
+open Cslib.ForMathlib.MvPolynomial (multilinearEval multilinearEval_def)
 open Cslib.ForMathlib.Fintype (expect_mem_Icc)
 open Cslib.ForMathlib.ProbabilityTheory (gaussianNoiseStability_le_gaussianQuadrant)
 open scoped BigOperators NNReal

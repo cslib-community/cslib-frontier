@@ -47,15 +47,17 @@ preprocessing table-lookup attack and concrete separation witness from
   `Cslib.Crypto.AIROM.bfrom_saltedVrf_le_forge`,
   `Cslib.Crypto.AIROM.bfrom_saltedVrf_le_forge_of_injective`: concrete `(P, T)`-`BF-ROM` adaptive
   pseudorandomness reductions to proof-hitting and publicly verifiable proof extraction.
-* `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_pkProb`, `Cslib.Crypto.AIROM.airom_saltedVrf_le`,
-  `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_injective`,
-  `Cslib.Crypto.AIROM.airom_saltedVrf_le_forge`,
-  `Cslib.Crypto.AIROM.airom_saltedVrf_le_forge_of_injective`: concrete `(S, T)`-`AI-ROM` bounds.
-* `Cslib.Crypto.AIROM.negligible_airom_saltedVrf`,
-  `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_injective`,
+* `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_pkProb_of_hit_le`,
+  `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_hit_le`,
+  `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_injective_of_hit_le`,
+  `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_forge_le`,
+  `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_forge_le_of_injective`: conditional concrete
+  `(S, T)`-`AI-ROM` reduction steps (standalone computational security remains open).
+* `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_hit_le`,
+  `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_injective_of_hit_le`,
   `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_forge`,
-  `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_forge_injective`: asymptotic `AI-ROM`
-  adaptive pseudorandomness theorems.
+  `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_forge_injective`: conditional asymptotic
+  `AI-ROM` adaptive pseudorandomness reduction lifts.
 * `Cslib.Crypto.AIROM.advantage_unsaltedVrfTableAdversary_eq`,
   `Cslib.Crypto.AIROM.salted_vs_unsalted_vrf_separation`: unsalted preprocessing attack and
   concrete salted-vs-unsalted separation (`3 / 4` vs `< 1 / 4`).

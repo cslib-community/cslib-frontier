@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Randomized
+import CslibFrontier.Computability.Communication.Protocol.Depth
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -24,6 +25,18 @@ Constructs the `(k + 1)`-bit one-sided public-coin equality hash protocol `eqHas
 protocol for `equality` on a type with at least two elements needs at least `2` bits for every
 error `ε < 1 / 2`, giving the exact value `R^{pub}_{1/3}(EQ) = 2`.
 
+Why does the second bit count? The transcript determines a shared answer. With probability
+`1 / 3`, both players answer unequal without sending anything. Otherwise Alice sends one bit
+from a public random hash and Bob announces whether it matches his own. A private comparison
+by Bob would leave Alice without the answer. Equal inputs fail only in the first case, and
+unequal inputs collide half the time in the second, giving error `1 / 3` either way.
+
+Fix the public coins. With at most one bit the output depends on at most one input
+(`Protocol.run_eq_left_or_right_of_depth_le_one`). On the four pairs from two distinct values,
+each row and each column contains one equal and one unequal pair. A protocol constant along
+rows or along columns therefore makes two mistakes. Averaging over the coins leaves some pair
+with error at least `1 / 2`.
+
 ## Main definitions
 
 * `Cslib.Communication.eqHashProtocol`, `Cslib.Communication.eqHashPublicCoin`: `(k + 1)`-bit
@@ -33,6 +46,8 @@ error `ε < 1 / 2`, giving the exact value `R^{pub}_{1/3}(EQ) = 2`.
 
 ## Main results
 
+* `Cslib.Communication.eqHashPublicCoin_errorProb_self`: zero error of `eqHashPublicCoin` on equal
+  inputs (one-sided completeness).
 * `Cslib.Communication.PublicCoin.ecomplexityFun_equality_two_pow_le`,
   `Cslib.Communication.PublicCoin.ecomplexityFun_equality_one_third_le`,
   `Cslib.Communication.PublicCoin.two_le_ecomplexityFun_equality`,
@@ -164,8 +179,11 @@ theorem eqHashPublicCoin_solves [Fintype X] [DecidableEq X] (k : ℕ) :
     field_simp
     linarith
 
-/-- **Public-coin one-sided upper bound for `equality`**: for any finite type `X` and `k : ℕ`,
-`equality` has a `(k + 1)`-bit public-coin protocol with one-sided error `1 / 2 ^ k`. -/
+/-- **Public-coin `(k + 1)`-bit upper bound for `equality`**: for any finite type `X` and
+`k : ℕ`, the two-sided public-coin communication complexity `PublicCoin.ecomplexityFun` of
+`equality` at error `1 / 2 ^ k` is at most `k + 1`. The witnessing protocol `eqHashPublicCoin X k`
+additionally has one-sided error (zero error on equal inputs; see
+`eqHashPublicCoin_errorProb_self`). -/
 theorem PublicCoin.ecomplexityFun_equality_two_pow_le [Finite X] [DecidableEq X] (k : ℕ) :
     PublicCoin.ecomplexityFun (1 / (2 : ℝ) ^ k) (equality : X → X → Bool) ≤ k + 1 := by
   have := Fintype.ofFinite X
@@ -180,15 +198,15 @@ theorem eqTwoBitPublicCoin_depth_le [Fintype X] [DecidableEq X] :
   · simp only [h0, ↓reduceIte]
     exact Nat.cast_le.2 (depth_eqHashProtocol_le (k := 1) fun _ => p.2)
 
-theorem eqTwoBitPublicCoin_solves [Fintype X] [DecidableEq X] :
-    (eqTwoBitPublicCoin X).Solves (1 / 3)
-      (fun x y z => equality x y = z) Set.univ Set.univ := by
+private theorem eqTwoBitPublicCoin_errorProb [Fintype X] [DecidableEq X] (x y : X) :
+    (eqTwoBitPublicCoin X).errorProb (fun x y z => equality x y = z) x y = 1 / 3 := by
   classical
-  intro x _ y _
   rw [PublicCoin.errorProb, eqTwoBitPublicCoin, PMF.errorProb, PMF.toOuterMeasure_map_apply,
     PMF.toOuterMeasure_uniformOfFintype_toReal, Fintype.card_prod, Fintype.card_fin]
   set N : ℕ := Fintype.card (X → Bool)
-  have hNpos : (0 : ℝ) < N := by dsimp only [N]; positivity
+  have hNpos : (0 : ℝ) < N := by
+    dsimp only [N]
+    positivity
   have hcard : #(univ.filter fun p : Fin 3 × (X → Bool) =>
       p ∈ (fun p : Fin 3 × (X → Bool) =>
         if p.1 = 0 then Protocol.output false else eqHashProtocol (k := 1) fun _ => p.2) ⁻¹'
@@ -200,20 +218,26 @@ theorem eqTwoBitPublicCoin_solves [Fintype X] [DecidableEq X] :
             if p.1 = 0 then Protocol.output false else eqHashProtocol (k := 1) fun _ => p.2) ⁻¹'
               {q : Protocol X X Bool | ¬equality x x = q.run x x}) =
           ({0} : Finset (Fin 3)) ×ˢ (univ : Finset (X → Bool)) := by
-        ext ⟨t, h⟩; fin_cases t <;> simp [equality]
+        ext ⟨t, h⟩
+        fin_cases t <;> simp [equality]
       rw [hset, card_product, card_singleton, card_univ, one_mul]
     · have hset : (univ.filter fun p : Fin 3 × (X → Bool) =>
           p ∈ (fun p : Fin 3 × (X → Bool) =>
             if p.1 = 0 then Protocol.output false else eqHashProtocol (k := 1) fun _ => p.2) ⁻¹'
               {q : Protocol X X Bool | ¬equality x y = q.run x y}) =
           ({1, 2} : Finset (Fin 3)) ×ˢ (univ.filter fun h : X → Bool => h x = h y) := by
-        ext ⟨t, h⟩; fin_cases t <;> simp [equality, hxy]
+        ext ⟨t, h⟩
+        fin_cases t <;> simp [equality, hxy]
       rw [hset, card_product, card_pair (by decide)]
       exact two_mul_card_hash_eq hxy
   rw [hcard]
   push_cast
   field_simp
-  rfl
+
+theorem eqTwoBitPublicCoin_solves [Fintype X] [DecidableEq X] :
+    (eqTwoBitPublicCoin X).Solves (1 / 3)
+      (fun x y z => equality x y = z) Set.univ Set.univ := fun x _ y _ =>
+  (eqTwoBitPublicCoin_errorProb x y).le
 
 /-- **Public-coin `2`-bit upper bound at error `1 / 3`**: `R^{pub}_{1/3}(EQ) ≤ 2` on every finite
 type `X`. -/
@@ -223,53 +247,21 @@ theorem PublicCoin.ecomplexityFun_equality_one_third_le [Finite X] [DecidableEq 
   exact (PublicCoin.ecomplexity_le_depth (eqTwoBitPublicCoin_solves (X := X))).trans
     (eqTwoBitPublicCoin_depth_le (X := X))
 
-private theorem depth_le_one_eq_const_left_or_right {Y Z : Type*} (p : Protocol X Y Z)
-    (hd : p.depth ≤ 1) :
-    (∀ x y₁ y₂, p.run x y₁ = p.run x y₂) ∨ (∀ x₁ x₂ y, p.run x₁ y = p.run x₂ y) := by
-  match p with
-  | .output _ => exact Or.inl fun _ _ _ => rfl
-  | .alice _ (.output _) (.output _) => exact Or.inl fun _ _ _ => by simp
-  | .bob _ (.output _) (.output _) => exact Or.inr fun _ _ _ => by simp
-  | .alice _ (.alice ..) _ | .alice _ (.bob ..) _ | .alice _ _ (.alice ..) | .alice _ _ (.bob ..)
-  | .bob _ (.alice ..) _ | .bob _ (.bob ..) _ | .bob _ _ (.alice ..) | .bob _ _ (.bob ..) =>
-    simp at hd
-
 private theorem two_le_card_err_of_ignore_second [DecidableEq X] {a b : X} (hab : a ≠ b)
-    (g : X → X → Bool) (hconst : ∀ x y₁ y₂, g x y₁ = g x y₂) :
+    (g : X → Bool) :
     let fpair : Bool × Bool → X × X := fun q => (if q.1 then a else b, if q.2 then a else b)
-    2 ≤ #{q : Bool × Bool | ¬equality (fpair q).1 (fpair q).2 = g (fpair q).1 (fpair q).2} := by
+    2 ≤ #{q : Bool × Bool | ¬equality (fpair q).1 (fpair q).2 = g (fpair q).1} := by
   intro fpair
-  set S : Finset (Bool × Bool) := univ.filter fun q : Bool × Bool =>
-    ¬equality (fpair q).1 (fpair q).2 = g (fpair q).1 (fpair q).2
-  have h1 := hconst a a b
-  have h2 := hconst b a b
-  have hmem1 : (true, true) ∈ S ∨ (true, false) ∈ S := by
-    by_cases ha : g a a = true
-    · right
-      refine mem_filter.2 ⟨mem_univ _, ?_⟩
-      dsimp only [fpair]
-      simp only [↓reduceIte, Bool.false_eq_true, ← h1, ha, equality, hab, decide_false,
-        not_false_eq_true]
-    · left
-      refine mem_filter.2 ⟨mem_univ _, ?_⟩
-      dsimp only [fpair]
-      simp only [↓reduceIte, equality, decide_true, Bool.true_eq]
-      exact ha
-  have hmem2 : (false, false) ∈ S ∨ (false, true) ∈ S := by
-    by_cases hb : g b b = true
-    · right
-      refine mem_filter.2 ⟨mem_univ _, ?_⟩
-      dsimp only [fpair]
-      simp only [↓reduceIte, Bool.false_eq_true, h2, hb, equality, hab.symm, decide_false,
-        not_false_eq_true]
-    · left
-      refine mem_filter.2 ⟨mem_univ _, ?_⟩
-      dsimp only [fpair]
-      simp only [Bool.false_eq_true, ↓reduceIte, equality, decide_true, Bool.true_eq]
-      exact hb
-  rcases hmem1 with h1' | h1' <;> rcases hmem2 with h2' | h2' <;>
-    exact (card_pair (by decide)).symm.trans_le
-      (card_le_card (insert_subset h1' (singleton_subset_iff.2 h2')))
+  let S := univ.filter fun q : Bool × Bool => ¬equality (fpair q).1 (fpair q).2 = g (fpair q).1
+  -- In each row choose the column whose equality label is the opposite of the answer.
+  have ha : (true, !g a) ∈ S := by
+    refine mem_filter.2 ⟨mem_univ _, ?_⟩
+    cases h : g a <;> simp [fpair, equality, h, hab]
+  have hb : (false, g b) ∈ S := by
+    refine mem_filter.2 ⟨mem_univ _, ?_⟩
+    cases h : g b <;> simp [fpair, equality, h, hab.symm]
+  exact (card_pair (by simp : (true, !g a) ≠ (false, g b))).symm.trans_le
+    (card_le_card (insert_subset ha (singleton_subset_iff.2 hb)))
 
 /-- **Public-coin lower bound for `equality`**: for any finite type `X` with at least two elements
 and any error `ε < 1 / 2`, every public-coin protocol computing `equality` needs at least `2`
@@ -294,20 +286,12 @@ theorem PublicCoin.two_le_ecomplexityFun_equality [Fintype X] [DecidableEq X]
     set S : Finset (Bool × Bool) := univ.filter fun q : Bool × Bool =>
       ¬equality (fpair q).1 (fpair q).2 = p.run (fpair q).1 (fpair q).2
     have hcount : 2 ≤ #S := by
-      rcases depth_le_one_eq_const_left_or_right p hd with hL | hR
-      · exact two_le_card_err_of_ignore_second hab p.run hL
-      · have hswap := two_le_card_err_of_ignore_second hab (fun x y => p.run y x)
-          (fun x y₁ y₂ => hR y₁ y₂ x)
-        have hbij : #{q : Bool × Bool |
-              ¬equality (fpair q).1 (fpair q).2 = p.run (fpair q).2 (fpair q).1} = #S := by
-          refine Finset.card_bij (fun q _ => (q.2, q.1)) (fun q hq => ?_)
-            (fun q₁ _ q₂ _ h => Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h))
-            (fun q hq => ⟨(q.2, q.1), ?_, rfl⟩)
-          · simp only [S, mem_filter, mem_univ, true_and, fpair] at hq ⊢
-            simpa only [equality, eq_comm] using hq
-          · simp only [S, mem_filter, mem_univ, true_and, fpair] at hq ⊢
-            simpa only [equality, eq_comm] using hq
-        exact hbij ▸ hswap
+      rcases Protocol.run_eq_left_or_right_of_depth_le_one hd with ⟨f, hf⟩ | ⟨g, hg⟩
+      · simpa only [S, hf] using two_le_card_err_of_ignore_second hab f
+      · refine (two_le_card_err_of_ignore_second hab g).trans_eq ?_
+        exact card_equiv (Equiv.prodComm _ _) fun ⟨i, j⟩ => by
+          simp only [S, hg, mem_filter, mem_univ, true_and, Equiv.prodComm_apply,
+            Prod.swap_prod_mk, fpair, equality, eq_comm]
     have hfilt : (univ.filter fun q : Bool × Bool =>
         q ∈ fpair ⁻¹' {xy : X × X | ¬equality xy.1 xy.2 = p.run xy.1 xy.2}) = S := by
       ext q
@@ -325,6 +309,93 @@ theorem PublicCoin.ecomplexityFun_equality_one_third [Fintype X] [DecidableEq X]
     PublicCoin.ecomplexityFun (1 / 3) (equality : X → X → Bool) = 2 :=
   le_antisymm PublicCoin.ecomplexityFun_equality_one_third_le
     (PublicCoin.two_le_ecomplexityFun_equality hX (by norm_num))
+
+/-- Positive witness: `eqHashPublicCoin Bool 1` has zero error on equal inputs `(true, true)`,
+error at most `1 / 2` on unequal inputs `(true, false)`, and depth at most `2`, while
+`PublicCoin.ecomplexityFun_equality_two_pow_le` bounds two-sided complexity by `2`. -/
+private example :
+    (eqHashPublicCoin Bool 1).errorProb (fun x y z => equality x y = z) true true = 0 ∧
+    (eqHashPublicCoin Bool 1).errorProb (fun x y z => equality x y = z) true false ≤ 1 / 2 ∧
+    (eqHashPublicCoin Bool 1).depth ≤ 2 ∧
+    PublicCoin.ecomplexityFun (1 / (2 : ℝ) ^ 1) (equality : Bool → Bool → Bool) ≤ 2 := by
+  refine ⟨eqHashPublicCoin_errorProb_self 1 true, ?_, eqHashPublicCoin_depth_le 1,
+    PublicCoin.ecomplexityFun_equality_two_pow_le 1⟩
+  simpa using eqHashPublicCoin_solves (X := Bool) 1 true trivial false trivial
+
+/-- Negative witness for two-sided vs. one-sided error at `k = 1`: `eqTwoBitPublicCoin Bool`
+satisfies `Solves (1 / 2 ^ 1)` with depth `≤ 2` yet errs with probability `1 / 3` on `(true, true)`,
+and the 0-bit blind fair coin already achieves `PublicCoin.ecomplexityFun (1 / 2 ^ 1) equality = 0`.
+-/
+private example :
+    (eqTwoBitPublicCoin Bool).errorProb (fun x y z => equality x y = z) true true = 1 / 3 ∧
+    (eqTwoBitPublicCoin Bool).Solves (1 / (2 : ℝ) ^ 1)
+      (fun x y z => equality x y = z) Set.univ Set.univ ∧
+    PublicCoin.ecomplexityFun (1 / (2 : ℝ) ^ 1) (equality : Bool → Bool → Bool) = 0 := by
+  classical
+  refine ⟨eqTwoBitPublicCoin_errorProb true true,
+    (eqTwoBitPublicCoin_solves (X := Bool)).mono (by norm_num) subset_rfl subset_rfl, ?_⟩
+  let μ₀ : PublicCoin Bool Bool Bool := (PMF.uniformOfFintype Bool).map Protocol.output
+  have hsol : μ₀.Solves (1 / (2 : ℝ) ^ 1) (fun x y z => equality x y = z) Set.univ Set.univ := by
+    intro x _ y _
+    dsimp only [μ₀]
+    rw [PublicCoin.errorProb, PMF.errorProb, PMF.toOuterMeasure_map_apply,
+      PMF.toOuterMeasure_uniformOfFintype_toReal, Fintype.card_bool]
+    have hset : (univ.filter fun b : Bool =>
+        b ∈ Protocol.output ⁻¹'
+          {p : Protocol Bool Bool Bool | ¬equality x y = p.run x y}) = {!equality x y} := by
+      ext b
+      cases x <;> cases y <;> cases b <;> simp [equality]
+    rw [hset, card_singleton]
+    norm_num
+  have hd : μ₀.depth ≤ 0 :=
+    PMF.maxCost_map_le_of_le Protocol.depth Protocol.output _ fun _ _ => le_rfl
+  exact le_antisymm ((PublicCoin.ecomplexity_le_depth hsol).trans hd) zero_le
+
+/-- Negative witness for one-sided depth `≤ 1` on `Bool`: unlike two-sided `ecomplexityFun`, any
+depth-`≤ 1` public-coin protocol with zero error on equal inputs errs with probability `1` on
+`(true, false)`. -/
+private example (μ : PublicCoin Bool Bool Bool) (hdepth : μ.depth ≤ 1)
+    (hself : ∀ x, μ.errorProb (fun x y z => equality x y = z) x x = 0) :
+    μ.errorProb (fun x y z => equality x y = z) true false = 1 := by
+  classical
+  have hsupp_run (x : Bool) {p : Protocol Bool Bool Bool} (hp : p ∈ μ.support) :
+      p.run x x = true := by
+    by_contra hne
+    have herr := hself x
+    rw [PublicCoin.errorProb, PMF.errorProb] at herr
+    let S : Set (Protocol Bool Bool Bool) := {q | ¬equality x x = q.run x x}
+    have hmem : p ∈ S := by
+      simpa [S, equality] using fun h : true = p.run x x => hne h.symm
+    have hle : μ p ≤ μ.toOuterMeasure S := by
+      rw [PMF.toOuterMeasure_apply, ← Set.indicator_of_mem hmem μ]
+      exact le_tsum _ p
+    have htop : μ.toOuterMeasure S ≠ ⊤ :=
+      ne_top_of_le_ne_top ENNReal.one_ne_top (by
+        rw [PMF.toOuterMeasure_apply, ← μ.tsum_coe]
+        exact tsum_le_tsum fun q => Set.indicator_le_self _ μ q)
+    have hpos : (0 : ℝ) < (μ p).toReal :=
+      ENNReal.toReal_pos ((PMF.mem_support_iff ..).mp hp) (PMF.apply_ne_top _ _)
+    have hto : (μ p).toReal ≤ (μ.toOuterMeasure S).toReal := ENNReal.toReal_mono htop hle
+    linarith
+  let E : Set (Protocol Bool Bool Bool) := {q | ¬equality true false = q.run true false}
+  have htf : ∀ p ∈ μ.support, p ∈ E := by
+    intro p hp
+    have hp_d : p.depth ≤ 1 := by
+      exact_mod_cast (PublicCoin.depth_le_depth hp).trans hdepth
+    have hrun : p.run true false = true := by
+      rcases Protocol.run_eq_left_or_right_of_depth_le_one hp_d with ⟨_, hf⟩ | ⟨_, hg⟩
+      · simpa only [hf] using hsupp_run true hp
+      · simpa only [hg] using hsupp_run false hp
+    simp [E, equality, hrun]
+  rw [PublicCoin.errorProb, PMF.errorProb, PMF.toOuterMeasure_apply]
+  have htsum : ∑' p, E.indicator μ p = 1 := by
+    rw [← μ.tsum_coe]
+    refine tsum_congr fun p => ?_
+    by_cases hp : p ∈ μ.support
+    · exact Set.indicator_of_mem (htf p hp) μ
+    · have h0 : μ p = 0 := not_not.mp ((PMF.mem_support_iff ..).not.mp hp)
+      simp [Set.indicator, h0]
+  rw [htsum, ENNReal.toReal_one]
 
 end PublicCoinEquality
 

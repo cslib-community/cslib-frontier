@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.MarkovChain.Coloring
 public import CslibFrontier.Probability.Product.Estimator
 import CslibFrontier.Probability.MarkovChain.Coloring.Ratio
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -59,6 +60,9 @@ sample sizes of (14.21).
 ## References
 
 * [LevinPeres2017], Section 14.4.2.
+* Builds directly on `CslibFrontier.Probability.PMF.Event`
+  (Josha Dekker, Devon Tuma, Kexing Ying, Renfei Zhou) and `CslibFrontier.Probability.PMF.Uniform`
+  (Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth, Renfei Zhou).
 -/
 
 public section
@@ -99,6 +103,26 @@ omit [DecidableEq V] in
 theorem firstVertices_succ_nonempty {n : ℕ} (e : V ≃ Fin n) (k : Fin n) :
     (firstVertices e ((k : ℕ) + 1)).Nonempty :=
   ⟨e.symm k, by simp [mem_firstVertices]⟩
+
+omit [DecidableEq V] in
+/-- Mapping the uniform distribution on `Fin (k + 1)` along `e.symm` gives the uniform
+distribution on `firstVertices e (k + 1)`. -/
+theorem uniformOfFinset_firstVertices_eq {n : ℕ} (e : V ≃ Fin n) (k : Fin n) :
+    (uniformOfFintype (Fin ((k : ℕ) + 1))).map
+        (fun i : Fin ((k : ℕ) + 1) => e.symm ⟨i.val, Nat.lt_of_lt_of_le i.isLt k.isLt⟩) =
+      uniformOfFinset (firstVertices e ((k : ℕ) + 1)) (firstVertices_succ_nonempty e k) := by
+  let U := firstVertices e ((k : ℕ) + 1)
+  have : Nonempty U := Finset.nonempty_coe_sort.mpr (firstVertices_succ_nonempty e k)
+  let eqv : Fin ((k : ℕ) + 1) ≃ U :=
+    { toFun := fun i =>
+        ⟨e.symm ⟨i.val, Nat.lt_of_lt_of_le i.isLt k.isLt⟩,
+          by simpa [U, mem_firstVertices] using i.isLt⟩
+      invFun := fun v => ⟨(e v.val).val, (mem_firstVertices e).mp v.property⟩
+      left_inv := fun i => Fin.ext (by simp)
+      right_inv := fun v => Subtype.ext (by simp) }
+  rw [show (fun i : Fin ((k : ℕ) + 1) => e.symm ⟨i.val, Nat.lt_of_lt_of_le i.isLt k.isLt⟩) =
+      Subtype.val ∘ eqv from rfl, ← _root_.PMF.map_comp,
+    uniformOfFintype_map_equiv eqv, uniformOfFintype_finset_map_val]
 
 omit [DecidableEq V] in
 theorem card_firstVertices_le {n : ℕ} (e : V ≃ Fin n) (k : ℕ) :

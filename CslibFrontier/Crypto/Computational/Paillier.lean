@@ -11,12 +11,14 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
-public import CslibFrontier.Crypto.Computational.UnitSampling
-public import CslibFrontier.Languages.Probabilistic.UniformNat
+public import CslibFrontier.Languages.Probabilistic.RejectionSampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Computability.Probabilistic.RejectionSampling
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.StatisticalDistance.ClosedForm
+import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -38,10 +40,15 @@ Decryption is correct because raising `c` to the power `φ(N)` removes the rando
 `1 + m * φ(N) * N` modulo `N ^ 2`. Multiplying two ciphertexts modulo `N ^ 2` preserves plaintext
 addition under decryption modulo `N`.
 
-The randomness `r` is drawn from `n + |N|` fair coins with `ProbComp.sampleModNat`; a draw that
-is not a unit modulo `N` is replaced by `1`, so decryption is correct on every ciphertext in the
-support. Decryption computes `φ(N)⁻¹ mod N` as `φ(N) ^ (φ(N) - 1) mod N`, which is the inverse by
-Euler's theorem because `gcd(N, φ(N)) = 1`. Modular exponentiation is square-and-multiply.
+The randomness `r` is drawn by capped fair-bit rejection sampling (`sampleNontrivialUnitMod`)
+over `3 * (n + 1)` blocks of `|N|` bits accepting nontrivial units `1 < r < N` with
+`gcd(r, N) = 1` (falling back to `N - 1` when `2 < N` and `1` otherwise), after validating
+`validModulusKey pk` (failing closed to `pure []` on malformed, `N ≤ 1`, or trailing-`false`
+padded keys). Thus every supported ciphertext for a balanced modulus `N ≥ 15` uses a nontrivial
+unit `1 < r < N` coprime to `N`, excluding the unblinded `r = 1` ciphertext while keeping
+decryption exact on the entire support. Decryption computes `φ(N)⁻¹ mod N` as
+`φ(N) ^ (φ(N) - 1) mod N`, which is the inverse by Euler's theorem because `gcd(N, φ(N)) = 1`.
+Modular exponentiation is square-and-multiply.
 
 The modulus generator is a parameter: validity of its outputs is part of their type, and its
 efficiency is a hypothesis of the polynomial-time statements. Constructing such a generator is not
@@ -49,6 +56,9 @@ part of this file.
 
 ## Main definitions
 
+* `Cslib.Crypto.Paillier.validModulusKey`: canonical public-key predicate (`encNat N = pk ∧ 1 < N`).
+* `Cslib.Crypto.Paillier.sampleNontrivialUnitMod`: capped fair-bit rejection sampler for
+  nontrivial units `1 < r < N` coprime to `N`.
 * `Cslib.Crypto.Paillier.validCiphertext`: canonical unit ciphertext predicate modulo `N ^ 2`.
 * `Cslib.Crypto.Paillier.keyGen`, `Cslib.Crypto.Paillier.encrypt`, `Cslib.Crypto.Paillier.decrypt`:
   the Paillier scheme on binary words (`decrypt` returns `Option (List Bool)`).
@@ -71,6 +81,10 @@ part of this file.
   `Cslib.Crypto.Paillier.computableInPolyTime_decrypt`,
   `Cslib.Crypto.Paillier.computableInPolyTime_addCiphertexts`: key generation and encryption are
   uniform strict PPT, and decryption and homomorphic addition are polynomial-time.
+* `Cslib.Crypto.Paillier.closeTo_sampleNontrivialUnitMod`: `5 / 2 ^ n` statistical closeness of
+  `sampleNontrivialUnitMod` to uniform units on `(ZMod N)ˣ` for `n`-bit balanced moduli.
+* `Cslib.Crypto.Paillier.not_mem_support_encrypt_one`: unblinded `r = 1` ciphertexts never lie in
+  the support of `encrypt` for any balanced modulus.
 * `Cslib.Crypto.Paillier.decrypt_encrypt`: perfect correctness.
 * `Cslib.Crypto.Paillier.decrypt_addCiphertexts`: preservation of plaintext addition under
   decryption (the first condition of [KatzLindell2020], Definition 15.14).
@@ -80,15 +94,15 @@ part of this file.
 * `decrypt_addCiphertexts` establishes preservation of plaintext addition under decryption,
   corresponding to the first condition of [KatzLindell2020], Definition 15.14. It does not
   establish the second condition (equality of the multiplied-encryption distribution with fresh
-  encryptions of the sum), which is generally false for the implemented dyadic sampler plus
-  `unitOrOne`: at `N = 143`, `n = 0`, and `m₁ = m₂ = 0`, a fresh ciphertext `encNat 1` has mass
-  `44 / 256 = 11 / 64`, while multiplying two independent encryptions gives mass
-  `2316 / 65536 = 579 / 16384`. The scheme at a fixed modulus with exactly uniform randomness,
-  in `CslibFrontier.Crypto.Computational.Paillier.Finite`, satisfies both conditions.
-  `CslibFrontier.Crypto.Computational.Paillier.Statistical` bounds the statistical distance for
-  the implemented word algorithms by `10 / 2 ^ n` when both modulus factors have at least `n`
-  bits. The IND-CPA reduction ([KatzLindell2020], Theorem 15.13, locator not verified) is in
-  `CslibFrontier.Crypto.Computational.Paillier.Security`.
+  encryptions of the sum), which is generally false for the implemented capped nontrivial-unit
+  sampler: fresh encryption of `0` excludes `r = 1` (so `encNat 1` has zero mass), while
+  multiplying two independent encryptions of `0` places `encNat 1` in support whenever
+  `r₁ * r₂ ≡ 1 (mod N)` (for example `r₁ = 2`, `r₂ = 18` at `N = 35`). The scheme at a fixed
+  modulus with exactly uniform randomness, in `CslibFrontier.Crypto.Computational.Paillier.Finite`,
+  satisfies both conditions. `CslibFrontier.Crypto.Computational.Paillier.Statistical` bounds the
+  statistical distance for the implemented word algorithms by `10 / 2 ^ n` when both modulus
+  factors have at least `n` bits. The IND-CPA reduction ([KatzLindell2020], Theorem 15.13, locator
+  not verified) is in `CslibFrontier.Crypto.Computational.Paillier.Security`.
 
 ## References
 
@@ -101,6 +115,7 @@ part of this file.
 namespace Cslib.Crypto.Paillier
 
 open Probability Turing.MultiTapeTM BalancedModulus
+open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Arithmetic on natural numbers -/
 
@@ -152,6 +167,22 @@ theorem natCast_ciphertext {N : ℕ} (hN : N ≠ 0) (m r : ℕ) :
   simp only [ciphertext, powMod_of_ne_zero hN2, Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow,
     Nat.cast_add, Nat.cast_one]
 
+/-- Word-level `ciphertext N m r` equals the canonical natural representative of the algebraic
+group-homomorphism product `oneAddPowHom N (ofAdd m) * powSelfHom N r` in `(ZMod (N ^ 2))ˣ`. -/
+theorem ciphertext_eq_val (N : ℕ) [NeZero N] (m r : ℕ) (hr : r.Coprime N) :
+    ciphertext N m r =
+      ((oneAddPowHom N (.ofAdd (m : ZMod N)) *
+        powSelfHom N (ZMod.unitOfCoprime r hr) : (ZMod (N ^ 2))ˣ) : ZMod (N ^ 2)).val := by
+  have h : (ciphertext N m r : ZMod (N ^ 2)) =
+      (oneAddPowHom N (.ofAdd (m : ZMod N)) *
+        powSelfHom N (ZMod.unitOfCoprime r hr) : (ZMod (N ^ 2))ˣ) := by
+    rw [natCast_ciphertext (NeZero.ne N)]
+    simp only [oneAddPowHom_apply, toAdd_ofAdd, ZMod.val_natCast, ← oneAddUnit_pow_mod,
+      powSelfHom_apply, Units.val_mul, Units.val_pow_eq_pow_val, coe_oneAddUnit, coe_liftUnit,
+      ZMod.coe_unitOfCoprime, ← ZMod.natCast_pow_self_mod]
+  rw [← h, ZMod.val_natCast]
+  simp only [ciphertext, Nat.mod_mod]
+
 /-- Correctness of Paillier decryption ([KatzLindell2020], Construction 15.11, locator not
 verified; source audit tracked in #6060): if `c < N ^ 2` satisfies
 `c ≡ (1 + N) ^ m * r ^ N (mod N ^ 2)` for some `r` coprime to `N`, and `gcd(N, φ(N)) = 1`, then
@@ -197,12 +228,41 @@ noncomputable def keyGen (gen : ℕ → ProbComp Desc) (n : ℕ) : ProbComp (Lis
   let d ← gen n
   return (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient))
 
+/-- Canonical public-key validation: `pk` is the canonical `encNat` encoding of an integer
+`N > 1` (`encNat (ofBits pk) = pk ∧ 1 < ofBits pk`). -/
+def validModulusKey (pk : List Bool) : Bool :=
+  let N := ofBits pk
+  (encNat N == pk) && decide (1 < N)
+
+/-- Exact characterization of `validModulusKey`. -/
+theorem validModulusKey_eq_true_iff {pk : List Bool} :
+    validModulusKey pk = true ↔ encNat (ofBits pk) = pk ∧ 1 < ofBits pk := by
+  simp only [validModulusKey, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
+
+/-- `validModulusKey` on a canonically encoded natural `encNat N`. -/
+theorem validModulusKey_encNat (N : ℕ) : validModulusKey (encNat N) = decide (1 < N) := by
+  simp [validModulusKey]
+
+/-- Capped fair-bit rejection sampler for nontrivial units `{r ∈ (ZMod N)ˣ | 1 < r}` at security
+parameter `n`: runs `3 * (n + 1)` independent `(encNat N).length`-bit blocks testing
+`1 < r ∧ r < N ∧ r.Coprime N`, falling back to `N - 1` when `2 < N` (which is itself a nontrivial
+unit strictly between `1` and `N`) and `1` otherwise. -/
+noncomputable def sampleNontrivialUnitMod (n N : ℕ) : ProbComp ℕ :=
+  ProbComp.sampleBlockCapped
+    (natPredRejectionSpec (encNat N).length (fun r => decide (1 < r ∧ r < N ∧ r.Coprime N)))
+    (if 2 < N then N - 1 else 1) (3 * (n + 1))
+
 /-- Paillier encryption ([KatzLindell2020], Construction 15.11, locator not verified; source audit
-tracked in #6060) of `m` under the public key `pk = N`: draw `r < N` from `n + |N|` fair coins, use
-`1` instead if `r` is not a unit modulo `N`, and output `(1 + N) ^ m * r ^ N mod N ^ 2`. -/
-noncomputable def encrypt (n : ℕ) (pk : List Bool) (m : ℕ) : ProbComp (List Bool) := do
-  let r ← ProbComp.sampleModNat (n + (encNat (ofBits pk)).length) (ofBits pk)
-  return encNat (ciphertext (ofBits pk) m (unitOrOne (ofBits pk) r))
+tracked in #6060) of `m` under the public key `pk = encNat N`: validates `validModulusKey pk`
+(failing closed to `pure []` on malformed, `N ≤ 1`, or trailing-`false` padded keys), draws a
+nontrivial unit `r ← sampleNontrivialUnitMod n N`, and outputs `encNat (ciphertext N m r)`. -/
+noncomputable def encrypt (n : ℕ) (pk : List Bool) (m : ℕ) : ProbComp (List Bool) :=
+  if validModulusKey pk then do
+    let N := ofBits pk
+    let r ← sampleNontrivialUnitMod n N
+    return encNat (ciphertext N m r)
+  else
+    pure []
 
 /-- Whether `ct` is the canonical `encNat` encoding of a unit residue strictly below `N ^ 2`
 (`encNat (ofBits ct) = ct`, `0 < ofBits ct < N ^ 2`, and `(ofBits ct).Coprime N`). -/
@@ -249,8 +309,7 @@ def addCiphertexts (pk ct₁ ct₂ : List Bool) : List Bool :=
 
 /-! ### Efficiency -/
 
-attribute [local fun_prop] computableInPolyTime_powMod isPPTOn_sampleModNat
-  computableInPolyTime_unitOrOne ComputableInPolyTime.binary_gcd'
+attribute [local fun_prop] computableInPolyTime_powMod ComputableInPolyTime.binary_gcd'
 
 /-- Squaring is computable in polynomial time. -/
 theorem computableInPolyTime_sq {α : Type} {input : α ↪ List Bool} {N : α → ℕ}
@@ -294,6 +353,23 @@ private theorem computableInPolyTime_encProd_encNat_bits {α : Type} {input : α
 attribute [local fun_prop] computableInPolyTime_decryptNat computableInPolyTime_val
   computableInPolyTime_encNat_bits computableInPolyTime_encProd_encNat_bits
 
+/-- `validModulusKey` is computable in polynomial time. -/
+theorem computableInPolyTime_validModulusKey {α : Type} {input : α ↪ List Bool}
+    {pk : α → List Bool} (hpk : ComputableInPolyTime pk input encBits) :
+    ComputableInPolyTime (fun a => validModulusKey (pk a)) input encBool := by
+  realize_ppt [validModulusKey]
+
+/-- `sampleNontrivialUnitMod` is uniformly strict PPT. -/
+theorem isPPTOn_sampleNontrivialUnitMod {α : Type} {input : α ↪ List Bool}
+    {n N : α → ℕ} (hn : ComputableInPolyTime n input encUnary)
+    (hN : ComputableInPolyTime N input encNat) :
+    IsPPTOn input encNat (fun x => sampleNontrivialUnitMod (n x) (N x)) := by
+  refine isPPTOn_sampleBlockCapped (by realize_ppt) (by realize_ppt [natPredRejectionSpec]) ?_
+    (by realize_ppt)
+  refine ComputableInPolyTime.ite (by realize_ppt) ?_ (.const none)
+  exact ComputableInPolyTime.ite (by realize_ppt [Nat.Coprime])
+    ((ComputableInPolyTime.optionSome encNat).comp (by realize_ppt)) (.const none)
+
 /-- `keyGen gen` is uniformly strict PPT whenever the modulus generator `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp Desc} (hgen : IsPPTOn encUnary encDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
@@ -303,7 +379,12 @@ theorem isPPTOn_keyGen {gen : ℕ → ProbComp Desc} (hgen : IsPPTOn encUnary en
 theorem isPPTOn_encrypt :
     IsPPTOn (encProd encUnary (encProd encBits encNat)) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
-  realize_ppt [encrypt]
+  unfold encrypt
+  refine IsPPTOn.ite (computableInPolyTime_validModulusKey (by realize_ppt)) ?_ (by realize_ppt)
+  refine IsPPTOn.bind_with (isPPTOn_sampleNontrivialUnitMod ?_ ?_) ?_
+  · realize_ppt
+  · realize_ppt
+  · realize_ppt
 
 /-- `decrypt` is computable in polynomial time. -/
 theorem computableInPolyTime_decrypt :
@@ -396,15 +477,274 @@ theorem exists_of_mem_support_keyGen {gen : ℕ → ProbComp Desc} {n : ℕ}
   obtain ⟨d, _, rfl⟩ := hkeys
   exact ⟨d, rfl⟩
 
-/-- Ciphertexts in the support of `encrypt n (encNat N) m` are `ciphertext N m r'` for some
-`r'` coprime to `N`. -/
-theorem exists_of_mem_support_encrypt {n N m : ℕ} {ct : List Bool}
+/-- `encrypt` on an invalid public key deterministically fails closed to `pure []`. -/
+theorem encrypt_of_validModulusKey_false (n : ℕ) {pk : List Bool}
+    (hpk : validModulusKey pk = false) (m : ℕ) :
+    encrypt n pk m = pure [] := by
+  simp [encrypt, hpk]
+
+/-- Every output in the support of `sampleNontrivialUnitMod n N` is coprime to `N`. -/
+theorem coprime_of_mem_support_sampleNontrivialUnitMod {n N r : ℕ}
+    (hr : r ∈ (ProbComp.eval (sampleNontrivialUnitMod n N)).support) :
+    r.Coprime N := by
+  rw [sampleNontrivialUnitMod, ProbComp.eval_sampleBlockCapped, BlockRejectionSpec.runCapped,
+    PMF.mem_support_map_iff] at hr
+  obtain ⟨o, ho, rfl⟩ := hr
+  cases o with
+  | none =>
+    split_ifs with h2
+    · have hN : N = (N - 1) + 1 := by omega
+      conv_rhs => rw [hN]
+      exact Nat.coprime_self_add_right.mpr (Nat.coprime_one_right _)
+    · exact Nat.coprime_one_left N
+  | some a =>
+    rw [BlockRejectionSpec.runTrials, PMF.mem_support_map_iff] at ho
+    obtain ⟨w, _, hw⟩ := ho
+    exact (decide_eq_true_eq.mp (pred_of_decodeTrials_natPredRejectionSpec_eq_some hw)).2.2
+
+/-- For `2 < N`, every output in the support of `sampleNontrivialUnitMod n N` is a nontrivial unit
+strictly between `1` and `N`. -/
+theorem nontrivial_of_mem_support_sampleNontrivialUnitMod {n N r : ℕ} (hN : 2 < N)
+    (hr : r ∈ (ProbComp.eval (sampleNontrivialUnitMod n N)).support) :
+    1 < r ∧ r < N ∧ r.Coprime N := by
+  rw [sampleNontrivialUnitMod, ProbComp.eval_sampleBlockCapped, BlockRejectionSpec.runCapped,
+    PMF.mem_support_map_iff] at hr
+  obtain ⟨o, ho, rfl⟩ := hr
+  cases o with
+  | none =>
+    simp only [Option.getD_none, hN, ↓reduceIte]
+    have hEq : N = (N - 1) + 1 := by omega
+    refine ⟨by omega, by omega, ?_⟩
+    conv_rhs => rw [hEq]
+    exact Nat.coprime_self_add_right.mpr (Nat.coprime_one_right _)
+  | some a =>
+    rw [BlockRejectionSpec.runTrials, PMF.mem_support_map_iff] at ho
+    obtain ⟨w, _, hw⟩ := ho
+    exact decide_eq_true_eq.mp (pred_of_decodeTrials_natPredRejectionSpec_eq_some hw)
+
+/-- Ciphertexts in the support of `encrypt n (encNat N) m` (for nonzero `N`) are
+`encNat (ciphertext N m r)` for some `r` coprime to `N`. -/
+theorem exists_of_mem_support_encrypt {n N m : ℕ} [NeZero N] {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (encrypt n (encNat N) m)).support) :
     ∃ r : ℕ, r.Coprime N ∧ ct = encNat (ciphertext N m r) := by
-  simp only [encrypt, ofBits_encNat, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.support_pure, Set.mem_singleton_iff] at hct
-  obtain ⟨r, _, rfl⟩ := hct
-  exact ⟨unitOrOne N r, coprime_unitOrOne N r, rfl⟩
+  by_cases hN : 1 < N
+  · simp only [encrypt, validModulusKey_encNat, hN, decide_true, ↓reduceIte, ofBits_encNat,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.support_pure,
+      Set.mem_singleton_iff] at hct
+    obtain ⟨r, hr, rfl⟩ := hct
+    exact ⟨r, coprime_of_mem_support_sampleNontrivialUnitMod hr, rfl⟩
+  · have hN1 : N = 1 := by
+      have := NeZero.pos N
+      omega
+    subst hN1
+    simp only [encrypt, validModulusKey_encNat, lt_self_iff_false, decide_false, Bool.false_eq_true,
+      ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+    refine ⟨1, Nat.coprime_one_left 1, hct.trans ?_⟩
+    simp only [ciphertext, one_pow, Nat.mod_one]
+    rfl
+
+/-- For `2 < N`, every ciphertext in the support of `encrypt n (encNat N) m` is
+`encNat (ciphertext N m r)` for a nontrivial unit `1 < r < N` coprime to `N`. -/
+theorem exists_nontrivial_of_mem_support_encrypt {n N m : ℕ} (hN : 2 < N) {ct : List Bool}
+    (hct : ct ∈ (ProbComp.eval (encrypt n (encNat N) m)).support) :
+    ∃ r : ℕ, 1 < r ∧ r < N ∧ r.Coprime N ∧ ct = encNat (ciphertext N m r) := by
+  have h1 : 1 < N := by omega
+  simp only [encrypt, validModulusKey_encNat, h1, decide_true, ↓reduceIte, ofBits_encNat,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.support_pure,
+    Set.mem_singleton_iff] at hct
+  obtain ⟨r, hr, rfl⟩ := hct
+  obtain ⟨hr1, hrN, hcop⟩ := nontrivial_of_mem_support_sampleNontrivialUnitMod hN hr
+  exact ⟨r, hr1, hrN, hcop, rfl⟩
+
+private theorem four_le_factors (d : Desc) : 4 ≤ d.p ∧ 4 ≤ d.q := by
+  have hp2 := d.property.two_lt_fst
+  have hq2 := d.property.two_lt_snd
+  have hne := d.property.fst_ne_snd
+  have hsz := d.property.size_eq
+  have h3 (a b : ℕ) (ha : 2 < a) (hb : 2 < b) (hab : a ≠ b) (hs : a.size = b.size) : 4 ≤ a := by
+    by_contra hlt
+    have ha3 : a = 3 := by omega
+    have hsb : b.size = 2 := by rw [← hs, ha3]; decide
+    have hb4 : b < 4 := Nat.size_le.mp (le_of_eq hsb)
+    omega
+  exact ⟨h3 d.p d.q hp2 hq2 hne hsz, h3 d.q d.p hq2 hp2 hne.symm hsz.symm⟩
+
+/-- For every balanced modulus `d`, the unblinded `r = 1` ciphertext
+`encNat (ciphertext d.modulus m 1)` never lies in the support of `encrypt n (encNat d.modulus) m`.
+-/
+theorem not_mem_support_encrypt_one (d : Desc) (n m : ℕ) :
+    encNat (ciphertext d.modulus m 1) ∉
+      (ProbComp.eval (encrypt n (encNat d.modulus) m)).support := by
+  intro hct
+  have h2 : 2 < d.modulus := by
+    have := four_le_factors d
+    change 2 < d.p * d.q
+    nlinarith
+  obtain ⟨r, hr1, hrN, hcop, heq⟩ := exists_nontrivial_of_mem_support_encrypt h2 hct
+  have hcEq : ciphertext d.modulus m 1 = ciphertext d.modulus m r := encNat.injective heq
+  have hcast : (ciphertext d.modulus m 1 : ZMod (d.modulus ^ 2)) =
+      (ciphertext d.modulus m r : ZMod (d.modulus ^ 2)) := congrArg Nat.cast hcEq
+  have hu : unitsEquiv d.modulus d.coprime_totient (Multiplicative.ofAdd (m : ZMod d.modulus), 1) =
+      unitsEquiv d.modulus d.coprime_totient
+        (Multiplicative.ofAdd (m : ZMod d.modulus), ZMod.unitOfCoprime r hcop) := by
+    apply Units.ext
+    change ((oneAddPowHom d.modulus (Multiplicative.ofAdd (m : ZMod d.modulus)) *
+        powSelfHom d.modulus 1 : (ZMod (d.modulus ^ 2))ˣ) : ZMod (d.modulus ^ 2)) =
+      ((oneAddPowHom d.modulus (Multiplicative.ofAdd (m : ZMod d.modulus)) *
+        powSelfHom d.modulus (ZMod.unitOfCoprime r hcop) : (ZMod (d.modulus ^ 2))ˣ) :
+        ZMod (d.modulus ^ 2))
+    rw [natCast_ciphertext (NeZero.ne d.modulus) m 1,
+      natCast_ciphertext (NeZero.ne d.modulus) m r] at hcast
+    simpa only [Units.val_mul, oneAddPowHom_apply, toAdd_ofAdd, ZMod.val_natCast,
+      ← oneAddUnit_pow_mod, Units.val_pow_eq_pow_val, coe_oneAddUnit, powSelfHom_apply,
+      coe_liftUnit, ZMod.coe_unitOfCoprime, ← ZMod.natCast_pow_self_mod, map_one, Units.val_one,
+      Nat.cast_one, one_pow] using hcast
+  have hrUnit : (1 : (ZMod d.modulus)ˣ) = ZMod.unitOfCoprime r hcop :=
+    (Prod.mk.inj ((unitsEquiv d.modulus d.coprime_totient).injective hu)).2
+  have hval := congrArg (fun u : (ZMod d.modulus)ˣ => (u : ZMod d.modulus).val) hrUnit
+  have : Fact (1 < d.modulus) := ⟨d.one_lt_modulus⟩
+  rw [Units.val_one, ZMod.val_one d.modulus, ZMod.coe_unitOfCoprime,
+    ZMod.val_natCast_of_lt hrN] at hval
+  omega
+
+/-! ### Statistical closeness of `sampleNontrivialUnitMod` to uniform units -/
+
+private def nontrivialUnits (N : ℕ) [NeZero N] : Finset (ZMod N)ˣ :=
+  Finset.univ.erase 1
+
+private theorem nontrivialUnits_card (d : Desc) :
+    (nontrivialUnits d.modulus).card = d.totient - 1 := by
+  rw [nontrivialUnits, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
+    ZMod.card_units_eq_totient, d.totient_eq]
+
+private theorem nontrivialUnits_nonempty (d : Desc) : Nonempty (nontrivialUnits d.modulus) := by
+  have ⟨hp4, hq4⟩ := four_le_factors d
+  have hp1 : 3 ≤ d.p - 1 := by omega
+  have hq1 : 3 ≤ d.q - 1 := by omega
+  have hpos : 0 < (nontrivialUnits d.modulus).card := by
+    rw [nontrivialUnits_card, Desc.totient]
+    have : 9 ≤ (d.p - 1) * (d.q - 1) := by nlinarith
+    omega
+  exact ⟨⟨(Finset.card_pos.mp hpos).choose, (Finset.card_pos.mp hpos).choose_spec⟩⟩
+
+private theorem nontrivialUnits_injOn (N : ℕ) [NeZero N] :
+    Set.InjOn (fun u : (ZMod N)ˣ => u.val.val) (nontrivialUnits N) :=
+  fun _ _ _ _ huv => Units.ext (ZMod.val_injective N huv)
+
+private theorem nontrivialUnits_lt_two_pow (N : ℕ) [NeZero N] :
+    ∀ u ∈ nontrivialUnits N, u.val.val < 2 ^ (encNat N).length := fun u _ => by
+  rw [encNat_apply, Nat.size_eq_bits_len]
+  exact lt_trans u.val.val_lt (Nat.lt_size_self N)
+
+private theorem nontrivialUnitPred_iff_mem {N : ℕ} [NeZero N] (hN : 1 < N) (r : ℕ) :
+    decide (1 < r ∧ r < N ∧ r.Coprime N) = true ↔
+      ∃ u ∈ nontrivialUnits N, u.val.val = r := by
+  have : Fact (1 < N) := ⟨hN⟩
+  simp only [decide_eq_true_eq, nontrivialUnits]
+  constructor
+  · rintro ⟨hr1, hrN, hcop⟩
+    refine ⟨ZMod.unitOfCoprime r hcop, Finset.mem_erase.mpr ⟨fun heq => ?_, Finset.mem_univ _⟩, ?_⟩
+    · have hv := congrArg (fun u : (ZMod N)ˣ => (u : ZMod N).val) heq
+      rw [ZMod.coe_unitOfCoprime, ZMod.val_natCast_of_lt hrN, Units.val_one, ZMod.val_one N] at hv
+      omega
+    · rw [ZMod.coe_unitOfCoprime, ZMod.val_natCast_of_lt hrN]
+  · rintro ⟨u, hu, rfl⟩
+    have hne : u ≠ 1 := (Finset.mem_erase.mp hu).1
+    have hcop := ZMod.val_coe_unit_coprime u
+    have hne0 : u.val.val ≠ 0 := fun h0 => hN.ne' ((Nat.coprime_zero_left _).mp (h0 ▸ hcop))
+    have hne1 : u.val.val ≠ 1 := fun h1 => hne (Units.ext (by
+      rw [← ZMod.natCast_zmod_val u.val, h1, Nat.cast_one, Units.val_one]))
+    exact ⟨by omega, u.val.val_lt, hcop⟩
+
+private def nontrivialUnitSpec (N : ℕ) : BlockRejectionSpec ℕ :=
+  natPredRejectionSpec (encNat N).length (fun r => decide (1 < r ∧ r < N ∧ r.Coprime N))
+
+private theorem rejectProb_nontrivialUnitSpec_le (d : Desc) :
+    (nontrivialUnitSpec d.modulus).rejectProb ≤ ((3 / 4 : ℝ≥0) : ℝ≥0∞) := by
+  have hsz : 1 ≤ d.modulus.size := Nat.size_pos.mpr (NeZero.pos d.modulus)
+  have hpow_le : 2 ^ (d.modulus.size - 1) ≤ d.modulus := Nat.lt_size.mp (Nat.sub_lt hsz one_pos)
+  have ⟨hp4, hq4⟩ := four_le_factors d
+  have h2tot : d.modulus ≤ 2 * (d.totient - 1) := by
+    zify [show 1 ≤ d.p by omega, show 1 ≤ d.q by omega,
+      Nat.mul_pos (by omega : 0 < d.p - 1) (by omega : 0 < d.q - 1)]
+    nlinarith
+  refine rejectProb_natPredRejectionSpec_le (nontrivialUnits_injOn d.modulus)
+    (nontrivialUnits_lt_two_pow d.modulus) (nontrivialUnitPred_iff_mem d.one_lt_modulus)
+    (k := 4) (by norm_num) ?_
+  rw [encNat_apply, Nat.size_eq_bits_len, nontrivialUnits_card, ← Nat.sub_add_cancel hsz, pow_succ']
+  omega
+
+private theorem closeTo_nontrivialUnits_units (d : Desc) :
+    letI : Nonempty (nontrivialUnits d.modulus) := nontrivialUnits_nonempty d
+    CloseTo ((PMF.uniformOfFintype (nontrivialUnits d.modulus)).map Subtype.val)
+      (PMF.uniformOfFintype (ZMod d.modulus)ˣ) ((d.modulus.totient : ℝ≥0∞)⁻¹) := by
+  let _ : Nonempty (nontrivialUnits d.modulus) := nontrivialUnits_nonempty d
+  have hsdiff : (Finset.univ \ nontrivialUnits d.modulus : Finset (ZMod d.modulus)ˣ) = {1} := by
+    ext x
+    simp [nontrivialUnits]
+  rw [closeTo_iff_ofReal_dist_le, Probability.PMF.uniformOfFintype_finset_map_val,
+    show PMF.uniformOfFintype (ZMod d.modulus)ˣ =
+      PMF.uniformOfFinset Finset.univ Finset.univ_nonempty from rfl,
+    Probability.PMF.dist_uniformOfFinset_of_card_le (Finset.nonempty_coe_sort.mp inferInstance)
+      Finset.univ_nonempty (Finset.card_le_univ _), hsdiff, Finset.card_singleton, Nat.cast_one,
+    Finset.card_univ, ZMod.card_units_eq_totient, one_div,
+    ENNReal.ofReal_inv_of_pos (Nat.cast_pos.mpr (Nat.totient_pos.mpr (NeZero.pos _))),
+    ENNReal.ofReal_natCast]
+
+/-- For every balanced modulus `d : Desc` whose primes have at least `n` bits,
+`sampleNontrivialUnitMod n d.modulus` is within `5 / 2 ^ n` statistical distance (`CloseTo`) of a
+uniform unit in `(ZMod d.modulus)ˣ`. -/
+theorem closeTo_sampleNontrivialUnitMod (d : Desc) (n : ℕ) (hn : n ≤ d.p.size) :
+    CloseTo (ProbComp.eval (sampleNontrivialUnitMod n d.modulus))
+      ((PMF.uniformOfFintype (ZMod d.modulus)ˣ).map fun u => u.val.val)
+      (5 / 2 ^ n : ℝ≥0) := by
+  let _ : Nonempty (nontrivialUnits d.modulus) := nontrivialUnits_nonempty d
+  have hsingle := singleLaw_natPredRejectionSpec_eq_mul (nontrivialUnits_injOn d.modulus)
+    (nontrivialUnits_lt_two_pow d.modulus) (nontrivialUnitPred_iff_mem d.one_lt_modulus)
+  have hpow : (nontrivialUnitSpec d.modulus).rejectProb ^ (3 * (n + 1)) ≤
+      ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
+    rw [pow_mul, ← one_div_pow, ENNReal.coe_pow]
+    refine pow_le_pow_left ((pow_le_pow_left (rejectProb_nontrivialUnitSpec_le d) 3).trans ?_) _
+    rw [← ENNReal.coe_pow, ENNReal.coe_le_coe, ← NNReal.coe_le_coe]
+    push_cast
+    norm_num
+  have hcap : CloseTo (ProbComp.eval (sampleNontrivialUnitMod n d.modulus))
+      ((PMF.uniformOfFintype (nontrivialUnits d.modulus)).map fun u => u.val.val.val)
+      ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
+    rw [sampleNontrivialUnitMod, ProbComp.eval_sampleBlockCapped]
+    exact ((nontrivialUnitSpec d.modulus).closeTo_runCapped hsingle _ (3 * (n + 1))).mono hpow
+  have htot_ge : 2 ^ n ≤ d.modulus.totient := by
+    have ⟨hp4, hq4⟩ := four_le_factors d
+    rw [← d.totient_eq, Desc.totient]
+    cases n with
+    | zero => exact Nat.mul_pos (by omega) (by omega)
+    | succ m =>
+      have hm : 2 ^ m ≤ d.p := Nat.lt_size.mp hn
+      have h2p : 2 * d.p ≤ (d.p - 1) * (d.q - 1) := by
+        zify [show 1 ≤ d.p by omega, show 1 ≤ d.q by omega]
+        nlinarith
+      rw [pow_succ']
+      omega
+  have hsum : ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) + (d.modulus.totient : ℝ≥0∞)⁻¹ ≤
+      ((5 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+    have h1 : ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) ≤ ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      rw [ENNReal.coe_le_coe]
+      exact div_le_div_of_nonneg_left zero_le (by positivity)
+        (pow_le_pow_right₀ (by norm_num) (Nat.le_succ n))
+    have h2 : (d.modulus.totient : ℝ≥0∞)⁻¹ ≤ ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      rw [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one, one_div,
+        ENNReal.coe_pow, ENNReal.coe_ofNat]
+      exact ENNReal.inv_le_inv.mpr (by exact_mod_cast htot_ge)
+    refine (add_le_add h1 h2).trans ?_
+    rw [← ENNReal.coe_add, ENNReal.coe_le_coe, ← add_div]
+    exact div_le_div_of_nonneg_right (by norm_num) (by positivity)
+  have hmap : CloseTo
+      ((PMF.uniformOfFintype (nontrivialUnits d.modulus)).map fun u => u.val.val.val)
+      ((PMF.uniformOfFintype (ZMod d.modulus)ˣ).map fun u => u.val.val)
+      ((d.modulus.totient : ℝ≥0∞)⁻¹) := by
+    simpa only [PMF.map_comp, Function.comp_def] using
+      (closeTo_nontrivialUnits_units d).map (fun u : (ZMod d.modulus)ˣ => u.val.val)
+  exact (hcap.trans hmap).mono hsum
 
 /-- Perfect correctness of Paillier encryption ([KatzLindell2020], Construction 15.11, locator not
 verified; source audit tracked in #6060): for every key pair in the support of `keyGen gen n`,
@@ -428,10 +768,10 @@ and the discussion of Paillier encryption that follows it): for every key pair i
 
 Note: [KatzLindell2020], Definition 15.14 additionally requires equality of the
 multiplied-ciphertext distribution with fresh encryptions of the sum. That distribution clause is
-not established here (and fails for the dyadic sampler plus `unitOrOne`: at `N = 143`, `n = 0`, and
-`m₁ = m₂ = 0`, fresh `encNat 1` has probability mass `44 / 256 = 11 / 64`, whereas multiplying two
-independent encryptions yields mass `2316 / 65536 = 579 / 16384`). The fixed-modulus scheme in
-`CslibFrontier.Crypto.Computational.Paillier.Finite` satisfies it
+not established here (and fails for the capped nontrivial-unit sampler: fresh encryption of `0`
+excludes `r = 1` so `encNat 1` has zero mass, whereas multiplying two independent encryptions of
+`0` hits `encNat 1` with positive probability whenever `r₁ * r₂ ≡ 1 (mod N)`). The fixed-modulus
+scheme in `CslibFrontier.Crypto.Computational.Paillier.Finite` satisfies it
 (`Cslib.Crypto.eval_mul_paillierEncrypt`). For the word algorithm,
 `Cslib.Crypto.Paillier.closeTo_addCiphertexts` in `Paillier.Statistical` bounds the statistical
 distance by `10 / 2 ^ n` when both modulus factors have at least `n` bits. -/

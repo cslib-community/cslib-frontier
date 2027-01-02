@@ -28,7 +28,7 @@ Carter–Wegman MAC theorems with four Δ-universal hash families:
    `BitString.LinearHash.wordHash`)**, with bound `2⁻ᵐ`
    (`BitString.LinearHash.isDeltaUniversalHash_wordHash`).
    Because `BitString.LinearHash.wordHash` is a `2⁻ⁿ`-DUF (hence a statistical and computational
-   DUF, [BonehShoup2023], Definition 7.5, p. 269), the concrete computational schemes
+   DUF, [BonehShoup2023], Definition 7.5, pp. 268-269), the concrete computational schemes
    `linearHashNonceMAC` (`NonceMACScheme`) and `linearHashRandomMAC` (`MACScheme`) satisfy
    `SUFCMA`, `EUFCMA`, `CounterSUFCMA`, and `OneTimeEUFCMA` under `PseudorandomFunction family`
    alone, realizing [BonehShoup2023], Theorems 7.10 and 7.9 for this hash family.
@@ -395,7 +395,7 @@ linear hash, not the cited result, which holds for every DUF hash: asymptotic
 polynomial-time message-length schedule `msgLen`, `linearHashNonceMAC` satisfies
 `NonceMACScheme.SUFCMA`. The Boolean-matrix linear hash is a `2⁻ⁿ`-DUF
 (`BitString.LinearHash.isDeltaUniversalHash_wordHash`), hence a statistical and so a computational
-DUF ([BonehShoup2023], Definition 7.5, p. 269), so this is Theorem 7.10 for this hash; it is
+DUF ([BonehShoup2023], Definition 7.5, pp. 268-269), so this is Theorem 7.10 for this hash; it is
 proved through `PseudorandomFunction.sufCma_carterWegmanNonceMAC_of_statisticalDUF`. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.sufCma_linearHashNonceMAC
     {msgLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
@@ -477,8 +477,8 @@ linear hash, not the cited result, which holds for every DUF hash: asymptotic `M
 security of `linearHashRandomMAC`. For any `PseudorandomFunction family` and polynomial-time
 message-length schedule `msgLen`, `linearHashRandomMAC` satisfies `MACScheme.SUFCMA`. The
 Boolean-matrix linear hash is a `2⁻ⁿ`-DUF (`BitString.LinearHash.isDeltaUniversalHash_wordHash`),
-hence a statistical and so a computational DUF ([BonehShoup2023], Definition 7.5, p. 269), so this
-is Theorem 7.9 for this hash; it is proved through
+hence a statistical and so a computational DUF ([BonehShoup2023], Definition 7.5, pp. 268-269),
+so this is Theorem 7.9 for this hash; it is proved through
 `PseudorandomFunction.sufCma_carterWegmanRandomMAC_of_statisticalDUF`. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.sufCma_linearHashRandomMAC
     {msgLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}

@@ -38,7 +38,8 @@ interactive `k₀`-round provers with recursive `4 ^ k₀` tree-forking extracti
 
 * **Transcript-tree soundness (`IPATreeAdversary`)**: for `n ↦ 2 ^ k n` in unary poly-time,
   extracting a `DLRelation` reduces to `vectorRelationGame` and `DiscreteLog` in strict PPT
-  (`DiscreteLog.negligible_ipaTreeSoundGame`, `ipaTreeSound_succWithin_of_control`,
+  (`DiscreteLog.negligible_ipaTreeSoundGame`, `exists_withinControlProfile_ipaTreeToVectorRel`,
+  `exists_withinDiscreteLogControl_ipaTreeToDL`, `ipaTreeSound_succWithin_of_control`,
   `DiscreteLog.succProbability_ipaTreeAcceptGame_le`).
 * **Interactive `4 ^ k₀` extraction (`IPAKProver`, `ipaKTreeExtract`)**: for constant `k₀`,
   `4`-ary rewinding constructs a `4 ^ k₀`-leaf tree in strict PPT (`isPPTOn_ipaKTreeExtract`),
@@ -185,7 +186,11 @@ theorem polynomiallyBounded_ipaTreeToDLControlProfile {k₁ s₁ c₁ d₁ k₂ 
     PolynomiallyBounded (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B).profile :=
   polynomiallyBounded_vectorRelControlSteps (polynomiallyBounded_keepPrepPostSteps hB)
 
-private theorem exists_withinControlProfile_ipaTreeToVectorRel {k : ℕ → ℕ}
+/-- Finite-control bound for `ipaTreeToVectorRelAdversary k A`: fixed existential reduction
+overheads `(k₁, s₁, c₁, d₁)` depending only on `(F, k)` (independent of `n`, `B`, and `A`) lift
+any `WithinIPATreeControl` adversary to `WithinVectorRelControl` at profile
+`keepPrepPostControlProfile k₁ s₁ c₁ d₁ B`. -/
+theorem exists_withinControlProfile_ipaTreeToVectorRel {k : ℕ → ℕ}
     (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
     ∃ k₁ s₁ c₁ d₁ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ ∀ (n : ℕ) (B : ControlProfile) (A : F.IPATreeAdversary),
         F.WithinIPATreeControl n B A →
@@ -209,6 +214,26 @@ private theorem exists_withinControlProfile_ipaTreeToVectorRel {k : ℕ → ℕ}
   exact ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, fun n B A hA =>
     (hlens n B (fun q => A q.1 q.2) hA).congr fun p => by
       simp [ipaTreeToVectorRelAdversary, ProbComp.eval_map]⟩
+
+/-- Finite-control reduction from `WithinIPATreeControl` directly to `WithinDiscreteLogControl`:
+fixed existential reduction overheads `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` depending only on `(F, k)`
+(independent of `setup`, `ε_dl`, `m`, `n`, `B`, and `A`) lift any `WithinIPATreeControl` adversary
+through `vectorRelationToDLAdversary ∘ ipaTreeToVectorRelAdversary` to `WithinDiscreteLogControl`
+at profile `ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B`. -/
+theorem exists_withinDiscreteLogControl_ipaTreeToDL {k : ℕ → ℕ}
+    (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∀ (n : ℕ) (B : ControlProfile) (A : F.IPATreeAdversary),
+        F.WithinIPATreeControl n B A →
+        F.WithinDiscreteLogControl n (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B)
+          (F.vectorRelationToDLAdversary (fun n => 2 * 2 ^ k n + 1)
+            (F.ipaTreeToVectorRelAdversary k A)) := by
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hvec⟩ := F.exists_withinControlProfile_ipaTreeToVectorRel hk
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hdl⟩ :=
+    F.exists_withinControlProfile_vectorRelationToDLAdversary
+      (computableInPolyTime_ipaTreeVecLen hk)
+  exact ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+    fun n B A hA => hdl n _ _ (hvec n B A hA)⟩
 
 end ControlProfileReduction
 
@@ -298,11 +323,11 @@ theorem succProbability_ipaTreeAcceptGame_le (setup : ℕ → PMF F.Desc) (k : �
       exact le_self_add
   · simp only [hL, ↓reduceIte, zero_le]
 
-/-- **Concrete finite-control multi-round soundness**: there exist reduction overheads
-`(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` depending only on `(F, k)` (independent of `setup`, `ε_dl`,
-`hdl`, `m`, `n`, `B`, and `A`) such that any `DiscreteLog` bound `ε_dl` within
-`WithinDiscreteLogControl` yields a finite-control soundness bound on `ipaTreeSoundGame` with the
-explicit profile shape `ipaTreeToDLControlProfile` and additive slack
+/-- **Concrete finite-control multi-round soundness**: there exist fixed existential reduction
+overheads `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` depending only on `(F, k)` (independent of `setup`,
+`ε_dl`, `hdl`, `m`, `n`, `B`, and `A`) such that any `DiscreteLog` bound `ε_dl` within
+`WithinDiscreteLogControl` yields a finite-control soundness bound on `ipaTreeSoundGame` at
+profile `ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B` with additive slack
 `((len * (len + 3) / 2 + 1) / m n + 3 * len / 2 ^ n)` (where `len = 2 * 2 ^ k n + 1`). -/
 theorem ipaTreeSound_succWithin_of_control {k : ℕ → ℕ}
     (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :

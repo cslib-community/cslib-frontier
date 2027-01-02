@@ -41,8 +41,11 @@ import CslibFrontier.Foundations.Data.List.Lookup
 * `Cslib.ForMathlib.List.comp_functionUpdate_pair`: post-composing a function with a
   two-coordinate curried `Function.update` distributes it into the updated value.
 * `Cslib.ForMathlib.List.lookup_upsertAssoc`,
-  `Cslib.ForMathlib.List.lookup_upsertAssoc_eq_functionUpdate`: pointwise lookup law and
-  `Function.update` bridge for `upsertAssoc`.
+  `Cslib.ForMathlib.List.lookup_upsertAssoc_eq_functionUpdate`,
+  `Cslib.ForMathlib.List.upsertAssoc_self_eq`,
+  `Cslib.ForMathlib.List.upsertAssoc_eq_self`,
+  `Cslib.ForMathlib.List.upsertAssoc_comm_of_some`: pointwise lookup, idempotence, and
+  commutativity laws and `Function.update` bridge for `upsertAssoc`.
 * `Cslib.ForMathlib.List.lookup_map_pair`, `Cslib.ForMathlib.List.lookup_map_prodMk`,
   `Cslib.ForMathlib.List.lookup_map_const`, `Cslib.ForMathlib.List.lookup_fill`: key-dependent value
   projection, tabulated and constant-value association list lookup, and missing-key range fill
@@ -219,6 +222,51 @@ theorem Cslib.ForMathlib.List.lookup_upsertAssoc_eq_functionUpdate {α β : Type
       Function.update (fun k' => xs.lookup k') k (some v) := by
   funext k'
   simp only [Cslib.ForMathlib.List.lookup_upsertAssoc, Function.update_apply]
+
+/-- Updating the same key twice in a row via `upsertAssoc` keeps only the second value. -/
+theorem Cslib.ForMathlib.List.upsertAssoc_self_eq {α β : Type*} [DecidableEq α]
+    (k : α) (v₁ v₂ : β) (xs : List (α × β)) :
+    Cslib.ForMathlib.List.upsertAssoc k v₂ (Cslib.ForMathlib.List.upsertAssoc k v₁ xs) =
+      Cslib.ForMathlib.List.upsertAssoc k v₂ xs := by
+  induction xs with
+  | nil => simp [Cslib.ForMathlib.List.upsertAssoc]
+  | cons hd tl ih =>
+    rcases hd with ⟨a, b⟩
+    by_cases h : a = k <;> simp [Cslib.ForMathlib.List.upsertAssoc, h, ih]
+
+/-- Updating key `k` to its already-present first value `v` leaves the list unchanged. -/
+theorem Cslib.ForMathlib.List.upsertAssoc_eq_self {α β : Type*} [BEq α] [LawfulBEq α]
+    [DecidableEq α] {k : α} {v : β} {xs : List (α × β)} (h : xs.lookup k = some v) :
+    Cslib.ForMathlib.List.upsertAssoc k v xs = xs := by
+  induction xs with
+  | nil => simp at h
+  | cons hd tl ih =>
+    rcases hd with ⟨a, b⟩
+    by_cases ha : a = k
+    · subst ha
+      rw [List.lookup_cons_eq_ite, ite_eq_left rfl, Option.some.injEq] at h
+      simp [Cslib.ForMathlib.List.upsertAssoc, h]
+    · rw [List.lookup_cons_eq_ite, ite_eq_right (Ne.symm ha)] at h
+      simp [Cslib.ForMathlib.List.upsertAssoc, ha, ih h]
+
+/-- Two `upsertAssoc` updates at distinct keys commute when the first key is already present. -/
+theorem Cslib.ForMathlib.List.upsertAssoc_comm_of_some {α β : Type*} [BEq α] [LawfulBEq α]
+    [DecidableEq α] (xs : List (α × β)) {k₁ k₂ : α} (v₁ v₂ : β) (hne : k₁ ≠ k₂)
+    (hm : (xs.lookup k₁).isSome = true) :
+    Cslib.ForMathlib.List.upsertAssoc k₁ v₁ (Cslib.ForMathlib.List.upsertAssoc k₂ v₂ xs) =
+      Cslib.ForMathlib.List.upsertAssoc k₂ v₂ (Cslib.ForMathlib.List.upsertAssoc k₁ v₁ xs) := by
+  induction xs with
+  | nil => simp at hm
+  | cons hd tl ih =>
+    rcases hd with ⟨a, b⟩
+    by_cases h1 : a = k₁
+    · subst h1
+      simp [Cslib.ForMathlib.List.upsertAssoc, hne]
+    · by_cases h2 : a = k₂
+      · subst h2
+        simp [Cslib.ForMathlib.List.upsertAssoc, hne.symm]
+      · rw [List.lookup_cons_eq_ite, ite_eq_right (Ne.symm h1)] at hm
+        simp [Cslib.ForMathlib.List.upsertAssoc, h1, h2, ih hm]
 
 /-- Key-dependent value projection commutes with `List.lookup` at every key `k`. -/
 theorem Cslib.ForMathlib.List.lookup_map_pair {α β γ : Type*} [BEq α] [LawfulBEq α]

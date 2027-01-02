@@ -326,4 +326,49 @@ example :
     (ComputableInPolyTime.const 0) (fun _ _ => by norm_num)
     (fun _ _ h => absurd h (lt_irrefl _)) (fun _ _ => by norm_num)
 
+/-! ### Exercise 7.28(b) client checks (`Max-E3-Lin` to `Max-E3-Sat` deduction) -/
+
+example : ∀ δ : ℝ, 0 < δ → δ < 1 / 16 →
+    PromiseProblem.NPHard encCNF (GapMaxExactThreeSAT (1 - δ) (7 / 8 + δ)) :=
+  gapMaxExactThreeSAT_npHard_of_gapExactThreeLin_npHard fun _ hδ hδ4 =>
+    GapExactThreeLin_npHard hδ hδ (by linarith)
+
+example (hSAT : ∀ δ : ℝ, 0 < δ → δ < 1 / 16 →
+    GapMaxExactThreeSAT (1 - δ) (7 / 8 + δ) ∈ PromiseP encCNF) :
+    GapExactThreeLin (1 - 1 / 8) (1 / 2 + 1 / 8) ∈ PromiseP (encCSP encBool encNat) :=
+  gapExactThreeLin_mem_PromiseP_of_gapMaxExactThreeSAT hSAT (1 / 8) (by norm_num)
+
+example (hSAT : ∀ δ : ℝ, 0 < δ → δ < 1 / 16 →
+    GapMaxExactThreeSAT (1 - δ) (7 / 8 + δ) ∈ PromiseP encCNF) :
+    GapExactThreeLin (1 - 1 / 2) (1 / 2 + 1 / 2) ∈ PromiseP (encCSP encBool encNat) :=
+  gapExactThreeLin_mem_PromiseP_of_gapMaxExactThreeSAT hSAT (1 / 2) (by norm_num)
+
+example {α : Type} {encQ : α ↪ List Bool} {Q : PromiseProblem α}
+    (hred : PromiseProblem.PolyTimeReducible encQ (encCSP encBool encNat) Q
+      (GapExactThreeLin (1 - 4 * (1 / 32)) (1 / 2 + 4 * (1 / 32)))) :
+    PromiseProblem.PolyTimeReducible encQ encCNF Q
+      (GapMaxExactThreeSAT (1 - 1 / 32) (7 / 8 + 1 / 32)) :=
+  gapMaxExactThreeSAT_polyTimeReducible_of_gapExactThreeLin hred
+
+example {α : Type} {encQ : α ↪ List Bool} {Q : PromiseProblem α}
+    (hred : PromiseProblem.PolyTimeReducible encQ (encCSP encBool encNat) Q
+      (GapExactThreeLin (1 - 4 * (1 / 8)) (1 / 2 + 4 * (1 / 8)))) :
+    PromiseProblem.PolyTimeReducible encQ encCNF Q
+      (GapMaxExactThreeSAT (1 - 1 / 8) (7 / 8 + 1 / 8)) :=
+  gapMaxExactThreeSAT_polyTimeReducible_of_gapExactThreeLin hred
+
+example (hSAT : ∀ δ : ℝ, 0 < δ → δ < 1 / 16 → ∃ A : CNF ℕ → List ℕ,
+    ComputableInPolyTime A encCNF (encList encNat) ∧
+    ∀ φ : CNF ℕ, φ.IsExactThreeDistinct → 1 - δ ≤ 1 - φ.unsatVal →
+      (7 / 8 + δ) * φ.length ≤ (φ.length : ℝ) - φ.countUnsat (fun v => decide (v ∈ A φ))) :
+    ∃ B : CSP Bool ℕ → List ℕ,
+      ComputableInPolyTime B (encCSP encBool encNat) (encList encNat) ∧
+      ∀ F : CSP Bool ℕ, (∀ e ∈ F, e.scope.length = 3 ∧ e.scope.Nodup) →
+        1 - (1 / 8 : ℝ) ≤ 1 - F.unsatVal CSP.paritySem →
+        (1 / 2 + (1 / 8 : ℝ)) * F.length ≤
+          (F.length : ℝ) - F.countP (fun e => !Constraint.eval CSP.paritySem
+            (fun v => decide (v ∈ B F)) e) :=
+  exists_polyTime_maxExactThreeLin_approx_of_maxExactThreeSAT_approx hSAT (1 / 8)
+    (by norm_num) (by norm_num)
+
 end CslibFrontierTests.HastadHardness

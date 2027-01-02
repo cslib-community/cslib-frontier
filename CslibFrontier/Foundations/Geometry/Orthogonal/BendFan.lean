@@ -65,6 +65,35 @@ inductive RayClass
   | .up => .north
   | .down => .south
 
+/-- For a nonzero displacement, its classified ray records both coordinate signs. -/
+theorem RayClass.signs_ofDisplacement {p : Point} (hp : p ≠ 0) :
+    (ofRay (StraightRay.ofDisplacement p)).horizontalSign = p.1.sign ∧
+      (ofRay (StraightRay.ofDisplacement p)).verticalSign = p.2.sign := by
+  rcases lt_trichotomy p.1 0 with hx | hx | hx
+  · rw [StraightRay.ofDisplacement, ite_eq_right hx.not_gt, ite_eq_left hx,
+      Int.sign_eq_neg_one_of_neg hx]
+    have hx' : (p.1 : ℚ) < 0 := by exact_mod_cast hx
+    rcases lt_trichotomy p.2 0 with hy | hy | hy
+    · have h := div_pos_of_neg_of_neg (show (p.2 : ℚ) < 0 by exact_mod_cast hy) hx'
+      simp [ofRay, horizontalSign, verticalSign, h, h.not_gt, Int.sign_eq_neg_one_of_neg hy]
+    · simp [ofRay, horizontalSign, verticalSign, hy]
+    · have h := div_neg_of_pos_of_neg (show (0 : ℚ) < p.2 by exact_mod_cast hy) hx'
+      simp [ofRay, horizontalSign, verticalSign, h, Int.sign_eq_one_of_pos hy]
+  · have hy₀ : p.2 ≠ 0 := fun hy => hp (Prod.ext hx hy)
+    rcases lt_or_gt_of_ne hy₀ with hy | hy
+    · simp [StraightRay.ofDisplacement, hx, hy.not_gt, ofRay, horizontalSign, verticalSign,
+        Int.sign_eq_neg_one_of_neg hy]
+    · simp [StraightRay.ofDisplacement, hx, hy, ofRay, horizontalSign, verticalSign,
+        Int.sign_eq_one_of_pos hy]
+  · rw [StraightRay.ofDisplacement, ite_eq_left hx, Int.sign_eq_one_of_pos hx]
+    have hx' : (0 : ℚ) < p.1 := by exact_mod_cast hx
+    rcases lt_trichotomy p.2 0 with hy | hy | hy
+    · have h := div_neg_of_neg_of_pos (show (p.2 : ℚ) < 0 by exact_mod_cast hy) hx'
+      simp [ofRay, horizontalSign, verticalSign, h, h.not_gt, Int.sign_eq_neg_one_of_neg hy]
+    · simp [ofRay, horizontalSign, verticalSign, hy]
+    · have h := div_pos (show (0 : ℚ) < p.2 by exact_mod_cast hy) hx'
+      simp [ofRay, horizontalSign, verticalSign, h, Int.sign_eq_one_of_pos hy]
+
 /-- The two ray classes that determine a bend fan, in descending outward height order
 when both rays leave through the same vertical side. -/
 structure Profile where
@@ -107,7 +136,7 @@ def ofRays (a b : StraightRay) : Profile :=
   if outwardHeight a < outwardHeight b then ⟨RayClass.ofRay b, RayClass.ofRay a⟩
   else ⟨RayClass.ofRay a, RayClass.ofRay b⟩
 
-/-- Sorting the input rays by height does not change whether they share a vertical side. -/
+/-- Sorting the input rays by height preserves the shared-side test. -/
 theorem ofRays_sameSide_iff (a b : StraightRay) : (ofRays a b).sameSide ↔
     (RayClass.ofRay a).horizontalSign = (RayClass.ofRay b).horizontalSign ∧
       (RayClass.ofRay a).horizontalSign ≠ 0 := by
@@ -115,6 +144,14 @@ theorem ofRays_sameSide_iff (a b : StraightRay) : (ofRays a b).sameSide ↔
   split
   · change (_ = _ ∧ _ ≠ 0) ↔ (_ = _ ∧ _ ≠ 0)
     constructor <;> rintro ⟨h, hn⟩ <;> exact ⟨h.symm, h ▸ hn⟩
+  · rfl
+
+/-- A property holds of both profile slots exactly when it holds of both input rays. -/
+theorem ofRays_forall (a b : StraightRay) (P : RayClass → Prop) :
+    (P (ofRays a b).first ∧ P (ofRays a b).second) ↔ (P (.ofRay a) ∧ P (.ofRay b)) := by
+  unfold ofRays
+  split
+  · exact and_comm
   · rfl
 
 /-- The slot for an input ray after assigning the bend profile. The flag is true for the

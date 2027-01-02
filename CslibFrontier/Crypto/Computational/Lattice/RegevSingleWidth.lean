@@ -24,13 +24,19 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Single-Width Worst-Case `DGS`, `SIVP`, and `GapSVP` Reductions from Search-LWE
 
-Independent, unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]), wiring
-the unknown-width search-LWE sweep (`CslibFrontier.Crypto.Computational.LWE.WidthSweep`) through
-`TorusQuantumDGS`, `RegevParams`, `SIVPFromDGS`, and `GapSVPFromBDD` to prove constructive
-asymptotic `IsHybridQPTOn` reductions for `DGS`, `SIVP_{Õ(n / α)}`, and `GapSVP_{O(n / α)}` from
-a single-width `α`, `1 / poly`-success, uniform-secret classical strict-PPT search-LWE solver.
-This module is **not** registered in `CslibFrontierResults/` and claims no exact theorem-level
-correspondence with [Regev2009].
+Wires the unknown-width search-LWE sweep (`CslibFrontier.Crypto.Computational.LWE.WidthSweep`)
+through `TorusQuantumDGS`, `RegevParams`, `SIVPFromDGS`, and `GapSVPFromBDD` to prove
+general-schedule (`n = ω(log κ)`) constructive asymptotic `IsHybridQPTOn` reductions for `DGS`,
+`SIVP_{Õ(n / α)}`, and `GapSVP_{O(n / α)}` from a single-width `α`, `1 / poly`-success,
+uniform-secret classical strict-PPT search-LWE solver ([Regev2009], Theorem 1.1 p. 2, Theorem 3.1
+p. 18, §3.3 pp. 28-30, and Lemma 4.3 p. 31, in the May 2, 2009 author PDF). The classical-oracle
+corollaries `exists_hybridQPT_dgs_of_singleWidth_torusLWE`,
+`exists_hybridQPT_sivp_of_singleWidth_avgSearchLWE`, and
+`exists_hybridQPT_gapSVP_of_singleWidth_avgSearchLWE` are registered in
+[CslibFrontierResults/Entries/RegevReduction.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierResults/Entries/RegevReduction.lean)
+(`regev-2009-worst-case-to-average-case-lwe`); rank-indexed (`n = id`) post-quantum headlines live
+in `Regev2009Headlines`, and the word-level `PrimeLWE.searchGame` variants remain unregistered
+companions.
 
 ## Scope and model boundaries
 
@@ -70,15 +76,16 @@ correspondence with [Regev2009].
 
 ## References
 
-Cited only as general background (internal section, theorem, and page locators were not separately
-audited against the primary PDFs and are omitted):
-
-* [A. K. Lenstra, H. W. Lenstra Jr., and L. Lovász, *Factoring polynomials with rational
-  coefficients*][LenstraLenstraLovasz1982], via `LLLPolyTime` and `PrimalBDDFromDual`.
-* [D. Micciancio and O. Regev, *Worst-Case to Average-Case Reductions Based on Gaussian
-  Measures*][MicciancioRegev2007], via `SIVPFromDGS` and `PrimalBDDFromDual`.
 * [O. Regev, *On Lattices, Learning with Errors, Random Linear Codes, and
-  Cryptography*][Regev2009].
+  Cryptography*][Regev2009], author's version of May 2, 2009
+  (`https://cims.nyu.edu/~regev/papers/qcrypto.pdf`, 37 pp., SHA-256
+  `15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656`): Theorem 1.1 (p. 2), §2
+  (pp. 13-17), Theorem 3.1 (p. 18), Lemmas 3.6-3.7 (pp. 20-21), §3.3 (pp. 28-30), and Lemma 4.3
+  (p. 31).
+* [A. K. Lenstra, H. W. Lenstra Jr., and L. Lovász, *Factoring polynomials with rational
+  coefficients*][LenstraLenstraLovasz1982] (background via `LLLPolyTime` and `PrimalBDDFromDual`).
+* [D. Micciancio and O. Regev, *Worst-Case to Average-Case Reductions Based on Gaussian
+  Measures*][MicciancioRegev2007] (background via `SIVPFromDGS` and `PrimalBDDFromDual`).
 -/
 
 public section
@@ -339,10 +346,10 @@ variable
 
 include hn_pt hq_pt hm_pt hp_pt hα_pt hn_grow hp_pos hα hαq
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `DGS` reduction with `2 * √n` threshold (not `√(2 * n)`) from a
-classical strict-PPT (not quantum-oracle) single-width `1 / poly`-success discrete fine-grid torus
-search-LWE solver. -/
+/-- General-schedule (`n = ω(log κ)`) classical-oracle asymptotic `IsHybridQPTOn` `DGS` reduction
+([Regev2009], May 2, 2009 author PDF, Theorem 3.1, p. 18; `IsHybridQPTOn` vs. `BQP`, `2 * √n` vs.
+`√(2 * n)` threshold, `1 / (invErr κ + 1)` half-`L¹` distance) from a classical strict-PPT
+single-width `1 / poly`-success discrete fine-grid torus search-LWE solver. -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
 theorem exists_hybridQPT_dgs_of_singleWidth_torusLWE [∀ κ, NeZero (q κ)] {g invErr : ℕ → ℕ}
     (hg_pt : ComputableInPolyTime g encUnary encUnary)
@@ -369,10 +376,10 @@ theorem exists_hybridQPT_dgs_of_singleWidth_torusLWE [∀ κ, NeZero (q κ)] {g 
   sw_lift_torus (exists_hybridQPT_dgs_of_sw_core hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt W hW_pt
     hinvErr_pt hn_grow hp_pos hα hαq hg_ge)
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `DGS` reduction with `2 * √n` threshold (not `√(2 * n)`) from a
-classical strict-PPT (not quantum-oracle) single-width `1 / poly`-success discrete rounded-Gaussian
-search-LWE solver. -/
+/-- General-schedule (`n = ω(log κ)`) classical-oracle asymptotic `IsHybridQPTOn` `DGS` reduction
+([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18 and Lemma 4.3 p. 31; `IsHybridQPTOn` vs.
+`BQP`, `2 * √n` vs. `√(2 * n)` threshold, `1 / (invErr κ + 1)` half-`L¹` distance) from a classical
+strict-PPT single-width `1 / poly`-success discrete rounded-Gaussian search-LWE solver. -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
 theorem exists_hybridQPT_dgs_of_singleWidth_avgSearchLWE [∀ κ, NeZero (q κ)] {invErr : ℕ → ℕ}
     (hinvErr_pt : ComputableInPolyTime invErr encUnary encUnary)
@@ -397,10 +404,11 @@ theorem exists_hybridQPT_dgs_of_singleWidth_avgSearchLWE [∀ κ, NeZero (q κ)]
     exists_hybridQPT_dgs_of_sw_core hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt W' hW'_pt hinvErr_pt
       hn_grow hp_pos hα hαq hg_ge
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `DGS` reduction with `2 * √n` threshold (not `√(2 * n)`) from a
-classical strict-PPT (not quantum-oracle) single-width `1 / poly`-success `PrimeLWE.searchGame`
-solver over discrete rounded-Gaussian noise. -/
+/-- General-schedule (`n = ω(log κ)`) classical-oracle asymptotic `IsHybridQPTOn` `DGS` reduction
+companion (unregistered word-level `PrimeLWE.searchGame` variant after [Regev2009], Theorem 3.1
+p. 18 and Lemma 4.3 p. 31; `IsHybridQPTOn` vs. `BQP`, `2 * √n` vs. `√(2 * n)` threshold) from a
+classical strict-PPT single-width `1 / poly`-success `PrimeLWE.searchGame` solver over discrete
+rounded-Gaussian noise. -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
 theorem exists_hybridQPT_dgs_of_singleWidth_primeSearchLWE [∀ κ, Fact (Nat.Prime (q κ))]
     {invErr : ℕ → ℕ} (hinvErr_pt : ComputableInPolyTime invErr encUnary encUnary)
@@ -422,9 +430,10 @@ theorem exists_hybridQPT_dgs_of_singleWidth_primeSearchLWE [∀ κ, Fact (Nat.Pr
     hn_grow hp_pos hα hαq hinvErr_pt (fun κ => wordSolverToListSolver (q κ) (W κ))
     (isPPTOn_wordSolverToListSolver hq_pt hW_pt.on)
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `SIVP_{Õ(n / α)}` reduction from a classical strict-PPT (not
-quantum-oracle) single-width `1 / poly`-success discrete fine-grid torus search-LWE solver. -/
+/-- General-schedule (`n = ω(log κ)`) classical-oracle asymptotic `IsHybridQPTOn` `SIVP_{Õ(n / α)}`
+reduction ([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18 and Lemma 3.17 p. 29;
+`IsHybridQPTOn` vs. `BQP`) from a classical strict-PPT single-width `1 / poly`-success discrete
+fine-grid torus search-LWE solver. -/
 theorem exists_hybridQPT_sivp_of_singleWidth_torusLWE [∀ κ, NeZero (q κ)] {g : ℕ → ℕ} {γ : ℕ → ℝ}
     (hg_pt : ComputableInPolyTime g encUnary encUnary)
     (hg_ge : ∀ᶠ κ in atTop, sweepGridDepth (m κ) (p κ) (alphaSq κ) ≤ g κ)
@@ -449,9 +458,10 @@ theorem exists_hybridQPT_sivp_of_singleWidth_torusLWE [∀ κ, NeZero (q κ)] {g
   sw_lift_torus (exists_hybridQPT_sivp_of_sw_core hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt W hW_pt
     hn_grow hp_pos hα hαq hg_ge hγ)
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `SIVP_{Õ(n / α)}` reduction from a classical strict-PPT (not
-quantum-oracle) single-width `1 / poly`-success discrete rounded-Gaussian search-LWE solver. -/
+/-- General-schedule (`n = ω(log κ)`) classical-oracle asymptotic `IsHybridQPTOn` `SIVP_{Õ(n / α)}`
+reduction ([Regev2009], May 2, 2009 author PDF, Theorem 1.1 p. 2, Theorem 3.1 p. 18, Lemma 3.17
+p. 29, and Lemma 4.3 p. 31; `IsHybridQPTOn` vs. `BQP`) from a classical strict-PPT single-width
+`1 / poly`-success discrete rounded-Gaussian search-LWE solver. -/
 theorem exists_hybridQPT_sivp_of_singleWidth_avgSearchLWE [∀ κ, NeZero (q κ)] {γ : ℕ → ℝ}
     (hγ : ∀ᶠ κ in atTop,
       16 * (n κ : ℝ) * √(Real.log ((n κ * (m κ + 1) * (p κ + 1) + 2 : ℕ) : ℝ)) ≤
@@ -474,9 +484,10 @@ theorem exists_hybridQPT_sivp_of_singleWidth_avgSearchLWE [∀ κ, NeZero (q κ)
     exists_hybridQPT_sivp_of_sw_core hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt W' hW'_pt
       hn_grow hp_pos hα hαq hg_ge hγ
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `SIVP_{Õ(n / α)}` reduction from a classical strict-PPT (not
-quantum-oracle) single-width `1 / poly`-success `PrimeLWE.searchGame` solver over discrete
+/-- General-schedule (`n = ω(log κ)`) classical-oracle asymptotic `IsHybridQPTOn` `SIVP_{Õ(n / α)}`
+reduction companion (unregistered word-level `PrimeLWE.searchGame` variant after [Regev2009],
+Theorem 1.1 p. 2, Lemma 3.17 p. 29, and Lemma 4.3 p. 31; `IsHybridQPTOn` vs. `BQP`) from a
+classical strict-PPT single-width `1 / poly`-success `PrimeLWE.searchGame` solver over discrete
 rounded-Gaussian noise. -/
 theorem exists_hybridQPT_sivp_of_singleWidth_primeSearchLWE [∀ κ, Fact (Nat.Prime (q κ))]
     {γ : ℕ → ℝ} (hγ : ∀ᶠ κ in atTop,
@@ -497,9 +508,10 @@ theorem exists_hybridQPT_sivp_of_singleWidth_primeSearchLWE [∀ κ, Fact (Nat.P
     hn_grow hp_pos hα hαq hγ (fun κ => wordSolverToListSolver (q κ) (W κ))
     (isPPTOn_wordSolverToListSolver hq_pt hW_pt.on)
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `GapSVP_{O(n / α)}` reduction from a classical strict-PPT (not
-quantum-oracle) single-width `1 / poly`-success discrete fine-grid torus search-LWE solver. -/
+/-- General-schedule (`n = ω(log κ)`) classical-oracle asymptotic `IsHybridQPTOn`
+`GapSVP_{O(n / α)}` reduction ([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18 and §3.3
+pp. 28-30; `IsHybridQPTOn` vs. `BQP`, routed via fine-grid primal `BDD`) from a classical
+strict-PPT single-width `1 / poly`-success discrete fine-grid torus search-LWE solver. -/
 theorem exists_hybridQPT_gapSVP_of_singleWidth_torusLWE [∀ κ, NeZero (q κ)] {g : ℕ → ℕ} {γ : ℕ → ℝ}
     (hg_pt : ComputableInPolyTime g encUnary encUnary)
     (hg_ge : ∀ᶠ κ in atTop, sweepGridDepth (m κ) (p κ) (alphaSq κ) ≤ g κ)
@@ -521,9 +533,11 @@ theorem exists_hybridQPT_gapSVP_of_singleWidth_torusLWE [∀ κ, NeZero (q κ)] 
   sw_lift_torus (exists_hybridQPT_gapSVP_of_sw_core hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt W hW_pt
     hn_grow hp_pos hα hαq hg_ge hγ)
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `GapSVP_{O(n / α)}` reduction from a classical strict-PPT (not
-quantum-oracle) single-width `1 / poly`-success discrete rounded-Gaussian search-LWE solver. -/
+/-- General-schedule (`n = ω(log κ)`) classical-oracle asymptotic `IsHybridQPTOn`
+`GapSVP_{O(n / α)}` reduction ([Regev2009], May 2, 2009 author PDF, Theorem 1.1 p. 2, Theorem 3.1
+p. 18, §3.3 pp. 28-30, and Lemma 4.3 p. 31; `IsHybridQPTOn` vs. `BQP`, routed via fine-grid primal
+`BDD`) from a classical strict-PPT single-width `1 / poly`-success discrete rounded-Gaussian
+search-LWE solver. -/
 theorem exists_hybridQPT_gapSVP_of_singleWidth_avgSearchLWE [∀ κ, NeZero (q κ)] {γ : ℕ → ℝ}
     (hγ : ∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ κ)
     (W : ℕ → List (List ℕ × ℕ) → ProbComp (List ℤ))
@@ -543,10 +557,11 @@ theorem exists_hybridQPT_gapSVP_of_singleWidth_avgSearchLWE [∀ κ, NeZero (q �
     exists_hybridQPT_gapSVP_of_sw_core hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt W' hW'_pt
       hn_grow hp_pos hα hαq hg_ge hγ
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `GapSVP_{O(n / α)}` reduction from a classical strict-PPT (not
-quantum-oracle) single-width `1 / poly`-success `PrimeLWE.searchGame` solver over discrete
-rounded-Gaussian noise. -/
+/-- General-schedule (`n = ω(log κ)`) classical-oracle asymptotic `IsHybridQPTOn`
+`GapSVP_{O(n / α)}` reduction companion (unregistered word-level `PrimeLWE.searchGame` variant
+after [Regev2009], Theorem 1.1 p. 2, §3.3 pp. 28-30, and Lemma 4.3 p. 31; `IsHybridQPTOn` vs.
+`BQP`) from a classical strict-PPT single-width `1 / poly`-success `PrimeLWE.searchGame` solver
+over discrete rounded-Gaussian noise. -/
 theorem exists_hybridQPT_gapSVP_of_singleWidth_primeSearchLWE [∀ κ, Fact (Nat.Prime (q κ))]
     {γ : ℕ → ℝ} (hγ : ∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ κ)
     (W : ℕ → List Bool → ProbComp (List Bool)) (hW_pt : IsPPT encBits W) :

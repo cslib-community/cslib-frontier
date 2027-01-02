@@ -168,7 +168,7 @@ structure PredictorInput where
 /-- The encoding of a predictor input: `(1ⁿ, encode n x)`. -/
 enc_structure encPredictorInput (pair : SamplablePair) : PredictorInput pair where
   parameter : encUnary,
-  observation : (pair.encode parameter) using (pair.encode parameter).injective
+  observation : (pair.encode parameter)
 
 /-- The input of an advised predictor: the security parameter, the advice word and an
 observation. -/
@@ -180,8 +180,7 @@ structure AdvisedPredictorInput extends AdvisedParameter where
 `encAdvisedInput`. -/
 enc_structure encAdvisedPredictorInput (pair : SamplablePair) : AdvisedPredictorInput pair where
   toAdvisedParameter : encAdvisedParameter,
-  observation : (pair.encode toAdvisedParameter.parameter) using
-    (pair.encode toAdvisedParameter.parameter).injective
+  observation : (pair.encode toAdvisedParameter.parameter)
 
 /-- A uniform predictor: given the security parameter and an observation, guess the hidden bit.
 `Predictor.IsPPT` states its efficiency on encodings. -/

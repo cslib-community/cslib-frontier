@@ -121,8 +121,8 @@ private theorem localGuard_tail_sum {M : Type u} [AddCommMonoid M]
     (hFitTop : Fits w (topPtr + 11)) (hFitAdmCfg : Fits w (tcfg.admCfgPtr + 13))
     (hFitCAEnd : Fits w (tcfg.cABase + Kcard * tcfg.J))
     (hFitCBEnd : Fits w (tcfg.cBBase + tcfg.guardBits))
-    (hAdmFit0 : ∀ q, Fits w (y0.regs (bankAdm rAdm rCartier q)))
-    (hGathFit0 : ∀ q, Fits w (y0.regs (bankGather rAdm rCartier q)))
+    (hAdmFit0 : ∀ q ∈ admCode.regFlow.inputs, (∀ i, admIn i ≠ q) →
+      Fits w (y0.regs (bankAdm rAdm rCartier q)))
     (hMemFit0 : ∀ t, Fits w (y0.mem t))
     (hBranch : ∀ (cA : Fin (Kcard * tcfg.J) → BitString tcfg.digits)
         (cB : Fin tcfg.guardBits → BitString 1), ∃ (P : Data rCartier → Prop) (law : PMF Bool),
@@ -200,8 +200,8 @@ private theorem localGuard_tail_sum {M : Type u} [AddCommMonoid M]
     ((low _ (by omega)).trans (hTailStored.get 5 (by simp [TailCfg.words])))
     (hAdmStored.frame fun q _ h => low q (by simp [AdmCfg.words] at h; omega))
     hRecsEnd hFitTop hFitAdmCfg
-    (fun q _ => (hKeep (i := bankAdm rAdm rCartier q) (by simp; omega)).symm ▸ hAdmFit0 q)
-    (fun q _ _ => (hKeep (i := bankGather rAdm rCartier q) (by simp; omega)).symm ▸ hGathFit0 q)
+    (fun _ q hin hq =>
+      (hKeep (i := bankAdm rAdm rCartier q) (by simp; omega)).symm ▸ hAdmFit0 q hin hq)
     (hzm ▸ PackedWords.install_fits h1W _ _ cB (PackedWords.install_fits hDigW _ _ cA hMemFit0))
     (fun z' hm hIn => hAdmBr z' (hm.trans hzm) hIn)
     (fun hAd y3 ⟨z', hm, hIn, hRun⟩ h0 h1 => ?_) ht
@@ -349,13 +349,9 @@ theorem completed_local_guard_job_column {ι : Type*} [Fintype ι] [DecidableEq 
     ((hCaller _).trans hx0)
     hTSt hASt hKJ hDigW hRecsEnd hTopBelowA hAdmBelowA hABelowB hFitTop hFitAdmCfg
     hFitCAEnd hFitCBEnd
-    (fun q => by
+    (fun q _ _ => by
       have h := hx.1 ⟨86 + q.val, by have := q.isLt; dsimp only [qRegs]; omega⟩
       rwa [← hCaller, show callerReg rAdm rCartier _ = bankAdm rAdm rCartier q from
-        Fin.ext (by simp [callerReg]; omega)] at h)
-    (fun q => by
-      have h := hx.1 ⟨38 + q.val, by have := q.isLt; dsimp only [qRegs]; omega⟩
-      rwa [← hCaller, show callerReg rAdm rCartier _ = bankGather rAdm rCartier q from
         Fin.ext (by simp [callerReg]; omega)] at h)
     (hPrep.image.fits (PackedWords.install_fits le_rfl x.mem base raw hx.2)) hBr hFuel).trans ?_
   simp only [Finset.smul_sum, smul_ite, smul_zero]

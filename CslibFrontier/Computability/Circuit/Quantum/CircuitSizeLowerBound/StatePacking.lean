@@ -55,22 +55,6 @@ section PureStateDistance
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-omit [DecidableEq ι] in
-private theorem pureState_mul_pureState (ψ φ : EuclideanSpace ℂ ι) :
-    pureState ψ * pureState φ = inner ℂ ψ φ • vecMulVec ψ.ofLp (star φ.ofLp) := by
-  have h (u : EuclideanSpace ℂ ι) : pureState u = vecMulVec u.ofLp (star u.ofLp) := by
-    ext i j
-    simp only [pureState_apply, vecMulVec_apply, Pi.star_apply]
-  rw [h ψ, h φ, vecMulVec_mul_vecMulVec, dotProduct_comm, ← EuclideanSpace.inner_eq_star_dotProduct]
-  ext i j
-  simp only [vecMulVec_apply, Matrix.smul_apply, Pi.smul_apply, smul_eq_mul]
-  ring
-
-omit [DecidableEq ι] in
-private theorem pureState_mul_pureState_of_inner_eq_zero {ψ φ : EuclideanSpace ℂ ι}
-    (h : inner ℂ ψ φ = 0) : pureState ψ * pureState φ = 0 := by
-  rw [pureState_mul_pureState, h, zero_smul]
-
 omit [Fintype ι] [DecidableEq ι] in
 private theorem pureState_conjTranspose (ψ : EuclideanSpace ℂ ι) :
     (pureState ψ)ᴴ = pureState ψ :=
