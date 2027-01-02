@@ -39,7 +39,7 @@ set of edges connecting the terminals, and the problem keeps Karp's subtree.
 listed edges, each written as the pair of its endpoints in increasing order. The vertices of the
 tree are then the terminals and the endpoints of the selected edges, or a single declared vertex
 when both are empty. The check tests the edges, the weight, connectivity
-by forward chaining over the selected edges (`SteinerTree.reachable`), and the count
+by forward chaining over the selected edges, and the count
 `|E| + 1 = |U|`, which for a connected graph characterizes trees
 (`SteinerTree.isTreeOn_iff`, from `SimpleGraph.isTree_iff_connected_and_card`).
 
@@ -48,14 +48,14 @@ by forward chaining over the selected edges (`SteinerTree.reachable`), and the c
 * `Cslib.Complexity.SteinerTreeInstance`, `Cslib.Complexity.encSteinerTree`.
 * `Cslib.Complexity.SteinerTree.IsTreeOn`: a set of edges forming a tree on a set of vertices.
 * `Cslib.Complexity.SteinerTree`: the decision problem.
-* `Cslib.Complexity.SteinerTree.reachable`: the vertices reached from a start vertex over a list
-  of pairs by passes of neighbour expansion.
 
 ## Main results
 
 * `Cslib.Complexity.SteinerTree.isTreeOn_iff`: a set of edges is a tree on a vertex set exactly
   when the vertex set is nonempty and connected by the edges, and has one more vertex than edges.
-* `Cslib.Complexity.SteinerTree.mem_reachable_iff`: the passes compute reachability.
+* `Cslib.Complexity.SteinerTree.exists_mem_of_isTreeOn`,
+  `Cslib.Complexity.SteinerTree.exists_mem_of_one_lt_card`: in a tree with two or more vertices,
+  every vertex lies on an edge.
 * `Cslib.Complexity.SteinerTree.mem_NP`: `SteinerTree ∈ NP encSteinerTree`.
 
 ## References
@@ -166,49 +166,53 @@ theorem exists_mem_of_isTreeOn {U : Finset ℕ} {E : Finset (Sym2 ℕ)} (hT : Is
   · rw [comap_adj, Function.Embedding.coe_subtype, fromEdgeSet_adj] at hadj
     exact ⟨_, hadj.1, Sym2.mem_mk_left _ _⟩
 
+/-- In a tree on `U` with at least two vertices, every vertex of `U` lies on an edge of `E`. -/
+theorem exists_mem_of_one_lt_card {U : Finset ℕ} {E : Finset (Sym2 ℕ)} (hT : IsTreeOn U E)
+    (hU : 1 < U.card) {u : ℕ} (hu : u ∈ U) : ∃ e ∈ E, u ∈ e :=
+  let ⟨_, hv, hvu⟩ := Finset.exists_mem_ne hU u
+  exists_mem_of_isTreeOn hT hu hv hvu.symm
+
 /-! ### Reachability by forward chaining -/
 
 /-- The graph on `ℕ` whose edges join the two entries of each pair of `P` (loops are dropped). -/
-def pairGraph (P : Set (ℕ × ℕ)) : SimpleGraph ℕ :=
+private def pairGraph (P : Set (ℕ × ℕ)) : SimpleGraph ℕ :=
   fromEdgeSet ((fun p : ℕ × ℕ => s(p.1, p.2)) '' P)
 
 /-- Adjacency in `pairGraph`: two distinct vertices are the entries of a pair, in either order. -/
-theorem pairGraph_adj {P : Set (ℕ × ℕ)} {x y : ℕ} :
+private theorem pairGraph_adj {P : Set (ℕ × ℕ)} {x y : ℕ} :
     (pairGraph P).Adj x y ↔ x ≠ y ∧ ∃ p ∈ P, (p.1 = x ∧ p.2 = y) ∨ (p.1 = y ∧ p.2 = x) := by
   simp only [pairGraph, fromEdgeSet_adj, Set.mem_image, Sym2.eq_iff]
   exact and_comm
 
 /-- The vertices that matter for the start vertex `a` and the pairs `P`: `a` and the entries. -/
-def vertices (P : List (ℕ × ℕ)) (a : ℕ) : List ℕ := a :: P.flatMap fun p => [p.1, p.2]
+private def vertices (P : List (ℕ × ℕ)) (a : ℕ) : List ℕ := a :: P.flatMap fun p => [p.1, p.2]
 
-theorem mem_vertices {P : List (ℕ × ℕ)} {a v : ℕ} :
+private theorem mem_vertices {P : List (ℕ × ℕ)} {a v : ℕ} :
     v ∈ vertices P a ↔ v = a ∨ ∃ p ∈ P, v = p.1 ∨ v = p.2 := by
   simp [vertices, List.mem_flatMap]
 
 /-- Whether the pair `p` joins a vertex of `s` to `v`. -/
-def expands (s : List ℕ) (v : ℕ) (p : ℕ × ℕ) : Bool :=
+private def expands (s : List ℕ) (v : ℕ) (p : ℕ × ℕ) : Bool :=
   (s.contains p.1 && decide (v = p.2)) || (s.contains p.2 && decide (v = p.1))
 
 /-- One pass of neighbour expansion: the vertices of the list `vertices P a` that are in `s` or
 are joined to a vertex of `s` by a pair of `P`. -/
-def step (q : List (ℕ × ℕ) × ℕ) (s : List ℕ) : List ℕ :=
+private def step (q : List (ℕ × ℕ) × ℕ) (s : List ℕ) : List ℕ :=
   (vertices q.1 q.2).filter fun v => s.contains v || q.1.any fun p => expands s v p
 
-theorem mem_step {q : List (ℕ × ℕ) × ℕ} {s : List ℕ} {v : ℕ} :
+private theorem mem_step {q : List (ℕ × ℕ) × ℕ} {s : List ℕ} {v : ℕ} :
     v ∈ step q s ↔ v ∈ vertices q.1 q.2 ∧
       (v ∈ s ∨ ∃ p ∈ q.1, (p.1 ∈ s ∧ v = p.2) ∨ (p.2 ∈ s ∧ v = p.1)) := by
   simp [step, expands, List.mem_filter, List.any_eq_true]
 
 /-- The vertices reached from the start vertex `q.2` over the pairs `q.1` after `n` passes. -/
-def reach (q : List (ℕ × ℕ) × ℕ) (n : ℕ) : List ℕ := (step q)^[n] [q.2]
+private def reach (q : List (ℕ × ℕ) × ℕ) (n : ℕ) : List ℕ := (step q)^[n] [q.2]
 
-theorem reach_zero (q : List (ℕ × ℕ) × ℕ) : reach q 0 = [q.2] := rfl
-
-theorem reach_succ (q : List (ℕ × ℕ) × ℕ) (n : ℕ) : reach q (n + 1) = step q (reach q n) :=
+private theorem reach_succ (q : List (ℕ × ℕ) × ℕ) (n : ℕ) : reach q (n + 1) = step q (reach q n) :=
   Function.iterate_succ_apply' _ _ _
 
 /-- Every state is a sublist of the list of vertices. -/
-theorem reach_sublist (q : List (ℕ × ℕ) × ℕ) (n : ℕ) :
+private theorem reach_sublist (q : List (ℕ × ℕ) × ℕ) (n : ℕ) :
     (reach q n).Sublist (vertices q.1 q.2) := by
   cases n with
   | zero => exact (List.cons_sublist_cons.2 (List.nil_sublist _))
@@ -216,14 +220,14 @@ theorem reach_sublist (q : List (ℕ × ℕ) × ℕ) (n : ℕ) :
     rw [reach_succ]
     exact List.filter_sublist
 
-theorem reach_subset_succ (q : List (ℕ × ℕ) × ℕ) (n : ℕ) : reach q n ⊆ reach q (n + 1) :=
+private theorem reach_subset_succ (q : List (ℕ × ℕ) × ℕ) (n : ℕ) : reach q n ⊆ reach q (n + 1) :=
   fun _ hv => by
     rw [reach_succ]
     exact mem_step.2 ⟨(reach_sublist q n).subset hv, Or.inl hv⟩
 
-theorem start_mem_reach (q : List (ℕ × ℕ) × ℕ) (n : ℕ) : q.2 ∈ reach q n := by
+private theorem start_mem_reach (q : List (ℕ × ℕ) × ℕ) (n : ℕ) : q.2 ∈ reach q n := by
   induction n with
-  | zero => simp [reach_zero]
+  | zero => simp [reach]
   | succ n ih => exact reach_subset_succ q n ih
 
 private theorem step_congr (q : List (ℕ × ℕ) × ℕ) {s t : List ℕ}
@@ -232,7 +236,7 @@ private theorem step_congr (q : List (ℕ × ℕ) × ℕ) {s t : List ℕ}
   simp only [step, expands, he]
 
 /-- The passes reach a fixed point within the number of vertices plus one passes. -/
-theorem reach_fixed (q : List (ℕ × ℕ) × ℕ) :
+private theorem reach_fixed (q : List (ℕ × ℕ) × ℕ) :
     step q (reach q ((vertices q.1 q.2).length + 1)) = reach q ((vertices q.1 q.2).length + 1) := by
   unfold reach
   exact Cslib.ForMathlib.List.iterate_fixed_of_card_le (step q) [q.2]
@@ -241,11 +245,11 @@ theorem reach_fixed (q : List (ℕ × ℕ) × ℕ) :
         ((reach_sublist q n).subset (List.mem_toFinset.mp hv))).trans (List.toFinset_card_le _)
 
 /-- Every vertex that is reached is reachable from the start vertex in the graph of the pairs. -/
-theorem reach_sound {q : List (ℕ × ℕ) × ℕ} {n v : ℕ} (hv : v ∈ reach q n) :
+private theorem reach_sound {q : List (ℕ × ℕ) × ℕ} {n v : ℕ} (hv : v ∈ reach q n) :
     (pairGraph {p | p ∈ q.1}).Reachable q.2 v := by
   induction n generalizing v with
   | zero =>
-    rw [reach_zero, List.mem_singleton] at hv
+    simp only [reach, Function.iterate_zero, id_eq, List.mem_singleton] at hv
     subst hv
     exact SimpleGraph.Reachable.refl _
   | succ n ih =>
@@ -263,7 +267,7 @@ theorem reach_sound {q : List (ℕ × ℕ) × ℕ} {n v : ℕ} (hv : v ∈ reach
             (pairGraph_adj.2 ⟨hne, p, hp, Or.inr ⟨rfl, rfl⟩⟩))
 
 /-- After enough passes, every reachable vertex has been reached. -/
-theorem reach_complete {q : List (ℕ × ℕ) × ℕ} {v : ℕ}
+private theorem reach_complete {q : List (ℕ × ℕ) × ℕ} {v : ℕ}
     (hv : (pairGraph {p | p ∈ q.1}).Reachable q.2 v) :
     v ∈ reach q ((vertices q.1 q.2).length + 1) := by
   rw [SimpleGraph.reachable_iff_reflTransGen] at hv
@@ -281,11 +285,11 @@ theorem reach_complete {q : List (ℕ × ℕ) × ℕ} {v : ℕ}
       rwa [reach_fixed] at hy
 
 /-- The vertices reached after `|vertices| + 1` passes. -/
-def reachable (q : List (ℕ × ℕ) × ℕ) : List ℕ := reach q ((vertices q.1 q.2).length + 1)
+private def reachable (q : List (ℕ × ℕ) × ℕ) : List ℕ := reach q ((vertices q.1 q.2).length + 1)
 
 /-- **The passes compute reachability**: a vertex is in `reachable (P, a)` exactly when it is
 reachable from `a` in the graph of the pairs `P`. -/
-theorem mem_reachable_iff {q : List (ℕ × ℕ) × ℕ} {v : ℕ} :
+private theorem mem_reachable_iff {q : List (ℕ × ℕ) × ℕ} {v : ℕ} :
     v ∈ reachable q ↔ (pairGraph {p | p ∈ q.1}).Reachable q.2 v :=
   ⟨reach_sound, reach_complete⟩
 
@@ -293,7 +297,7 @@ theorem mem_reachable_iff {q : List (ℕ × ℕ) × ℕ} {v : ℕ} :
 
 /-- Listing the vertices is polynomial-time. -/
 @[fun_prop]
-theorem computableInPolyTime_vertices :
+private theorem computableInPolyTime_vertices :
     ComputableInPolyTime (fun q : List (ℕ × ℕ) × ℕ => vertices q.1 q.2)
       (encProd encEdgeList encNat) (encList encNat) := by
   unfold vertices
@@ -301,7 +305,7 @@ theorem computableInPolyTime_vertices :
 
 /-- One pass is polynomial-time. -/
 @[fun_prop]
-theorem computableInPolyTime_step :
+private theorem computableInPolyTime_step :
     ComputableInPolyTime (fun q : (List (ℕ × ℕ) × ℕ) × List ℕ => step q.1 q.2)
       (encProd (encProd encEdgeList encNat) (encList encNat)) (encList encNat) := by
   unfold step expands
@@ -309,7 +313,7 @@ theorem computableInPolyTime_step :
 
 /-- The whole closure is polynomial-time: every state is a sublist of the list of vertices. -/
 @[fun_prop]
-theorem computableInPolyTime_reachable :
+private theorem computableInPolyTime_reachable :
     ComputableInPolyTime reachable (encProd encEdgeList encNat) (encList encNat) := by
   have hcount : ComputableInPolyTime
       (fun q : List (ℕ × ℕ) × ℕ => (vertices q.1 q.2).length + 1)
@@ -328,6 +332,11 @@ theorem computableInPolyTime_reachable :
     (bound := fun q => (encList encNat (vertices q.1 q.2)).length)
     computableInPolyTime_vertices.polyBounded_length
     (fun q n _ => length_encList_sublist encNat (reach_sublist q n))
+
+/-- From `0`, the pairs `(0, 1)`, `(1, 2)` and `(5, 6)` reach `2` but not `5`. -/
+private example : 2 ∈ reachable ([(0, 1), (1, 2), (5, 6)], 0) ∧
+    5 ∉ reachable ([(0, 1), (1, 2), (5, 6)], 0) := by
+  decide
 
 /-! ### The certificate -/
 
@@ -551,25 +560,17 @@ private theorem steinerTree_eq :
     SteinerTree = {x | ∃ S : Finset (ℕ × ℕ), (∀ p ∈ S, p ∈ candidates x) ∧ IsCertificate x S} := by
   classical
   ext x
-  constructor
-  · rintro ⟨U, E, hdecl, hsubE, hT, hterm, hw⟩
-    set S := E.image norm
+  refine ⟨fun ⟨U, E, hdecl, hsubE, hT, hterm, hw⟩ => ?_, fun ⟨S, _, hdecl, hsubE, hT, hw⟩ => ?_⟩
+  · set S := E.image norm
     have hES : treeEdges S = E := by
-      ext e
-      simp only [treeEdges, S, Finset.mem_image]
-      constructor
-      · rintro ⟨p, ⟨e', he', rfl⟩, rfl⟩
-        rwa [mk_norm]
-      · intro he
-        exact ⟨norm e, ⟨e, he, rfl⟩, mk_norm e⟩
-    have hSc : ∀ p ∈ S, p ∈ candidates x := by
-      intro p hp
-      obtain ⟨e, he, rfl⟩ := Finset.mem_image.1 hp
+      simp only [treeEdges, S, Finset.image_image, Function.comp_def, mk_norm, Finset.image_id']
+    refine ⟨S, fun p hp => ?_, ?_⟩
+    · obtain ⟨e, he, rfl⟩ := Finset.mem_image.1 hp
       exact norm_mem_candidates (hsubE he)
-    refine ⟨S, hSc, ?_⟩
-    have hdiag := not_isDiag_of_subset (S := S) (x := x) (hES ▸ hsubE)
-    rw [hES] at hdiag
-    obtain ⟨hEU, hne, hr, hc⟩ := (isTreeOn_iff hdiag).1 hT
+    unfold IsCertificate
+    rw [hES]
+    obtain ⟨hEU, hne, -, hc⟩ := (isTreeOn_iff fun e he =>
+      x.graph.toGraph.toSimpleGraph.not_isDiag_of_mem_edgeSet (hsubE he)).1 hT
     by_cases hspecial : S = ∅ ∧ x.terminals = []
     · -- No edge and no terminal: the tree of the certificate is the first declared vertex.
       have hE0 : E = ∅ := by rw [← hES, hspecial.1]; rfl
@@ -578,56 +579,37 @@ private theorem steinerTree_eq :
       have hV : treeVerts x S = {a} := by
         simp only [treeVerts, ite_eq_left hspecial, ht, List.take_succ_cons, List.take_zero,
           List.toFinset_cons, List.toFinset_nil, insert_empty_eq]
-      unfold IsCertificate
-      rw [hV, hES, hE0]
-      refine ⟨fun v hv => ?_, by simp, (isTreeOn_iff (by simp)).2 ⟨by simp, ⟨a, by simp⟩,
-        fun u hu v hv => ?_, by simp⟩, ?_⟩
-      · rw [Finset.mem_singleton.1 hv, ht]
-        exact List.mem_cons_self ..
-      · rw [Finset.mem_singleton.1 hu, Finset.mem_singleton.1 hv]
-      · simpa [hE0] using hw
-    · have hV : treeVerts x S = U := by
+      subst hE0
+      rw [hV]
+      exact ⟨by simp [ht], by simp, (isTreeOn_iff (by simp)).2 ⟨by simp, ⟨a, by simp⟩,
+        fun u hu v hv => by rw [Finset.mem_singleton.1 hu, Finset.mem_singleton.1 hv], by simp⟩,
+        by simpa using hw⟩
+    · -- Otherwise the terminals and the endpoints are all the vertices of the tree.
+      have hV : treeVerts x S = U := by
         rw [treeVerts, ite_eq_right hspecial]
-        ext v
-        simp only [Finset.mem_union, List.mem_toFinset, Finset.mem_biUnion, Finset.mem_insert,
-          Finset.mem_singleton]
-        constructor
-        · rintro (hv | ⟨p, hp, hv⟩)
-          · exact hterm v hv
-          · obtain ⟨e, he, rfl⟩ := Finset.mem_image.1 hp
-            refine hEU e he v ?_
-            rw [← mk_norm e]
-            rcases hv with rfl | rfl <;> simp
-        · intro hv
-          by_cases hcard : U.card = 1
+        refine Finset.Subset.antisymm (Finset.union_subset (fun v hv => hterm v
+          (List.mem_toFinset.1 hv)) (Finset.biUnion_subset.2 fun p hp w hw => ?_)) fun v hv => ?_
+        · obtain ⟨e, he, rfl⟩ := Finset.mem_image.1 hp
+          refine hEU e he w ?_
+          rw [← mk_norm e]
+          rcases Finset.mem_insert.1 hw with rfl | hw
+          · exact Sym2.mem_mk_left _ _
+          · exact Finset.mem_singleton.1 hw ▸ Sym2.mem_mk_right _ _
+        · rcases Nat.lt_or_ge 1 U.card with h1 | h1
+          · obtain ⟨e, he, hve⟩ := exists_mem_of_one_lt_card hT h1 hv
+            refine Finset.mem_union_right _ (Finset.mem_biUnion.2
+              ⟨norm e, Finset.mem_image_of_mem _ he, ?_⟩)
+            rw [← mk_norm e] at hve
+            rcases Sym2.mem_iff.1 hve with h | h <;> simp [h]
           · -- A single vertex: there is no edge, so some terminal is that vertex.
             have hE0 : E = ∅ := Finset.card_eq_zero.1 (by omega)
-            have hS0 : S = ∅ := by simp [S, hE0]
-            have ht : x.terminals ≠ [] := fun h => hspecial ⟨hS0, h⟩
-            obtain ⟨t, htm⟩ := List.exists_mem_of_ne_nil _ ht
-            obtain ⟨w, hw'⟩ := Finset.card_eq_one.1 hcard
-            have htw : t = w := Finset.mem_singleton.1 (hw' ▸ hterm t htm)
-            have hvw : v = w := Finset.mem_singleton.1 (hw' ▸ hv)
-            exact Or.inl (hvw ▸ htw ▸ htm)
-          · obtain ⟨w, hw', hwv⟩ : ∃ w ∈ U, w ≠ v := by
-              by_contra hno
-              push Not at hno
-              have : U ⊆ {v} := fun w hw' => Finset.mem_singleton.2 (hno w hw')
-              have := Finset.card_le_card this
-              have := Finset.card_pos.2 hne
-              simp at *
-              omega
-            obtain ⟨e, he, hve⟩ := exists_mem_of_isTreeOn hT hv hw' hwv.symm
-            refine Or.inr ⟨norm e, Finset.mem_image.2 ⟨e, he, rfl⟩, ?_⟩
-            rw [← mk_norm e] at hve
-            rcases Sym2.mem_iff.1 hve with h | h
-            · exact Or.inl h
-            · exact Or.inr h
-      unfold IsCertificate
-      rw [hV, hES]
+            obtain ⟨t, htm⟩ := List.exists_mem_of_ne_nil _
+              fun h => hspecial ⟨by simp [S, hE0], h⟩
+            rw [Finset.card_le_one.1 h1 v hv t (hterm t htm)]
+            exact Finset.mem_union_left _ (List.mem_toFinset.2 htm)
+      rw [hV]
       exact ⟨hdecl, hsubE, hT, hw⟩
-  · rintro ⟨S, -, hdecl, hsubE, hT, hw⟩
-    refine ⟨treeVerts x S, treeEdges S, hdecl, hsubE, hT, fun t ht => ?_, hw⟩
+  · refine ⟨treeVerts x S, treeEdges S, hdecl, hsubE, hT, fun t ht => ?_, hw⟩
     unfold treeVerts
     rw [ite_eq_right (fun h => by simp [h.2] at ht)]
     exact Finset.mem_union_left _ (List.mem_toFinset.2 ht)

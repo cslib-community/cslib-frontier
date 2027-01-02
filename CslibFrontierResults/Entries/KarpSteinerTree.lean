@@ -58,4 +58,4 @@ register_result "karp-steiner-tree" where
     EXACT COVER, with weights |S_j| and 0, is not formalized. Garey and Johnson (Problem \
     ND12) is cited in the module but was not checked. Concrete witnesses, including a \
     negative-weight instance whose cheap edge set is not a tree, are checked in \
-    CslibFrontierTests/Computability/Complexity/Problems/SteinerTree.lean."
+    CslibFrontierTests/Computability/Complexity/Problems/GraphAndCSP.lean."

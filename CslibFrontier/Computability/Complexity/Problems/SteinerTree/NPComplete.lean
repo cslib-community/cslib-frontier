@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SteinerTree
-public import CslibFrontier.Computability.Complexity.Problems.SetCover.NPComplete
+public import CslibFrontier.Computability.Complexity.Problems.SetCover
+import CslibFrontier.Computability.Complexity.Problems.SetCover.NPComplete
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -69,46 +70,22 @@ namespace SteinerTree
 
 /-! ### The reduction from set cover -/
 
-/-- The edges from the root `0` to the set vertices `i + 1`, `i < m`. -/
-def rootEdges (m : ℕ) : List WeightedEdge := (List.range m).map fun i => ⟨0, i + 1, 1⟩
-
-/-- The edges from the set vertex `i + 1` to the element vertices `m + 1 + p` of the positions
-`p` of the ground list whose element belongs to the `i`-th set. -/
-def memberEdges (x : SetCoverInstance) : List WeightedEdge :=
-  (List.range x.system.sets.length).flatMap fun i =>
-    ((List.range x.system.ground.length).filter fun p =>
-      decide (x.system.ground.getD p 0 ∈ x.system.sets.getD i [])).map fun p =>
-        ⟨i + 1, x.system.sets.length + 1 + p, 1⟩
-
-/-- The element vertices `m + 1 + p` of the ground positions `p < r`. -/
-def elementVertices (x : SetCoverInstance) : List ℕ :=
-  (List.range x.system.ground.length).map fun p => x.system.sets.length + 1 + p
-
 /-- The Steiner tree instance of a set cover instance with `m` sets and `r` ground positions: the
 vertices are `0, …, m + r`, the root is `0`, the `i`-th set is the vertex `i + 1`, and the `p`-th
-ground position is the vertex `m + 1 + p`. All edges weigh `1`, the terminals are the root and the
-element vertices, and the bound is `r + budget`. -/
+ground position is the vertex `m + 1 + p`. The edges join the root to every set vertex, and the set
+vertex `i + 1` to the element vertex `m + 1 + p` when the `p`-th ground element is in the `i`-th
+set. All edges weigh `1`, the terminals are the root and the element vertices, and the bound is
+`r + budget`. -/
 def ofSetCover (x : SetCoverInstance) : SteinerTreeInstance where
-  graph := ⟨0 :: ((List.range x.system.sets.length).map (· + 1) ++ elementVertices x),
-    rootEdges x.system.sets.length ++ memberEdges x⟩
-  terminals := 0 :: elementVertices x
+  graph := ⟨0 :: ((List.range x.system.sets.length).map (· + 1) ++
+      (List.range x.system.ground.length).map fun p => x.system.sets.length + 1 + p),
+    (List.range x.system.sets.length).map (fun i => ⟨0, i + 1, 1⟩) ++
+      (List.range x.system.sets.length).flatMap fun i =>
+        ((List.range x.system.ground.length).filter fun p =>
+          decide (x.system.ground.getD p 0 ∈ x.system.sets.getD i [])).map fun p =>
+            ⟨i + 1, x.system.sets.length + 1 + p, 1⟩⟩
+  terminals := 0 :: (List.range x.system.ground.length).map fun p => x.system.sets.length + 1 + p
   bound := ((x.system.ground.length + x.budget : ℕ) : ℤ)
-
-private theorem computableInPolyTime_elementVertices :
-    ComputableInPolyTime elementVertices encSetCover (encList encNat) := by
-  unfold elementVertices
-  fun_prop
-
-private theorem computableInPolyTime_rootEdges :
-    ComputableInPolyTime (fun x : SetCoverInstance => rootEdges x.system.sets.length) encSetCover
-      (encList encWeightedEdge) := by
-  unfold rootEdges
-  fun_prop
-
-private theorem computableInPolyTime_memberEdges :
-    ComputableInPolyTime memberEdges encSetCover (encList encWeightedEdge) := by
-  unfold memberEdges
-  fun_prop
 
 /-- The reduction is polynomial-time. -/
 @[fun_prop]
@@ -117,35 +94,47 @@ theorem computableInPolyTime_ofSetCover :
   have hb : ComputableInPolyTime (fun x : SetCoverInstance =>
       ((x.system.ground.length + x.budget : ℕ) : ℤ)) encSetCover encIntBin :=
     intBin_natCast.comp (by fun_prop)
-  have he := computableInPolyTime_elementVertices
-  have hr := computableInPolyTime_rootEdges
-  have hm := computableInPolyTime_memberEdges
-  have hv : ComputableInPolyTime (fun x : SetCoverInstance =>
-      0 :: ((List.range x.system.sets.length).map (· + 1) ++ elementVertices x))
+  have he : ComputableInPolyTime (fun x : SetCoverInstance =>
+      (List.range x.system.ground.length).map fun p => x.system.sets.length + 1 + p)
       encSetCover (encList encNat) := by fun_prop
-  have hE : ComputableInPolyTime (fun x : SetCoverInstance =>
-      rootEdges x.system.sets.length ++ memberEdges x) encSetCover (encList encWeightedEdge) := by
-    fun_prop
-  have hG : ComputableInPolyTime (fun x : SetCoverInstance =>
-      (⟨0 :: ((List.range x.system.sets.length).map (· + 1) ++ elementVertices x),
-        rootEdges x.system.sets.length ++ memberEdges x⟩ : WeightedGraph))
-      encSetCover encWeightedGraph := encWeightedGraph_mk_polyTime hv hE
-  have ht : ComputableInPolyTime (fun x : SetCoverInstance => 0 :: elementVertices x)
-      encSetCover (encList encNat) := by fun_prop
-  exact encSteinerTree_mk_polyTime hG ht hb
+  have hr : ComputableInPolyTime (fun x : SetCoverInstance =>
+      (List.range x.system.sets.length).map fun i => (⟨0, i + 1, 1⟩ : WeightedEdge))
+      encSetCover (encList encWeightedEdge) := by fun_prop
+  have hm : ComputableInPolyTime (fun x : SetCoverInstance =>
+      (List.range x.system.sets.length).flatMap fun i =>
+        ((List.range x.system.ground.length).filter fun p =>
+          decide (x.system.ground.getD p 0 ∈ x.system.sets.getD i [])).map fun p =>
+            (⟨i + 1, x.system.sets.length + 1 + p, 1⟩ : WeightedEdge))
+      encSetCover (encList encWeightedEdge) := by fun_prop
+  exact encSteinerTree_mk_polyTime (encWeightedGraph_mk_polyTime (by fun_prop) (by fun_prop))
+    (by fun_prop) hb
 
 section Correctness
 
 variable {x : SetCoverInstance}
 
-theorem mem_edges_ofSetCover {e : WeightedEdge} :
+private theorem mem_vertices_ofSetCover {v : ℕ} :
+    v ∈ (ofSetCover x).graph.vertices ↔ v = 0 ∨ (∃ i < x.system.sets.length, v = i + 1) ∨
+      ∃ p < x.system.ground.length, v = x.system.sets.length + 1 + p := by
+  simp only [ofSetCover, List.mem_cons, List.mem_append, List.mem_map, List.mem_range]
+  constructor
+  · rintro (h | ⟨i, hi, rfl⟩ | ⟨p, hp, rfl⟩)
+    · exact Or.inl h
+    · exact Or.inr (Or.inl ⟨i, hi, rfl⟩)
+    · exact Or.inr (Or.inr ⟨p, hp, rfl⟩)
+  · rintro (h | ⟨i, hi, rfl⟩ | ⟨p, hp, rfl⟩)
+    · exact Or.inl h
+    · exact Or.inr (Or.inl ⟨i, hi, rfl⟩)
+    · exact Or.inr (Or.inr ⟨p, hp, rfl⟩)
+
+private theorem mem_edges_ofSetCover {e : WeightedEdge} :
     e ∈ (ofSetCover x).graph.edges ↔
       (∃ i < x.system.sets.length, e = ⟨0, i + 1, 1⟩) ∨
       ∃ i < x.system.sets.length, ∃ p < x.system.ground.length,
         x.system.ground.getD p 0 ∈ x.system.sets.getD i [] ∧
           e = ⟨i + 1, x.system.sets.length + 1 + p, 1⟩ := by
-  simp only [ofSetCover, rootEdges, memberEdges, List.mem_append, List.mem_map, List.mem_range,
-    List.mem_flatMap, List.mem_filter, decide_eq_true_eq]
+  simp only [ofSetCover, List.mem_append, List.mem_map, List.mem_range, List.mem_flatMap,
+    List.mem_filter, decide_eq_true_eq]
   constructor
   · rintro (⟨i, hi, rfl⟩ | ⟨i, hi, p, ⟨hp, hmem⟩, rfl⟩)
     · exact Or.inl ⟨i, hi, rfl⟩
@@ -154,10 +143,10 @@ theorem mem_edges_ofSetCover {e : WeightedEdge} :
     · exact Or.inl ⟨i, hi, rfl⟩
     · exact Or.inr ⟨i, hi, p, ⟨hp, hmem⟩, rfl⟩
 
-theorem mem_terminals_ofSetCover {t : ℕ} :
+private theorem mem_terminals_ofSetCover {t : ℕ} :
     t ∈ (ofSetCover x).terminals ↔
       t = 0 ∨ ∃ p < x.system.ground.length, t = x.system.sets.length + 1 + p := by
-  simp only [ofSetCover, elementVertices, List.mem_cons, List.mem_map, List.mem_range]
+  simp only [ofSetCover, List.mem_cons, List.mem_map, List.mem_range]
   constructor
   · rintro (h | ⟨p, hp, rfl⟩)
     · exact Or.inl h
@@ -167,7 +156,7 @@ theorem mem_terminals_ofSetCover {t : ℕ} :
     · exact Or.inr ⟨p, hp, rfl⟩
 
 /-- The edges of the graph: each is a root edge or a member edge. -/
-theorem mem_edgeSet_ofSetCover {a b : ℕ} :
+private theorem mem_edgeSet_ofSetCover {a b : ℕ} :
     s(a, b) ∈ (ofSetCover x).graph.toGraph.toSimpleGraph.edgeSet ↔
       ∃ e ∈ (ofSetCover x).graph.edges, s(e.u, e.v) = s(a, b) := by
   rw [mem_edgeSet, Graph.toSimpleGraph_adj]
@@ -185,9 +174,9 @@ theorem mem_edgeSet_ofSetCover {a b : ℕ} :
     · exact ⟨hne.symm, Or.inr ⟨e, he, rfl, rfl⟩⟩
 
 /-- No two listed edges join the same two vertices. -/
-theorem nodup_map_edges_ofSetCover :
+private theorem nodup_map_edges_ofSetCover :
     ((ofSetCover x).graph.edges.map fun e => s(e.u, e.v)).Nodup := by
-  simp only [ofSetCover, rootEdges, memberEdges, List.map_append, List.map_map, List.map_flatMap]
+  simp only [ofSetCover, List.map_append, List.map_map, List.map_flatMap]
   refine List.nodup_append.2 ⟨?_, ?_, ?_⟩
   · refine List.Nodup.map (fun i j h => ?_) List.nodup_range
     simp only [Function.comp_apply, Sym2.eq_iff] at h
@@ -255,11 +244,38 @@ theorem symWeight_ofSetCover {e : Sym2 ℕ}
     omega
 
 /-- A set of edges of the graph weighs its number of edges. -/
-theorem sum_symWeight_eq_card {E : Finset (Sym2 ℕ)}
+private theorem sum_symWeight_eq_card {E : Finset (Sym2 ℕ)}
     (hE : (↑E : Set (Sym2 ℕ)) ⊆ (ofSetCover x).graph.toGraph.toSimpleGraph.edgeSet) :
     ∑ e ∈ E, (ofSetCover x).graph.symWeight e = E.card := by
   rw [Finset.card_eq_sum_ones, Nat.cast_sum]
   exact Finset.sum_congr rfl fun e he => by rw [symWeight_ofSetCover (hE he)]; rfl
+
+/-- The root, the set vertices of the sets of `C` and the element vertices. -/
+private def coverVertices (x : SetCoverInstance) (C : Finset (Fin x.system.sets.length)) :
+    Finset ℕ :=
+  insert 0 ((C.image fun i => i.val + 1) ∪
+    (Finset.range x.system.ground.length).image fun p => x.system.sets.length + 1 + p)
+
+private theorem card_coverVertices (C : Finset (Fin x.system.sets.length)) :
+    (coverVertices x C).card = C.card + x.system.ground.length + 1 := by
+  have hB : (C.image fun i => i.val + 1).card = C.card :=
+    Finset.card_image_of_injective _ fun i j h => Fin.ext (by simpa using h)
+  have hA : ((Finset.range x.system.ground.length).image
+      fun p => x.system.sets.length + 1 + p).card = x.system.ground.length := by
+    rw [Finset.card_image_of_injective _ fun a b h => by simpa using h, Finset.card_range]
+  have hdisj : Disjoint (C.image fun i => i.val + 1) ((Finset.range x.system.ground.length).image
+      fun p => x.system.sets.length + 1 + p) := by
+    rw [Finset.disjoint_left]
+    intro v hvB hvA
+    obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 hvB
+    obtain ⟨p, -, h⟩ := Finset.mem_image.1 hvA
+    have := i.isLt
+    omega
+  have h0 : 0 ∉ (C.image fun i => i.val + 1) ∪ (Finset.range x.system.ground.length).image
+      fun p => x.system.sets.length + 1 + p := by
+    simp only [Finset.mem_union, Finset.mem_image, not_or, not_exists, not_and]
+    exact ⟨fun _ _ => by omega, fun _ _ => by omega⟩
+  rw [coverVertices, Finset.card_insert_of_notMem h0, Finset.card_union_of_disjoint hdisj, hA, hB]
 
 /-- **From a cover to a Steiner tree**: the edges from the root to the chosen sets, and one edge
 from a chosen set containing each ground position to that position, form a tree on the root, the
@@ -268,50 +284,38 @@ theorem mem_SteinerTree_of_mem_SetCover (h : x ∈ SetCover) : ofSetCover x ∈ 
   classical
   obtain ⟨C, hC, hcard⟩ := h
   have hex : ∀ p : Fin x.system.ground.length, ∃ i : Fin x.system.sets.length, i ∈ C ∧
-      x.system.ground[p] ∈ x.system.sets[i] :=
-    fun p => hC _ (List.getElem_mem p.isLt)
+      x.system.ground[p] ∈ x.system.sets[i] := fun p => hC _ (List.getElem_mem p.isLt)
   choose c hcC hcmem using hex
   let E₁ : Finset (Sym2 ℕ) := C.image fun i => s(0, i.val + 1)
   let E₂ : Finset (Sym2 ℕ) := Finset.univ.image fun p : Fin x.system.ground.length =>
     s((c p).val + 1, x.system.sets.length + 1 + p.val)
   let E : Finset (Sym2 ℕ) := E₁ ∪ E₂
-  let B : Finset ℕ := C.image fun i => i.val + 1
-  let A : Finset ℕ :=
-    (Finset.range x.system.ground.length).image fun p => x.system.sets.length + 1 + p
-  let U : Finset ℕ := insert 0 (B ∪ A)
-  have hedge₁ (i : Fin x.system.sets.length) :
-      s(0, i.val + 1) ∈ (ofSetCover x).graph.toGraph.toSimpleGraph.edgeSet :=
-    mem_edgeSet_ofSetCover.2 ⟨_, mem_edges_ofSetCover.2 (Or.inl ⟨i.val, i.isLt, rfl⟩), rfl⟩
-  have hedge₂ (p : Fin x.system.ground.length) :
-      s((c p).val + 1, x.system.sets.length + 1 + p.val) ∈
-        (ofSetCover x).graph.toGraph.toSimpleGraph.edgeSet := by
-    refine mem_edgeSet_ofSetCover.2 ⟨_, mem_edges_ofSetCover.2
-      (Or.inr ⟨(c p).val, (c p).isLt, p.val, p.isLt, ?_, rfl⟩), rfl⟩
-    rw [List.getD_eq_getElem _ _ (c p).isLt, List.getD_eq_getElem _ _ p.isLt]
-    simpa only [Fin.getElem_fin] using hcmem p
   have hsubE : (↑E : Set (Sym2 ℕ)) ⊆ (ofSetCover x).graph.toGraph.toSimpleGraph.edgeSet := by
     intro e he
     rcases Finset.mem_union.1 he with he | he
     · obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 he
-      exact hedge₁ i
+      exact mem_edgeSet_ofSetCover.2 ⟨_, mem_edges_ofSetCover.2 (Or.inl ⟨i.val, i.isLt, rfl⟩), rfl⟩
     · obtain ⟨p, -, rfl⟩ := Finset.mem_image.1 he
-      exact hedge₂ p
+      refine mem_edgeSet_ofSetCover.2 ⟨_, mem_edges_ofSetCover.2
+        (Or.inr ⟨(c p).val, (c p).isLt, p.val, p.isLt, ?_, rfl⟩), rfl⟩
+      rw [List.getD_eq_getElem _ _ (c p).isLt, List.getD_eq_getElem _ _ p.isLt]
+      simpa only [Fin.getElem_fin] using hcmem p
   have hdiag : ∀ e ∈ E, ¬ e.IsDiag := fun e he =>
     (ofSetCover x).graph.toGraph.toSimpleGraph.not_isDiag_of_mem_edgeSet (hsubE he)
-  have hEU : ∀ e ∈ E, ∀ v ∈ e, v ∈ U := by
+  have hEU : ∀ e ∈ E, ∀ v ∈ e, v ∈ coverVertices x C := by
     intro e he v hv
+    simp only [coverVertices, Finset.mem_insert, Finset.mem_union, Finset.mem_image,
+      Finset.mem_range]
     rcases Finset.mem_union.1 he with he | he
     · obtain ⟨i, hi, rfl⟩ := Finset.mem_image.1 he
       rcases Sym2.mem_iff.1 hv with rfl | rfl
-      · exact Finset.mem_insert_self _ _
-      · exact Finset.mem_insert_of_mem (Finset.mem_union_left _ (Finset.mem_image_of_mem _ hi))
+      · exact Or.inl rfl
+      · exact Or.inr (Or.inl ⟨i, hi, rfl⟩)
     · obtain ⟨p, -, rfl⟩ := Finset.mem_image.1 he
       rcases Sym2.mem_iff.1 hv with rfl | rfl
-      · exact Finset.mem_insert_of_mem
-          (Finset.mem_union_left _ (Finset.mem_image_of_mem _ (hcC p)))
-      · exact Finset.mem_insert_of_mem (Finset.mem_union_right _
-          (Finset.mem_image.2 ⟨p.val, Finset.mem_range.2 p.isLt, rfl⟩))
-  -- Every vertex of `U` is reached from the root.
+      · exact Or.inr (Or.inl ⟨c p, hcC p, rfl⟩)
+      · exact Or.inr (Or.inr ⟨p.val, p.isLt, rfl⟩)
+  -- Every vertex is reached from the root.
   have hadj₁ (i : Fin x.system.sets.length) (hi : i ∈ C) :
       (fromEdgeSet (↑E : Set (Sym2 ℕ))).Adj 0 (i.val + 1) :=
     (fromEdgeSet_adj _).2 ⟨Finset.mem_union_left _ (Finset.mem_image_of_mem _ hi), by omega⟩
@@ -319,17 +323,15 @@ theorem mem_SteinerTree_of_mem_SetCover (h : x ∈ SetCover) : ofSetCover x ∈ 
       (fromEdgeSet (↑E : Set (Sym2 ℕ))).Adj ((c p).val + 1) (x.system.sets.length + 1 + p.val) :=
     (fromEdgeSet_adj _).2 ⟨Finset.mem_union_right _
       (Finset.mem_image.2 ⟨p, Finset.mem_univ _, rfl⟩), by have := (c p).isLt; omega⟩
-  have hroot : ∀ v ∈ U, (fromEdgeSet (↑E : Set (Sym2 ℕ))).Reachable 0 v := by
+  have hroot : ∀ v ∈ coverVertices x C, (fromEdgeSet (↑E : Set (Sym2 ℕ))).Reachable 0 v := by
     intro v hv
-    rcases Finset.mem_insert.1 hv with rfl | hv
+    simp only [coverVertices, Finset.mem_insert, Finset.mem_union, Finset.mem_image,
+      Finset.mem_range] at hv
+    rcases hv with rfl | ⟨i, hi, rfl⟩ | ⟨p, hp, rfl⟩
     · exact Reachable.refl _
-    rcases Finset.mem_union.1 hv with hv | hv
-    · obtain ⟨i, hi, rfl⟩ := Finset.mem_image.1 hv
-      exact (hadj₁ i hi).reachable
-    · obtain ⟨p, hp, rfl⟩ := Finset.mem_image.1 hv
-      let q : Fin x.system.ground.length := ⟨p, Finset.mem_range.1 hp⟩
-      exact (hadj₁ (c q) (hcC q)).reachable.trans (hadj₂ q).reachable
-  -- Counting edges and vertices.
+    · exact (hadj₁ i hi).reachable
+    · exact (hadj₁ (c ⟨p, hp⟩) (hcC ⟨p, hp⟩)).reachable.trans (hadj₂ ⟨p, hp⟩).reachable
+  -- Counting edges.
   have hE₁ : E₁.card = C.card :=
     Finset.card_image_of_injective _ fun i j h => Fin.ext (by simp at h; omega)
   have hE₂ : E₂.card = x.system.ground.length := by
@@ -347,37 +349,15 @@ theorem mem_SteinerTree_of_mem_SetCover (h : x ∈ SetCover) : ofSetCover x ∈ 
     omega
   have hEcard : E.card = C.card + x.system.ground.length := by
     rw [Finset.card_union_of_disjoint hdisjE, hE₁, hE₂]
-  have hB : B.card = C.card :=
-    Finset.card_image_of_injective _ fun i j h => Fin.ext (by simpa using h)
-  have hA : A.card = x.system.ground.length := by
-    rw [Finset.card_image_of_injective _ fun a b h => by simpa using h, Finset.card_range]
-  have hdisj : Disjoint B A := by
-    rw [Finset.disjoint_left]
-    intro v hvB hvA
-    obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 hvB
-    obtain ⟨p, -, h⟩ := Finset.mem_image.1 hvA
-    have := i.isLt
-    omega
-  have h0 : 0 ∉ B ∪ A := by
-    intro h
-    rcases Finset.mem_union.1 h with h | h
-    · obtain ⟨i, -, h⟩ := Finset.mem_image.1 h
-      omega
-    · obtain ⟨p, -, h⟩ := Finset.mem_image.1 h
-      omega
-  have hUcard : U.card = C.card + x.system.ground.length + 1 := by
-    rw [Finset.card_insert_of_notMem h0, Finset.card_union_of_disjoint hdisj, hA, hB]
-  refine ⟨U, E, fun v hv => ?_, hsubE, (isTreeOn_iff hdiag).2 ⟨hEU, ⟨0, Finset.mem_insert_self _ _⟩,
-    fun u hu v hv => (hroot u hu).symm.trans (hroot v hv), by omega⟩, fun t ht => ?_, ?_⟩
-  · simp only [ofSetCover, elementVertices, List.mem_cons, List.mem_append, List.mem_map,
-      List.mem_range]
-    rcases Finset.mem_insert.1 hv with rfl | hv
-    · exact Or.inl rfl
-    rcases Finset.mem_union.1 hv with hv | hv
-    · obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 hv
-      exact Or.inr (Or.inl ⟨i.val, i.isLt, rfl⟩)
-    · obtain ⟨p, hp, rfl⟩ := Finset.mem_image.1 hv
-      exact Or.inr (Or.inr ⟨p, Finset.mem_range.1 hp, rfl⟩)
+  refine ⟨coverVertices x C, E, fun v hv => ?_, hsubE, (isTreeOn_iff hdiag).2 ⟨hEU,
+    ⟨0, Finset.mem_insert_self _ _⟩, fun u hu v hv => (hroot u hu).symm.trans (hroot v hv),
+    by rw [card_coverVertices, hEcard]⟩, fun t ht => ?_, ?_⟩
+  · simp only [coverVertices, Finset.mem_insert, Finset.mem_union, Finset.mem_image,
+      Finset.mem_range] at hv
+    rcases hv with rfl | ⟨i, -, rfl⟩ | ⟨p, hp, rfl⟩
+    · exact mem_vertices_ofSetCover.2 (Or.inl rfl)
+    · exact mem_vertices_ofSetCover.2 (Or.inr (Or.inl ⟨i.val, i.isLt, rfl⟩))
+    · exact mem_vertices_ofSetCover.2 (Or.inr (Or.inr ⟨p, hp, rfl⟩))
   · rcases mem_terminals_ofSetCover.1 ht with rfl | ⟨p, hp, rfl⟩
     · exact Finset.mem_insert_self _ _
     · exact Finset.mem_insert_of_mem (Finset.mem_union_right _
@@ -390,7 +370,7 @@ theorem mem_SteinerTree_of_mem_SetCover (h : x ∈ SetCover) : ofSetCover x ∈ 
 
 /-- The element vertex of a ground position lies only on edges to the set vertices of the sets
 that contain the position. -/
-theorem exists_set_of_mem {e : Sym2 ℕ}
+private theorem exists_set_of_mem {e : Sym2 ℕ}
     (he : e ∈ (ofSetCover x).graph.toGraph.toSimpleGraph.edgeSet) {p : ℕ}
     (hp : x.system.sets.length + 1 + p ∈ e) :
     ∃ i < x.system.sets.length, e = s(i + 1, x.system.sets.length + 1 + p) ∧
@@ -415,9 +395,8 @@ position, and the tree has the root, the `r` positions and those sets, so at lea
 theorem mem_SetCover_of_mem_SteinerTree (h : ofSetCover x ∈ SteinerTree) : x ∈ SetCover := by
   classical
   obtain ⟨U, E, -, hsubE, hT, hterm, hw⟩ := h
-  have hdiag : ∀ e ∈ E, ¬ e.IsDiag := fun e he =>
-    (ofSetCover x).graph.toGraph.toSimpleGraph.not_isDiag_of_mem_edgeSet (hsubE he)
-  obtain ⟨hEU, -, -, hc⟩ := (isTreeOn_iff hdiag).1 hT
+  obtain ⟨hEU, -, -, hc⟩ := (isTreeOn_iff fun e he =>
+    (ofSetCover x).graph.toGraph.toSimpleGraph.not_isDiag_of_mem_edgeSet (hsubE he)).1 hT
   have hEcard : E.card ≤ x.system.ground.length + x.budget := by
     rw [sum_symWeight_eq_card hsubE] at hw
     simp only [ofSetCover] at hw
@@ -435,40 +414,16 @@ theorem mem_SetCover_of_mem_SteinerTree (h : ofSetCover x ∈ SteinerTree) : x �
       ?_⟩
     rw [List.getD_eq_getElem _ _ hp, List.getD_eq_getElem _ _ hi] at hmem
     simpa only [Fin.getElem_fin] using hmem
-  let A : Finset ℕ :=
-    (Finset.range x.system.ground.length).image fun p => x.system.sets.length + 1 + p
-  let B : Finset ℕ := C.image fun i => i.val + 1
-  have hsub : insert 0 (A ∪ B) ⊆ U := by
+  have hsub : coverVertices x C ⊆ U := by
     intro v hv
-    rcases Finset.mem_insert.1 hv with rfl | hv
+    simp only [coverVertices, Finset.mem_insert, Finset.mem_union, Finset.mem_image,
+      Finset.mem_range] at hv
+    rcases hv with rfl | ⟨i, hi, rfl⟩ | ⟨p, hp, rfl⟩
     · exact h0
-    rcases Finset.mem_union.1 hv with hv | hv
-    · obtain ⟨p, hp, rfl⟩ := Finset.mem_image.1 hv
-      exact hpos p (Finset.mem_range.1 hp)
-    · obtain ⟨i, hi, rfl⟩ := Finset.mem_image.1 hv
-      exact (Finset.mem_filter.1 hi).2
-  have hA : A.card = x.system.ground.length := by
-    rw [Finset.card_image_of_injective _ fun a b h => by simpa using h, Finset.card_range]
-  have hB : B.card = C.card :=
-    Finset.card_image_of_injective _ fun i j h => Fin.ext (by simpa using h)
-  have hdisj : Disjoint A B := by
-    rw [Finset.disjoint_left]
-    intro v hvA hvB
-    obtain ⟨p, -, rfl⟩ := Finset.mem_image.1 hvA
-    obtain ⟨i, -, h⟩ := Finset.mem_image.1 hvB
-    have := i.isLt
-    omega
-  have hn0 : 0 ∉ A ∪ B := by
-    intro h
-    rcases Finset.mem_union.1 h with h | h
-    · obtain ⟨p, -, h⟩ := Finset.mem_image.1 h
-      omega
-    · obtain ⟨i, -, h⟩ := Finset.mem_image.1 h
-      omega
-  have hcardU : x.system.ground.length + C.card + 1 ≤ U.card := by
-    have := Finset.card_le_card hsub
-    rw [Finset.card_insert_of_notMem hn0, Finset.card_union_of_disjoint hdisj, hA, hB] at this
-    exact this
+    · exact (Finset.mem_filter.1 hi).2
+    · exact hpos p hp
+  have := Finset.card_le_card hsub
+  rw [card_coverVertices] at this
   exact ⟨C, hcover, by omega⟩
 
 /-- **Correctness of the reduction**: at most `budget` sets cover the ground list exactly when the
