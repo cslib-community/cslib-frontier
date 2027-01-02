@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Local
 public import CslibFrontier.GameTheory.Congestion.PLS
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -109,24 +107,7 @@ private theorem incidentResources_polyTime {v o : γ → ℕ}
 @[local fun_prop]
 private theorem toCongestion_polyTime (hE : ComputableInPolyTime E enc encWeightedEdges) :
     ComputableInPolyTime (fun x => toCongestion (E x)) enc encCongestion := by
-  unfold toCongestion
-  dsimp only
-  have hF := nonloops_polyTime hE
-  refine encCongestion_mk_polyTime ?_ ?_
-  · refine mapWithInput (vertexLabels_polyTime hE) ?_
-    have hF' := hF.comp (fst enc encNat)
-    have hzero : ComputableInPolyTime (fun _ : γ × ℕ => 0) (encProd enc encNat) encUnary := const 0
-    have h₀ := incidentResources_polyTime hF' (snd enc encNat) hzero
-    have h₁ := incidentResources_polyTime hF' (snd enc encNat) (length_list' hF')
-    exact (cons (encList encUnary)).comp
-      (h₀.prod ((cons (encList encUnary)).comp (h₁.prod (const []))))
-  · have htable : ComputableInPolyTime
-        (fun x => (nonloops (E x)).map fun e => [0, e.weight]) enc (encList (encList encNat)) := by
-      refine mapWithInput hF ?_
-      have hw : ComputableInPolyTime (fun p : γ × WeightedEdge => p.2.weight)
-          (encProd enc encWeightedEdge) encNat := by fun_prop
-      exact (cons encNat).comp ((const 0).prod ((cons encNat).comp (hw.prod (const []))))
-    exact (listAppend (encList encNat)).comp (htable.prod htable)
+  polytime [toCongestion]
 
 @[local fun_prop]
 private theorem profileSide_polyTime {p : γ → List ℕ} {v : γ → ℕ}
