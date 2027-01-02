@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import call, patch
 
@@ -1532,6 +1533,137 @@ class ReviewRecordTests(unittest.TestCase):
         self.assertFalse(queue_pr._is_free_text_hold("`" + "a-" * 10_000 + "checks`"))
         self.assertTrue(queue_pr._is_free_text_hold("HOLD " * 5_000))
         self.assertFalse(queue_pr._is_free_text_hold("wait " * 5_000))
+
+    def test_advisory_preview_centers_on_late_instruction_and_preserves_short_messages(self) -> None:
+        # Exact late-instruction case from #26090.
+        late = "The source checks passed. " * 5 + "Do not queue until the prerequisite lands."
+        p = post(late, "2026-11-25T04:20:00Z", "https://example.test/pr/1#comment-1")
+        refusals, advisories = self.check(approve(), p)
+        self.assertEqual(refusals, [])
+        self.assertEqual(
+            advisories,
+            ["https://example.test/pr/1#comment-1: ...Do not queue until the prerequisite lands."],
+        )
+
+        # Mid-line instruction marks truncation on both sides without producing four dots.
+        middle = (
+            "The source checks passed. " * 5
+            + "Do not queue until #123 lands. "
+            + "All other modules look great. " * 5
+        )
+        p_mid = post(middle, "2026-11-25T04:20:00Z", "https://example.test/pr/1#comment-2")
+        self.assertEqual(
+            self.check(approve(), p_mid),
+            ([], ["https://example.test/pr/1#comment-2: ...Do not queue until #123 lands. ..."]),
+        )
+
+        # Abbreviations inside the triggering sentence do not cut the condition short,
+        # and Markdown emphasis around the directive is preserved.
+        abbrev = "The source checks passed. " * 5 + "**Do not queue** until Sec. 4.2 is checked."
+        p_abbrev = post(abbrev, "2026-11-25T04:20:00Z", "abbrev")
+        self.assertEqual(
+            self.check(approve(), p_abbrev),
+            ([], ["abbrev: ...**Do not queue** until Sec. 4.2 is checked."]),
+        )
+
+        # Short messages stay verbatim with no ellipses.
+        short = "The source checks passed. Do not queue until #123 lands."
+        p_short = post(short, "2026-11-25T04:20:00Z", "short")
+        self.assertEqual(self.check(approve(), p_short), ([], [f"short: {short}"]))
+
+        # Unrelated excerpts (`_excerpt` / `ignored_records`) remain unchanged.
+        long_ignored = "HOLD owner=rev-b until=2026-11-25T08:00Z reason=" + ("x" * 120)
+        self.assertEqual(queue_pr._excerpt(long_ignored), long_ignored[:97] + "...")
+        ignored = queue_pr.ignored_records(
+            [post(long_ignored, "2026-11-25T04:20:00Z", "ign", author="outsider", writer=False)],
+        )
+        self.assertEqual(ignored, [f"ign (`outsider`): {long_ignored[:97]}..."])
+
+    def test_advisory_preview_handles_negated_and_misleading_wording(self) -> None:
+        cases = (
+            (
+                "negated-semicolon",
+                "The proofs are fine across every module in this PR, and this is not a reason "
+                "to hold the PR for style or docs; however, do not merge until #123 lands.",
+                ("however, do not merge until #123 lands.",),
+                ("not a reason to hold",),
+            ),
+            (
+                "negated-comma-but",
+                "Everything looks solid across all lemmas and tests, and there is no need to "
+                "wait for upstream CI, but we cannot merge without waiting for #123.",
+                ("but we cannot merge without waiting for #123.",),
+                ("wait for upstream",),
+            ),
+            (
+                "negated-preserved-when-included",
+                "Everything looks solid across all lemmas and tests with zero warnings, and "
+                "there is no need to wait for upstream CI and we must hold off until #123 lands.",
+                ("no need to wait for upstream CI", "hold off until #123 lands."),
+                (),
+            ),
+            (
+                "inline-code-decoy",
+                "Checked `do not merge` and `on hold` examples in the documentation across all "
+                "modules, then noticed we must hold off until `ci-checks` passes.",
+                ("hold off until `ci-checks` passes.",),
+                ("`do not merge`",),
+            ),
+            (
+                "negation-inside-trigger-sentence",
+                "The source checks passed. " * 5
+                + "Unless #123 has landed, please hold off on merging.",
+                ("Unless #123 has landed, please hold off on merging.",),
+                (),
+            ),
+        )
+        for url, body, required, forbidden in cases:
+            with self.subTest(case=url):
+                p = post(body, "2026-11-25T04:20:00Z", url)
+                refusals, advisories = self.check(approve(), p)
+                self.assertEqual(refusals, [])
+                self.assertEqual(len(advisories), 1)
+                preview = advisories[0].removeprefix(f"{url}: ")
+                self.assertTrue(preview.startswith("..."), preview)
+                self.assertLessEqual(len(preview), queue_pr._HOLD_EXCERPT_LIMIT)
+                for fragment in required:
+                    self.assertIn(fragment, preview)
+                for fragment in forbidden:
+                    self.assertNotIn(fragment, preview)
+
+    def test_advisory_preview_handles_very_long_lines_efficiently(self) -> None:
+        long_sentences = (
+            "The source checks passed. " * 10_000
+            + "Do not queue until the prerequisite lands."
+        )
+        p_sent = post(long_sentences, "2026-11-25T04:20:00Z", "long-sent")
+        t0 = time.perf_counter()
+        refusals, advisories = self.check(approve(), p_sent)
+        elapsed = time.perf_counter() - t0
+        self.assertEqual(refusals, [])
+        self.assertEqual(advisories, ["long-sent: ...Do not queue until the prerequisite lands."])
+        self.assertLess(elapsed, 2.0)
+
+        # Bounded context extraction on huge spaceless runs before and after the directive.
+        huge_both = ("a" * 50_000) + " Do not queue until #123 lands " + ("b" * 50_000)
+        span = queue_pr._free_text_hold_span(huge_both)
+        self.assertIsNotNone(span)
+        t1 = time.perf_counter()
+        preview = queue_pr._free_text_hold_excerpt(huge_both, span)
+        ex_elapsed = time.perf_counter() - t1
+        self.assertIn("Do not queue until #123 lands", preview)
+        self.assertTrue(preview.startswith("..."))
+        self.assertTrue(preview.endswith("..."))
+        self.assertLessEqual(len(preview), queue_pr._HOLD_EXCERPT_LIMIT)
+        self.assertLess(ex_elapsed, 0.05)
+
+        # Overlong inline-code target inside a hold directive still stays bounded.
+        huge_target = "The checks passed. " * 5 + "Wait for `" + ("a-" * 100) + "checks` before merging."
+        t_span = queue_pr._free_text_hold_span(huge_target)
+        self.assertIsNotNone(t_span)
+        t_preview = queue_pr._free_text_hold_excerpt(huge_target, t_span)
+        self.assertIn("Wait for `a-", t_preview)
+        self.assertLessEqual(len(t_preview), queue_pr._HOLD_EXCERPT_LIMIT)
 
 
 class RecordAuthorTests(unittest.TestCase):
