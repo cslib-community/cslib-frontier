@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Inseparable
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.EdgeChange
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import CslibFrontier.Tactic.FinsetCard
 
@@ -218,18 +219,11 @@ private theorem walk_without_edge_of_path {ends : E → Sym2 V} {F : Finset E}
         (graphWithout ends (insert e F)).Reachable b y) ∨
       ((graphWithout ends (insert e F)).Reachable x b ∧
         (graphWithout ends (insert e F)).Reachable a y) := by
-  intro x y p
-  induction p with
-  | nil => exact .inl (.refl _)
-  | @cons u v w huv q ih =>
-    obtain ⟨hne, e', he'F, he'ends⟩ := huv
-    by_cases heq : e' = e
-    · subst e'
-      have hrr : (graphWithout ends (insert e F)).Reachable u u := .refl u
-      rcases Sym2.eq_iff.1 (he'ends.symm.trans hab) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> tauto
-    · have hr : (graphWithout ends (insert e F)).Reachable u v :=
-        SimpleGraph.Adj.reachable ⟨hne, e', by simp [heq, he'F], he'ends⟩
-      exact ih.imp hr.trans fun h => h.imp (And.imp_left hr.trans) (And.imp_left hr.trans)
+  refine fun p => ForMathlib.SimpleGraph.reachable_sup_edge_iff.1 (.mono ?_ ⟨p⟩)
+  rintro x y ⟨hne, e', he', hxy⟩
+  by_cases h : e' = e
+  · exact .inr ((SimpleGraph.adj_edge a b).2 ⟨by rw [← hab, ← h, hxy], hne⟩)
+  · exact .inl ⟨hne, e', by simp [h, he'], hxy⟩
 
 omit [Fintype V] in
 /-- Flipping an edge `e` with endpoints `s(a, b)` flips the vertex incidence parity at `v` iff

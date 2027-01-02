@@ -15,6 +15,60 @@ import CslibFrontier.Logics.FirstOrder.Basic
 
 /-!
 # Undirected reachability is in DynFO
+
+Which pairs of vertices does a graph connect? No first-order formula answers this question on all
+finite graphs (`Cslib.Logic.FO.Locality.not_exists_formula_reachable`). This module proves that
+first-order formulas can *maintain* the answer while arcs are inserted and deleted
+(`undirectedReach_mem_DynFO`), with finitely many auxiliary relations, which are empty at the
+start, and without a built-in order.
+
+The result is a variant of [Patnaik and Immerman, Theorem 4.1, pp. 7–9][PatnaikImmerman1997] in the
+form of their footnote 2 (p. 8), where no order is given. The input model differs. Their graph is
+undirected, one request changes `(a, b)` and `(b, a)` together, and the query is Boolean, for two
+constants `s` and `t` that requests can set. Here the input is an arbitrary binary relation, one
+change inserts or deletes one arc, and the query is the set of all pairs that are connected if the
+direction of the arcs is ignored. So the deletion of `(a, b)` keeps `a` and `b` adjacent as long as
+the arc `(b, a)` is present.
+
+## The program
+
+The difficult change is the deletion of an edge of a spanning forest. Some other edge may reconnect
+the two parts, and a formula has to find it. The program has two auxiliary relations.
+
+* `before x y` orders the vertices by the time of their first appearance in an inserted arc. The
+  vertices that have not appeared yet come last, and no two of them are ordered. This is a variant
+  of the order of activation in [Datta et al., proof of Proposition 7, p. 20][DattaEtAl2018], which
+  contains only the vertices that have appeared.
+* `joined c d x y` records a spanning forest `F` of the input graph: for `x ≠ y` it says that `F`
+  without the edge `cd` connects `x` and `y`. For `c = d` no edge is removed, so `joined x x x y`
+  gives the answer to the query.
+
+At a change of the arc `(a, b)`, let `T` be `joined` for an insertion. For a deletion, let `T` be
+`joined a b x y ∧ joined c d x y`, which records the forest without the edge `ab`, because the path
+between two vertices of a forest is unique. In both cases `T` records a forest in the new graph, and
+at most the edge `ab` is missing to connect everything that the new graph connects. Hence, if some
+arc of the new graph joins two different trees, any one such arc repairs the forest. The program
+adds the least one, in the lexicographic order of `before`.
+
+The program is a variant of the one in the source, which stores the forest and the relation "the
+path of the forest from `x` to `y` goes through `z`", and which has separate rules for insertions
+and deletions.
+
+## Main definitions
+
+* `Cslib.Logic.FO.Dynamic.undirectedReach`: undirected reachability as a binary query.
+
+## Main results
+
+* `Cslib.Logic.FO.Dynamic.undirectedReach_mem_DynFO`: undirected reachability is in DynFO.
+* `Cslib.Logic.FO.Dynamic.mem_undirectedReach_iff`: undirected reachability is the equivalence
+  relation that the arcs generate.
+
+## References
+
+* [S. Patnaik, N. Immerman, *Dyn-FO: A Parallel, Dynamic Complexity Class*][PatnaikImmerman1997]
+* [S. Datta, R. Kulkarni, A. Mukherjee, T. Schwentick, T. Zeume,
+  *Reachability is in DynFO*][DattaEtAl2018]
 -/
 
 open FirstOrder Language Structure SimpleGraph
@@ -28,7 +82,8 @@ variable {V : Type w}
 
 /-! ### The query -/
 
-/-- The pairs of vertices that are connected if the direction of the arcs is ignored. -/
+/-- The pairs of vertices that are connected if the direction of the arcs is ignored. The arcs form
+an arbitrary binary relation. Loops have no effect, and every vertex is connected to itself. -/
 @[expose] public def undirectedReach : Query.{0, 0, w} Language.graph 2 := fun A _ =>
   {x | (SimpleGraph.fromRel fun a b : A => RelMap adj ![a, b]).Reachable (x 0) (x 1)}
 
@@ -38,16 +93,28 @@ public theorem mem_undirectedReach_iff [Language.graph.Structure V] {x : Fin 2 �
   rw [← reachable_fromRel_eq_eqvGen]
   rfl
 
-/-! ### Forests without one edge -/
+/-- After the arc `(false, true)` is deleted, the opposite arc still connects its two ends. -/
+private example :
+    let I := inputAfter (noFacts Language.graph Bool) [⟨.insert, adj, ![false, true]⟩,
+      ⟨.insert, adj, ![true, false]⟩, ⟨.delete, adj, ![false, true]⟩]
+    ![false, true] ∈ @undirectedReach Bool I := by
+  intro I
+  exact mem_undirectedReach_iff.2 (.symm _ _ (.rel _ _ ⟨.inr rfl, by simp [funext_iff]⟩))
 
-/-- `S c d x y` -/
+/-! ### Forests and their codes -/
+
+/-- `S` is the code of the forest `F`: `S c d x y` says that `F` without the edge `cd` connects `x`
+and `y`. -/
 private structure Codes (F : SimpleGraph V) (S : V → V → V → V → Prop) : Prop where
   acyclic : F.IsAcyclic
   iff : ∀ c d x y, S c d x y ↔ (F.deleteEdges {s(c, d)}).Reachable x y
 
+/-- The code of a forest after the edge `uv` is added, in terms of the code `T` before. A new path
+uses `uv` once, so it exists only if `uv` is not the edge `cd` that is taken out. -/
 private def Link (T : V → V → V → V → Prop) (u v c d x y : V) : Prop :=
   T c d x y ∨ s(c, d) ≠ s(u, v) ∧ (T c d x u ∧ T c d v y ∨ T c d x v ∧ T c d u y)
 
+/-- Taking out a loop changes nothing, so the code of a forest contains its reachability. -/
 private theorem Codes.reachable_iff {F : SimpleGraph V} {S} (h : Codes F S) (z x y : V) :
     S z z x y ↔ F.Reachable x y := by
   rw [h.iff, deleteEdges_of_subset_diagSet]
@@ -70,19 +137,26 @@ private theorem Codes.deleteEdge {F : SimpleGraph V} {S} (h : Codes F S) (a b : 
     rw [deleteEdges_deleteEdges, reachable_deleteEdges_union_iff_of_isAcyclic h.acyclic, h.iff,
       h.iff]⟩
 
-/-! ### The repair of a forest -/
+/-! ### The repair of a forest
 
+Below, `E` is the relation of the arcs, `R` is the order of the vertices, and `T` is the code of a
+forest whose edges come from arcs. -/
+
+/-- The arc `uv`, in one direction or the other, joins two different trees of the forest. -/
 private def Cross (E : V → V → Prop) (T : V → V → V → V → Prop) (u v : V) : Prop :=
   (E u v ∨ E v u) ∧ ¬ T u u u v
 
+/-- `uv` is the least crossing pair in the lexicographic order. -/
 private def Least (E R : V → V → Prop) (T : V → V → V → V → Prop) (u v : V) : Prop :=
   Cross E T u v ∧ ∀ p q, Cross E T p q → ¬ R p u ∧ (p = u → ¬ R q v)
 
+/-- `R` is a strict weak order, and an end of an arc is comparable with every other vertex. -/
 private structure IsOrder (E R : V → V → Prop) : Prop where
   asymm : ∀ x y, R x y → ¬ R y x
   split : ∀ x y z, R x z → R x y ∨ R y z
   total : ∀ x y z, E x y ∨ E y x → x = z ∨ R x z ∨ R z x
 
+/-- If there is a crossing pair, then there is a unique least one. -/
 private theorem IsOrder.exists_least [Finite V] {E R : V → V → Prop} (h : IsOrder E R)
     {T : V → V → V → V → Prop} {x y : V} (hxy : Cross E T x y) :
     ∃ u v, Least E R T u v ∧ ∀ p q, Least E R T p q → p = u ∧ q = v := by
@@ -106,13 +180,17 @@ private theorem IsOrder.exists_least [Finite V] {E R : V → V → Prop} (h : Is
   have := hpq.2 p v hl.1
   tauto
 
+/-- The code of the forest after the least crossing edge is added, if there is one. -/
 private def Repair (E R : V → V → Prop) (T : V → V → V → V → Prop) (c d x y : V) : Prop :=
   T c d x y ∨ ∃ u v, Least E R T u v ∧ Link T u v c d x y
 
+/-- `F` consists of arcs, and it connects the two ends of every arc. -/
 private structure Spans (F : SimpleGraph V) (E : V → V → Prop) : Prop where
   le : ∀ x y, F.Adj x y → E x y ∨ E y x
   reachable : ∀ x y, E x y → F.Reachable x y
 
+/-- If one additional edge `ab` is enough to make a forest spanning, then adding the least crossing
+edge makes it spanning. The edge `ab` itself need not be an arc. -/
 private theorem exists_spans_repair [Finite V] {E R : V → V → Prop} (hR : IsOrder E R)
     {F : SimpleGraph V} {T} (hT : Codes F T) (hF : ∀ x y, F.Adj x y → E x y ∨ E y x) {a b : V}
     (hab : ∀ x y, E x y → (F ⊔ edge a b).Reachable x y) :
@@ -151,27 +229,34 @@ private theorem exists_spans_repair [Finite V] {E R : V → V → Prop} (hR : Is
 
 /-! ### One change -/
 
+/-- The invariant: `R` orders the vertices, and `S` is the code of a spanning forest. -/
 private structure Inv (E R : V → V → Prop) (S : V → V → V → V → Prop) : Prop where
   order : IsOrder E R
   forest : ∃ F, Codes F S ∧ Spans F E
 
-private def Append (R : V → V → Prop) (a x y : V) : Prop := R x y ∨ x = a ∧ y ≠ a ∧ ¬ R y a
+/-- The order after the vertex `a` has appeared: `a` comes before every vertex that was not before
+`a`. This changes nothing if `a` was comparable with every other vertex. -/
+private def Appear (R : V → V → Prop) (a x y : V) : Prop := R x y ∨ x = a ∧ y ≠ a ∧ ¬ R y a
 
+/-- The arcs after a change of the arc `(a, b)`. -/
 private def NewArc (op : Op) (E : V → V → Prop) (a b x y : V) : Prop :=
   match op with
   | .insert => E x y ∨ x = a ∧ y = b
   | .delete => E x y ∧ ¬ (x = a ∧ y = b)
 
+/-- The order of the vertices after a change of the arc `(a, b)`. -/
 private def NewBefore (op : Op) (R : V → V → Prop) (a b x y : V) : Prop :=
   match op with
-  | .insert => Append (Append R a) b x y
+  | .insert => Appear (Appear R a) b x y
   | .delete => R x y
 
+/-- The code of the forest that a change of the arc `(a, b)` leaves, before the repair. -/
 private def Kept (op : Op) (S : V → V → V → V → Prop) (a b c d x y : V) : Prop :=
   match op with
   | .insert => S c d x y
   | .delete => S a b x y ∧ S c d x y
 
+/-- One change, followed by the repair, preserves the invariant. -/
 private theorem Inv.step [Finite V] {E R : V → V → Prop} {S} (h : Inv E R S) (op : Op) (a b : V) :
     Inv (NewArc op E a b) (NewBefore op R a b)
       (Repair (NewArc op E a b) (NewBefore op R a b) (Kept op S a b)) := by
@@ -180,7 +265,7 @@ private theorem Inv.step [Finite V] {E R : V → V → Prop} {S} (h : Inv E R S)
   | insert =>
     have hR : IsOrder (NewArc .insert E a b) (NewBefore .insert R a b) := by
       refine ⟨fun x y => ?_, fun x y z => ?_, fun x y z => ?_⟩ <;>
-        grind [NewArc, NewBefore, Append]
+        grind [NewArc, NewBefore, Appear]
     refine ⟨hR, exists_spans_repair hR hF (fun x y h => (hle x y h).imp .inl .inl) (a := a)
       (b := b) ?_⟩
     rintro x y (h | ⟨rfl, rfl⟩)
@@ -190,67 +275,82 @@ private theorem Inv.step [Finite V] {E R : V → V → Prop} {S} (h : Inv E R S)
     have hR : IsOrder (NewArc .delete E a b) (NewBefore .delete R a b) :=
       ⟨h₁, h₂, fun x y z h => h₃ x y z (h.imp And.left And.left)⟩
     refine ⟨hR, exists_spans_repair hR (hF.deleteEdge a b) (fun x y h => ?_) (a := a) (b := b)
-      fun x y h => (hr x y h.1).mono fun p q hpq => ?_⟩
-    · rw [deleteEdges_adj, Set.mem_singleton_iff, Sym2.eq_iff] at h
-      have := hle x y h.1
-      grind [NewArc]
-    · rw [sup_adj, deleteEdges_adj, edge_adj, Set.mem_singleton_iff, Sym2.eq_iff]
-      have := hpq.ne
-      tauto
+      fun x y h => (hr x y h.1).mono le_sdiff_sup⟩
+    rw [deleteEdges_adj, Set.mem_singleton_iff, Sym2.eq_iff] at h
+    have := hle x y h.1
+    grind [NewArc]
 
-/-! ### The program -/
+/-! ### The program
 
+Each formula below defines the predicate with the corresponding name above. The arguments are
+variables. -/
+
+/-- The auxiliary relation symbols. -/
 private inductive AuxRel : ℕ → Type
   | before : AuxRel 2
   | joined : AuxRel 4
 
+/-- The auxiliary vocabulary. -/
 private abbrev auxLanguage : Language := ⟨fun _ => Empty, AuxRel⟩
 
 private instance : auxLanguage.IsRelational := fun _ => inferInstanceAs (IsEmpty Empty)
 
+/-- Formulas over the arcs and the auxiliary relations, with variables in `α`. -/
 private abbrev Fml (α : Type) := (Language.graph.sum auxLanguage).Formula α
 
 section Formulas
 
 variable {α : Type} (op : Op) (a b c d u v x y : α)
 
+/-- There is an arc from `x` to `y`. -/
 private def arcF : Fml α := rel₂ (LHom.sumInl.onRelation adj) x y
 
+/-- `x` is before `y`. -/
 private def beforeF : Fml α := rel₂ (LHom.sumInr.onRelation AuxRel.before) x y
 
+/-- The stored code of the forest. The relation symbol says nothing about equal vertices, so that it
+can be empty at the start. -/
 private def joinedF : Fml α := varEq x y ⊔
   (LHom.sumInr.onRelation AuxRel.joined).formula ![.var c, .var d, .var x, .var y]
 
+/-- Formula for `NewArc`. -/
 private def newArcF : Fml α :=
   match op with
   | .insert => arcF x y ⊔ varEq x a ⊓ varEq y b
   | .delete => arcF x y ⊓ ∼(varEq x a ⊓ varEq y b)
 
-private def appendF (R : α → α → Fml α) : Fml α := R x y ⊔ varEq x a ⊓ ∼(varEq y a) ⊓ ∼(R y a)
+/-- Formula for `Appear`. -/
+private def appearF (R : α → α → Fml α) : Fml α := R x y ⊔ varEq x a ⊓ ∼(varEq y a) ⊓ ∼(R y a)
 
+/-- Formula for `NewBefore`. -/
 private def newBeforeF : Fml α :=
   match op with
-  | .insert => appendF b x y (appendF a · · beforeF)
+  | .insert => appearF b x y (appearF a · · beforeF)
   | .delete => beforeF x y
 
+/-- Formula for `Kept`. -/
 private def keptF : Fml α :=
   match op with
   | .insert => joinedF c d x y
   | .delete => joinedF a b x y ⊓ joinedF c d x y
 
+/-- Formula for `Cross`. -/
 private def crossF : Fml α :=
   (newArcF op a b u v ⊔ newArcF op a b v u) ⊓ ∼(keptF op a b u u u v)
 
+/-- Formula for `Least`. -/
 private noncomputable def leastF : Fml α :=
   crossF op a b u v ⊓ Formula.iAlls (Fin 2)
     (crossF op (.inl a) (.inl b) (.inr 0) (.inr 1) ⟹
       ∼(newBeforeF op (.inl a) (.inl b) (.inr 0) (.inl u)) ⊓
         (varEq (.inr 0) (.inl u) ⟹ ∼(newBeforeF op (.inl a) (.inl b) (.inr 1) (.inl v))))
 
+/-- Formula for `Link`. -/
 private def linkF : Fml α :=
   keptF op a b c d x y ⊔ ∼(varEq c u ⊓ varEq d v ⊔ varEq c v ⊓ varEq d u) ⊓
     (keptF op a b c d x u ⊓ keptF op a b c d v y ⊔ keptF op a b c d x v ⊓ keptF op a b c d u y)
 
+/-- Formula for `Repair`. -/
 private noncomputable def newJoinedF : Fml α :=
   keptF op a b c d x y ⊔ Formula.iExs (Fin 2)
     (leastF op (.inl a) (.inl b) (.inr 0) (.inr 1) ⊓
@@ -258,6 +358,7 @@ private noncomputable def newJoinedF : Fml α :=
 
 end Formulas
 
+/-- The program for undirected reachability. -/
 private noncomputable def program : Program Language.graph auxLanguage 2 where
   update op _ R _ T := match R, T with
     | .adj, .before => newBeforeF op (.inl 0) (.inl 1) (.inr 0) (.inr 1)
@@ -271,10 +372,13 @@ section Realize
 variable [Language.graph.Structure V] [auxLanguage.Structure V] {α : Type} (f : α → V)
   (op : Op) (a b c d u v x y : α)
 
+/-- The relation that `arcF` defines. -/
 private def Arc (x y : V) : Prop := RelMap adj ![x, y]
 
+/-- The relation that `beforeF` defines. -/
 private def Before (x y : V) : Prop := RelMap (L := auxLanguage) AuxRel.before ![x, y]
 
+/-- The relation that `joinedF` defines. -/
 private def Joined (c d x y : V) : Prop :=
   x = y ∨ RelMap (L := auxLanguage) AuxRel.joined ![c, d, x, y]
 
@@ -297,7 +401,7 @@ private theorem realize_newArcF :
 
 private theorem realize_newBeforeF :
     (newBeforeF op a b x y).Realize f ↔ NewBefore op Before (f a) (f b) (f x) (f y) := by
-  cases op <;> simp [newBeforeF, NewBefore, appendF, Append, realize_beforeF, and_assoc]
+  cases op <;> simp [newBeforeF, NewBefore, appearF, Appear, realize_beforeF, and_assoc]
 
 private theorem realize_keptF :
     (keptF op a b c d x y).Realize f ↔ Kept op Joined (f a) (f b) (f c) (f d) (f x) (f y) := by
@@ -313,14 +417,15 @@ private theorem realize_leastF : (leastF op a b u v).Realize f ↔
   simp [leastF, Least, Fin.forall_fin_succ_pi, realize_crossF, realize_newBeforeF]
 
 private theorem realize_newJoinedF : (newJoinedF op a b c d x y).Realize f ↔
-    Repair (NewArc op Arc (f a) (f b)) (NewBefore op Before (f a) (f b)) (Kept op Joined (f a) (f b))
-      (f c) (f d) (f x) (f y) := by
+    Repair (NewArc op Arc (f a) (f b)) (NewBefore op Before (f a) (f b))
+      (Kept op Joined (f a) (f b)) (f c) (f d) (f x) (f y) := by
   simp [newJoinedF, Repair, linkF, Link, Fin.exists_fin_succ_pi, realize_leastF, realize_keptF]
 
 end Realize
 
 /-! ### The invariant of the program -/
 
+/-- The invariant as a property of states. -/
 private def Good (s : State Language.graph auxLanguage V) : Prop :=
   letI := s.input
   letI := s.aux
@@ -360,7 +465,12 @@ private theorem good_init : Good ⟨noFacts Language.graph V, noFacts auxLanguag
       exact or_iff_left id⟩,
     ⟨fun _ _ h => h.elim, fun _ _ h => h.elim⟩⟩
 
-/-- Undirected reachability is in DynFO. -/
+/-- **Undirected reachability is in DynFO.** A variant of
+[Patnaik and Immerman, Theorem 4.1][PatnaikImmerman1997] without a built-in order, as in their
+footnote 2, and with another input model. The query is binary and answers all pairs `(s, t)`, where
+the source has constants `s` and `t` that requests can set. The input is an arbitrary directed
+graph, of which the query reads the symmetric closure. One change inserts or deletes one arc
+`(a, b)`, where the source changes `(a, b)` and `(b, a)` together. -/
 public theorem undirectedReach_mem_DynFO :
     undirectedReach.{w} ∈ DynFO.{0, 0, w} Language.graph 2 := by
   refine ⟨auxLanguage, inferInstance, ?_, program, fun A _ => .of_invariant Good good_init

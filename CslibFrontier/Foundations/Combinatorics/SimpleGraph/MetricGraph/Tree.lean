@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.EdgeChange
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.NearVertex
 import Mathlib.Tactic.Linarith
 
@@ -76,34 +77,15 @@ private lemma bridge_deleteEdges (hT : W.graph.IsTree) (d : W.graph.Dart) :
   change ¬ (W.graph.deleteEdges {s(d.fst, d.snd)}).Reachable d.fst d.snd
   exact isBridge_iff.mp hb
 
-private lemma walk_reachable_deleteEdges_or {G : SimpleGraph V} {u v a b : V}
-    (p : G.Walk u v) :
-    (G.deleteEdges {s(a, b)}).Reachable u v ∨
-      ((G.deleteEdges {s(a, b)}).Reachable u a ∨ (G.deleteEdges {s(a, b)}).Reachable u b) := by
-  induction p with
-  | nil => exact Or.inl .rfl
-  | @cons x y z hxy _ ih =>
-    by_cases he : s(x, y) = s(a, b)
-    · rcases Sym2.eq_iff.mp he with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact Or.inr (Or.inl .rfl)
-      · exact Or.inr (Or.inr .rfl)
-    · have hadj : (G.deleteEdges {s(a, b)}).Adj x y := ⟨hxy, by simp [he]⟩
-      rcases ih with h | h | h
-      · exact Or.inl (hadj.reachable.trans h)
-      · exact Or.inr (Or.inl (hadj.reachable.trans h))
-      · exact Or.inr (Or.inr (hadj.reachable.trans h))
-
 private lemma reachable_deleteEdges_iff_not_reachable_snd (hT : W.graph.IsTree)
     (d : W.graph.Dart) (u : V) :
     (W.graph.deleteEdges {d.edge}).Reachable u d.fst ↔
       ¬ (W.graph.deleteEdges {d.edge}).Reachable u d.snd := by
   have hnot := bridge_deleteEdges hT d
   refine ⟨fun h1 h2 => hnot (h1.symm.trans h2), fun h => ?_⟩
-  obtain ⟨p⟩ := W.connected u d.fst
-  rcases walk_reachable_deleteEdges_or (a := d.fst) (b := d.snd) p with h1 | h1 | h2
-  · exact h1
-  · exact h1
-  · exact False.elim (h h2)
+  have hle : W.graph ≤ W.graph.deleteEdges {d.edge} ⊔ edge d.fst d.snd := le_sdiff_sup
+  obtain h1 | ⟨h1, -⟩ | ⟨h2, -⟩ := reachable_sup_edge_iff.1 ((W.connected u d.fst).mono hle)
+  exacts [h1, h1, (h h2).elim]
 
 private lemma reachable_deleteEdges_adj_iff (d d' : W.graph.Dart) (hne : d'.edge ≠ d.edge) :
     (W.graph.deleteEdges {d.edge}).Reachable d'.fst d.fst ↔
