@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 104 | 0 | 17 | 0 | 15 | **76.5%** | 69.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 200 | 7 | 43 | 0 | 50 | **69.0%** | 67.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 48 | 1 | 4 | 0 | 13 | **74.2%** | 34.5% |
-| Exercise | 440 | 115 | 26.1% | 325 | 197 | 9 | 19 | 1 | 99 | **63.4%** | 46.8% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **549** | **17** | **83** | **1** | **177** | **68.4%** | **54.4%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 198 | 9 | 19 | 1 | 98 | **63.7%** | 47.0% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **550** | **17** | **83** | **1** | **176** | **68.6%** | **54.5%** |
 
 ### Rationale for non-reusable items
 
@@ -38,7 +38,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 62 | 3 | 1 | 0 | 1 | **97.0%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 68 | 5 | 1 | 1 | 2 | **94.8%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 51 | 3 | 9 | 0 | 1 | **84.4%** |
-| Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
+| Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 13 | 0 | 30 | 0 | 47 | **14.4%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
 | Chapter 10 | Advanced hypercontractivity | 102 | 34 (33.3%) | 68 | 3 | 1 | 15 | 0 | 49 | **5.9%** |
 | Chapter 11 | Gaussian space and Invariance Principles | 141 | 37 (26.2%) | 104 | 43 | 0 | 17 | 0 | 44 | **41.3%** |
@@ -686,7 +686,7 @@ Audited 84 items (64 formalizable, 20 not reusable): **54 covered** (84.4% of fo
 
 ## Chapter 8: Generalized domains
 
-Audited 121 items (90 formalizable, 31 not reusable): **12 covered** (13.3% of formalizable; 12 direct, 0 source corrected), 30 partial, 48 not located.
+Audited 121 items (90 formalizable, 31 not reusable): **13 covered** (14.4% of formalizable; 13 direct, 0 source corrected), 30 partial, 47 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -761,7 +761,7 @@ Audited 121 items (90 formalizable, 31 not reusable): **12 covered** (13.3% of f
 | 8.67, Theorem 8.67 (Benjamini–Schramm–Wilson upper bound Δ(f) ≤ O(n^{2/3} log n)) | Theorem | 232 | **Not located.** BSW05 upper-bound construction is not located. |
 | 8 §8.6 (OS), OS Inequality | Theorem | 232 | **Not located.** `∑ f̂(i) ≤ ‖f‖_2 √(Δ^{(p)}(f))` is not located. |
 | 8 §8.6 (OSSS), OSSS Inequality | Theorem | 232 | **Not located.** `Var[f] ≤ ∑ δ_i(T) Inf_i[f]` is not located. |
-| 8.68, Remark 8.68 (Chain MaxInf[f] ≥ Var[f]/Δ ≥ Var[f]/DT ≥ Var[f]/deg(f)^3) | Lemma | 232 | **Partial.** Only the deterministic-complexity degree link `Cslib.DecisionTree.complexity_le_two_mul_degree_pow_three` in [QueryComplexity/Midrijanis.lean](../CslibFrontier/Computability/QueryComplexity/Midrijanis.lean) is formalized; the OSSS links are not. |
+| 8.68, Remark 8.68 (Chain MaxInf[f] ≥ Var[f]/Δ ≥ Var[f]/DT ≥ Var[f]/deg(f)^3) | Lemma | 232 | **Partial.** The deterministic bound `DT(f) ≤ deg(f)^3` is `Cslib.DecisionTree.complexity_le_degree_pow_three` in [QueryComplexity/CubicDegree.lean](../CslibFrontier/Computability/QueryComplexity/CubicDegree.lean); the influence and expected-query links are not formalized here. |
 | 8.69, Lemma 8.69 (Covariance recursion Cov[f, g] = E[Cov[f ∣_ω, g ∣_ω']] + ⟨L_j f, L_j g⟩) | Lemma | 233 | **Not located.** Single-coordinate covariance decomposition lemma for OSSS is not located. |
 | 8.70, Definition 8.70 (Decision tree process generating π^{⊗n}) | Definition | 234 | **Not located.** Decision-tree sampling process for OSSS induction is not located. |
 | Ex. 8.1, Generalize §§8.1–8.2 to heterogeneous product spaces ∏ (Ω_i, π_i) | Exercise | 235 | **Not reusable.** Open-ended prose exercise ('Explain how to generalize...') with no single pinned theorem statement. |
@@ -806,8 +806,8 @@ Audited 121 items (90 formalizable, 31 not reusable): **12 covered** (13.3% of f
 | Ex. 8.40, Recursive NAND / AND-OR tree randomized query complexity ((1+√33)/4)^d | Exercise | 242 | **Not located.** Snir/Saks–Wigderson randomized query bound for balanced AND-OR trees is not located. |
 | Ex. 8.41, Learning depth-k monotone decision trees via OS Inequality | Exercise | 242 | **Not located.** Learning corollary combining OS Inequality and Corollary 3.32 is not located. |
 | Ex. 8.42, Verify the decision tree process of Definition 8.70 generates π^{⊗n} | Exercise | 242 | **Not reusable.** Proof-completion exercise verifying soundness of Definition 8.70 with no standalone theorem. |
-| Ex. 8.43, Expected depth Δ(T) ≤ log s for size-s deterministic decision trees | Exercise | 243 | **Not located.** Entropy bound `Δ(T) ≤ log s` is not located. |
-| Ex. 8.44, MaxInf ≥ Var / Δ, MaxInf ≥ Var / deg^3, and I ≥ Var / δ | Exercise | 243 | **Partial.** Only the Midrijānis ingredient `Cslib.DecisionTree.complexity_le_two_mul_degree_pow_three` in [QueryComplexity/Midrijanis.lean](../CslibFrontier/Computability/QueryComplexity/Midrijanis.lean) is formalized; the OSSS corollaries are not. |
+| Ex. 8.43, Expected distinct query count Δ(T) ≤ log₂ s for size-s deterministic decision trees | Exercise | 243 | **Covered.** `Cslib.DecisionTree.expect_card_queries_le_logb_leafCount` in [ExpectedQueries.lean](../CslibFrontier/Computability/DecisionTree/ExpectedQueries.lean) (registered `odonnell-decision-tree-expected-queries`) bounds the uniform mean by the logarithm of the structural leaf count, including for trees with repeated queries and arbitrary leaf labels. |
+| Ex. 8.44, MaxInf ≥ Var / Δ, MaxInf ≥ Var / deg^3, and I ≥ Var / δ | Exercise | 243 | **Partial.** `Cslib.DecisionTree.complexity_le_degree_pow_three` in [QueryComplexity/CubicDegree.lean](../CslibFrontier/Computability/QueryComplexity/CubicDegree.lean) supplies the deterministic degree bound for part (b); none of the exercise's influence inequalities is formalized here. |
 | Ex. 8.45, Inf_i[f] ≤ δ_i(T) and Δ(f) ≥ Var[f] √n for transitive-symmetric f | Exercise | 243 | **Not located.** Revealment lower bound on influences and `√n` query lower bound are not located. |
 | Ex. 8.46, Alternate sharp-at-Var=1 proof of OSSS Inequality | Exercise | 243 | **Not located.** Alternate inductive proof of OSSS with improved factor at `Var[f] = 1` is not located. |
 | Ex. 8.47, Counterexample showing OSSS fails for real-valued functions | Exercise | 243 | **Not located.** Real-valued OSSS counterexample construction is not located. |

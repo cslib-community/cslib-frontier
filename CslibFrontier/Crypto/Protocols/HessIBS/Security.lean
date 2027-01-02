@@ -164,7 +164,7 @@ private noncomputable def hessBlsVerifyFresh (P : BiDecodablePairingGroupFamily)
     (s : ZMod (P.G₀.order d)) (msg sigW : List Bool) (ext : List (List Bool)) :
     OracleComp (fun _ : List Bool => P.G₀.Carrier d) Bool :=
   (fun ver => ver && !ext.contains msg) <$>
-    (P.toDecodablePairingGroupFamily.blsNativeROMScheme 0 d).verify
+    (P.blsNativeROMScheme 0 d).verify
       (P.G₁.encode d (s • P.G₁.generator d)) msg sigW
 
 /-- Two-pass + BLS-verify `H₁`-only program matching `hessToBlsForger` on ideal banks. -/
@@ -225,11 +225,10 @@ private theorem evalPure_hessTwoPassH1Prog_of_fork (P : BiDecodablePairingGroupF
           OracleComp.runWithAnswers_map] at hidx ⊢
         exact tag_eq_of_validIndex hidx
       have htag₁ := htag h2₁ hidx₁
-      have htag₂ := htag h2S h3.1
       obtain ⟨sig₁, msg₁, rW₁, hdec₁, hrec₁, hver₁, hne₁, hq₁⟩ :=
         (hessH2ForkProg_runWithAnswers_spec P d s simA simV f prog h2₁ rfl).2 j htag₁
       obtain ⟨sig₂, msg₂, rW₂, hdec₂, hrec₂, hver₂, hne₂, hq₂⟩ :=
-        (hessH2ForkProg_runWithAnswers_spec P d s simA simV f prog h2S rfl).2 j htag₂
+        (hessH2ForkProg_runWithAnswers_spec P d s simA simV f prog h2S rfl).2 j (htag h2S h3.1)
       have hqEq : (o h2₁).2[j.val]? = (o h2S).2[j.val]? := by
         simpa only [List.getElem?_take, Nat.lt_succ_self, ↓reduceIte] using
           congrArg (·[j.val]?) htake
@@ -240,27 +239,29 @@ private theorem evalPure_hessTwoPassH1Prog_of_fork (P : BiDecodablePairingGroupF
       have hs : s ≠ 0 := fun hs0 =>
         hmpk₀ ((P.G₁.encode_injective d hmpkEnc).symm.trans (by rw [hs0, zero_smul]))
       have hextr := hessExtractKeyWord_of_fork P d hs (P.G₀.encode_injective d hqidEnc ▸ hqid₀)
-        hver₁ hver₂
-        (by
+        hver₁ hver₂ (by
           simp only [hdec₁, hdec₂, Params.mpk, toParams, hrec₁, hrEq]
           rw [hidEq, hrec₂])
         (by simpa [h2S, Probability.Forking.splice] using h3.2)
       rw [hdec₁, hdec₂] at hextr
       have he (h2 : Fin (B + 1) → ZMod (P.G₀.order d)) :
           OracleComp.evalPure f (hessPassH1Prog P d s simA simV h2 prog) = (o h2).1.2 := by
-        dsimp only [o]
-        rw [hessPassH1Prog, evalPure_evalH2Tape, hessH2ForkProg, OracleComp.runWithAnswers_map]
+        simp only [o, hessPassH1Prog, evalPure_evalH2Tape, hessH2ForkProg,
+          OracleComp.runWithAnswers_map]
       have hfresh : (!((o h2S).1.2.2 ++ (o h2₁).1.2.2).contains (o h2₁).1.2.1.idStar) = true := by
         simp only [o, Bool.not_eq_true', Bool.eq_false_iff, ne_eq, List.contains_iff_mem,
           List.mem_append, not_or]
         exact ⟨hidEq ▸ hne₂, hne₁⟩
+      have hpkBne : (P.G₁.encode d (s • P.G₁.generator d) != P.G₁.encode d 0) = true :=
+        bne_iff_ne.mpr fun h0 => hs (P.G₁.toFamily.smul_generator_injective d (by
+          simpa only [zero_smul] using P.G₁.encode_injective d h0))
+      have his1 : P.isElem₁ (d, P.G₁.encode d (s • P.G₁.generator d)) = true :=
+        P.G₁Dec.isElem_encode d _
       simp only [hessTwoPassH1Prog, OracleComp.evalPure_bind, he, htag₁, Nat.succ_pos,
         Nat.add_sub_cancel, j.isLt, and_self, ↓reduceDIte, Fin.eta, ← hh2S, hessBlsVerifyFresh,
-        DecodablePairingGroupFamily.blsNativeROMScheme, OracleComp.evalPure_map,
-        OracleComp.evalPure_query, hfresh]
-      dsimp only [o] at hextr ⊢
-      simp only [hextr, P.pairEncoded_encode, map_smul, LinearMap.smul_apply, decide_true,
-        Bool.and_true]
+        BiDecodablePairingGroupFamily.blsNativeROMScheme, OracleComp.evalPure_map,
+        OracleComp.evalPure_query, hfresh, his1, hpkBne, Bool.true_and, o, hextr,
+        P.pairEncoded_encode, map_smul, LinearMap.smul_apply, decide_true, Bool.and_true]
       exact P.toDecodableG₀.isElem_encode d _
 
 private theorem runCoins_probQuery_eq_liftRight {k : ℕ} {Control : Type}
@@ -462,7 +463,7 @@ private noncomputable def hessBlsForgerBody (P : BiDecodablePairingGroupFamily) 
     (hessTwoPassForger P machine c e n d mpkWord coins simA simV h2₁ h2₂) ([], [])).bind
     fun out =>
       (OracleComp.runWith (ROMSignature.oracle (P.G₀.Carrier d))
-        ((P.toDecodablePairingGroupFamily.blsNativeROMScheme n d).verify mpkWord out.1.1 out.1.2)
+        ((P.blsNativeROMScheme n d).verify mpkWord out.1.1 out.1.2)
         out.2.2).map fun v =>
           v.1 && !(out.2.1.map Prod.fst).contains out.1.1
 
@@ -564,9 +565,9 @@ private theorem wordEufCmaGame_hessToBlsForger_eq_ideal_banks (P : BiDecodablePa
     CloseTo
       (hessIdealBlsGame P d machine c e keyC keyD n)
       (wordEufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-        (P.toDecodablePairingGroupFamily.blsNativeROMScheme n d)
+        (P.blsNativeROMScheme n d)
         (hessToBlsForger P description machine c e keyC keyD n))
-      ((((4 * B + 3 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      ((((4 * B + 3 : ℕ) : ℝ≥0) / 2 ^ n + (P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
   intro d B
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   let bank (m : ℕ) := ProbComp.eval (OracleComp.replicate m (P.G₀.sampleExp n d))
@@ -586,16 +587,16 @@ private theorem wordEufCmaGame_hessToBlsForger_eq_ideal_banks (P : BiDecodablePa
       ((P.G₀.closeTo_uniform_sampleExp n d).iid m).map fun f => List.ofFn fun i => (f i).val
   have hstep1 : CloseTo midGame
       (wordEufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-        (P.toDecodablePairingGroupFamily.blsNativeROMScheme n d)
+        (P.blsNativeROMScheme n d)
         (hessToBlsForger P description machine c e keyC keyD n))
-      (((1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      ((((P.G₀.order d : ℝ≥0)⁻¹ + (1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
     refine (show midGame = _ from ?_) ▸
-      (P.G₁.toFamily.closeTo_schnorrSigKeyGen n d).bind_left _
-    rw [PrimeOrderGroupFamily.schnorrIdealKeyGen, PMF.bind_map]
+      (P.G₁.toFamily.closeTo_nonzeroSigKeyGen_uniform n d).symm.bind_left _
+    rw [PMF.bind_map]
     peel_binds s
     dsimp only [Function.comp_def]
     rw [ROMSignature.eval_world_worldRealize,
-      P.toDecodablePairingGroupFamily.runWith_runLogged_routeWord_blsNativeROMScheme]
+      P.runWith_runLogged_routeWord_blsNativeROMScheme]
     simp only [OracleComp.runWith_eq_run_interpret, hessToBlsForger, runWith_norm,
       BitString.eval_sampleList, rhl_inline, hessBlsForgerBody, bank]
     rfl
@@ -814,7 +815,7 @@ for any saved-coin compilation `machine` of a Hess IBS forger `A` with budget
 `B = savedCoinBudget c e keyC keyD n`, the real adaptive EUF-ID-CMA winning probability of `A` is
 bounded in terms of the native BLS EUF-CMA winning probability of `hessToBlsForger` as
 `Pr[HessWin] ≤ (B + 1) / 2^n + (B + 1) / q + B^2 / q + (B + 1) / q`
-`+ √((B + 1) · (Pr[BLSWin] + (4B + 3) / 2^n))`.
+`+ √((B + 1) · (Pr[BLSWin] + (4B + 3) / 2^n + 1 / q))`.
 -/
 theorem succProbability_hessIBSEufIdCmaGame_le_bls (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
@@ -836,14 +837,14 @@ theorem succProbability_hessIBSEufIdCmaGame_le_bls (P : BiDecodablePairingGroupF
     let B := savedCoinBudget c e keyC keyD n
     let blsProb := Game.succProbability (wordEufCmaGame
       ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-      (P.toDecodablePairingGroupFamily.blsNativeROMScheme n d)
+      (P.blsNativeROMScheme n d)
       (hessToBlsForger P description machine c e keyC keyD n))
     (Game.succProbability (hessIBSEufIdCmaGame P n d A) : ℝ) ≤
       ((B + 1 : ℕ) : ℝ) / 2 ^ n + ((B + 1 : ℕ) : ℝ) / (P.G₀.order d : ℝ) +
       ((B * B : ℕ) : ℝ) / (P.G₀.order d : ℝ) +
       ((B + 1 : ℕ) : ℝ) / (P.G₀.order d : ℝ) +
       Real.sqrt (((B + 1 : ℕ) : ℝ) *
-        ((blsProb : ℝ) + ((4 * B + 3 : ℕ) : ℝ) / 2 ^ n)) := by
+        ((blsProb : ℝ) + ((4 * B + 3 : ℕ) : ℝ) / 2 ^ n + (P.G₀.order d : ℝ)⁻¹)) := by
   intro d B blsProb
   have h01 := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
     (Game.closeTo_iff_advantage_le.mp
@@ -868,11 +869,12 @@ theorem succProbability_hessIBSEufIdCmaGame_le_bls (P : BiDecodablePairingGroupF
   have hsqrt :
       Real.sqrt (((B + 1 : ℕ) : ℝ) *
         (Game.succProbability (hessIdealBlsGame P d machine c e keyC keyD n) : ℝ)) ≤
-      Real.sqrt (((B + 1 : ℕ) : ℝ) * ((blsProb : ℝ) + ((4 * B + 3 : ℕ) : ℝ) / 2 ^ n)) :=
+      Real.sqrt (((B + 1 : ℕ) : ℝ) *
+        ((blsProb : ℝ) + ((4 * B + 3 : ℕ) : ℝ) / 2 ^ n + (P.G₀.order d : ℝ)⁻¹)) :=
     Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left
       (by
-        simpa only [blsProb, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow,
-          NNReal.coe_ofNat] using hblsStep)
+        simpa only [blsProb, NNReal.coe_add, NNReal.coe_div, NNReal.coe_inv, NNReal.coe_natCast,
+          NNReal.coe_pow, NNReal.coe_ofNat, add_assoc] using hblsStep)
       (Nat.cast_nonneg _))
   cast_linarith [h01, ha12, hfork, hsqrt]
 
@@ -940,10 +942,10 @@ theorem CoCDH.hessIBSEufIdCma (P : BiDecodablePairingGroupFamily)
   let B : ℕ → ℕ := savedCoinBudget c e keyC keyD
   let blsProb (n : ℕ) : ℝ≥0 := Game.succProbability (wordEufCmaGame
     ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
-    (P.toDecodablePairingGroupFamily.blsNativeROMScheme n (description n))
+    (P.blsNativeROMScheme n (description n))
     (hessToBlsForger P description machine c e keyC keyD n))
   have hblsNeg : Negligible blsProb :=
-    (CoCDH.eufCma_blsNativeROMScheme P.toDecodablePairingGroupFamily hCoCDH hdescPoly).negligible
+    (CoCDH.eufCma_blsNativeROMScheme P hCoCDH hdescPoly).negligible
       (hessToBlsForger P description machine c e keyC keyD)
       (isOraclePPT_hessToBlsForger P hdesc machine c e keyC keyD hreplay)
   have hBpoly : PolynomiallyBounded B := polynomiallyBounded_savedCoinBudget c e keyC keyD
@@ -955,7 +957,8 @@ theorem CoCDH.hessIBSEufIdCma (P : BiDecodablePairingGroupFamily)
       ((B n * B n : ℕ) : ℝ≥0) * ((P.G₀.order (description n) : ℝ≥0))⁻¹ +
       ((B n + 1 : ℕ) : ℝ≥0) * ((P.G₀.order (description n) : ℝ≥0))⁻¹ +
       NNReal.sqrt (((B n + 1 : ℕ) : ℝ≥0) *
-        (blsProb n + ((4 * B n + 3 : ℕ) : ℝ≥0) / 2 ^ n)) := by
+        (blsProb n + ((4 * B n + 3 : ℕ) : ℝ≥0) / 2 ^ n +
+          ((P.G₀.order (description n) : ℝ≥0))⁻¹)) := by
     negligible
   refine negligible_of_le hneg fun n => ?_
   rw [← NNReal.coe_le_coe]

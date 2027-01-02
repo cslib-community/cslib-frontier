@@ -234,6 +234,100 @@ public theorem run_reindexProg {D₁ D₂ R α : Type} (e : D₁ ≃ D₂)
     (reindexProg e p).run O = p.run (fun q => O (e q)) := by
   simp [reindexProg]
 
+private theorem reindexProg_symm_cancel {D D' R α : Type} (e : D' ≃ D)
+    (p : ProbOracleComp (fun _ : D' => R) α) :
+    reindexProg e.symm (reindexProg e p) = p := by
+  simp only [reindexProg, ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_query,
+    Equiv.symm_apply_apply, ProbOracleComp.simulate_query_self]
+
+/-- Translate an `AI-ROM` adversary from domain `D` to domain `D'` along an equivalence
+`e : D' ≃ D`. -/
+@[expose] public noncomputable def reindexAdversary {D D' R γ α : Type} {S : ℕ} (e : D' ≃ D)
+    (A : AIROMAdversary D R S γ α) : AIROMAdversary D' R S γ α where
+  preprocess H' := A.preprocess (fun q => H' (e.symm q))
+  online σ c := reindexProg e.symm (A.online σ c)
+
+/-- `reindexAdversary` preserves `AIROMAdversary.IsQueryBounded`. -/
+public theorem isQueryBounded_reindexAdversary {D D' R γ α : Type} {S T : ℕ} (e : D' ≃ D)
+    {A : AIROMAdversary D R S γ α} (hA : A.IsQueryBounded T) :
+    (reindexAdversary e A).IsQueryBounded T :=
+  AIROMAdversary.isQueryBounded_of_forall fun σ c =>
+    isQueryBounded_reindexProg e.symm (hA.online_bounded σ c)
+
+/-- Reindexing an `AI-ROM` adversary along `e.symm` and then `e` recovers the original adversary. -/
+public theorem reindexAdversary_symm_cancel {D D' R γ α : Type} {S : ℕ} (e : D' ≃ D)
+    (A : AIROMAdversary D' R S γ α) :
+    reindexAdversary e (reindexAdversary e.symm A) = A := by
+  cases A with
+  | mk pre onl =>
+    simp only [reindexAdversary, Equiv.symm_symm]
+    congr 1
+    · funext H
+      simp [e.symm_apply_apply]
+    · funext σ c
+      exact reindexProg_symm_cancel e (onl σ c)
+
+/-- Reindexing a `BitFixingOracle` preserves `bfromGame` when the experiment evaluation commutes
+with `e.symm`. -/
+public theorem bfromGame_reindex_eq {D D' R γ α γ' α' : Type} {P : ℕ}
+    [Fintype D] [DecidableEq D] [Fintype D'] [DecidableEq D'] [Fintype R] [Nonempty R]
+    (e : D' ≃ D) (O : BitFixingOracle D R P)
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (exp' : (γ' → ProbOracleComp (fun _ : D' => R) α') → ProbOracleComp (fun _ : D' => R) Bool)
+    (B : γ → ProbOracleComp (fun _ : D => R) α)
+    (B' : γ' → ProbOracleComp (fun _ : D' => R) α')
+    (heq : ∀ H' : D' → R,
+      ProbComp.eval ((exp' B').run fun q => pure (H' q)) =
+        ProbComp.eval ((exp B).run fun q => pure (H' (e.symm q)))) :
+    bfromGame O exp B = bfromGame (mapBitFixingOracle e.symm O) exp' B' := by
+  rw [bfromGame, bfromGame, evalAgainstOracle, evalAgainstOracle,
+    ← toPMF_map_comp_equiv e.symm O, PMF.bind_map]
+  exact congrArg ((mapBitFixingOracle e.symm O).toPMF.bind ·) (funext fun H' => (heq H').symm)
+
+/-- Reindexing an `AIROMAdversary` preserves `airomGame` when the experiment evaluation commutes
+with `e.symm`. -/
+public theorem airomGame_reindex_eq {D D' R γ α : Type} {S : ℕ}
+    [Fintype D] [DecidableEq D] [Fintype D'] [DecidableEq D'] [Fintype R] [Nonempty R]
+    (e : D' ≃ D)
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (exp' : (γ → ProbOracleComp (fun _ : D' => R) α) → ProbOracleComp (fun _ : D' => R) Bool)
+    (A : AIROMAdversary D R S γ α)
+    (heq : ∀ (σ : BitString S) (H' : D' → R),
+      ProbComp.eval ((exp' (fun c => reindexProg e.symm (A.online σ c))).run fun q => pure (H' q)) =
+        ProbComp.eval ((exp (A.online σ)).run fun q => pure (H' (e.symm q)))) :
+    airomGame exp A = airomGame exp' (reindexAdversary e A) := by
+  let O0 : BitFixingOracle D R 0 := ⟨∅, by simp, fun _ => Classical.choice ‹Nonempty R›⟩
+  have hmap : (uniformOracle D' R).map (fun H' => H' ∘ e.symm) = uniformOracle D R := by
+    rw [← toPMF_emptyOracle O0 (by simp [O0]),
+      ← toPMF_emptyOracle (mapBitFixingOracle e.symm O0) (by simp [mapBitFixingOracle, O0])]
+    exact toPMF_map_comp_equiv e.symm O0
+  simp only [airomGame, reindexAdversary]
+  rw [← hmap, PMF.bind_map]
+  exact congrArg (PMF.bind (uniformOracle D' R)) (funext fun H' => (heq _ H').symm)
+
+/-- Sum over salts of the number of distinct projected keys appearing in fixed coordinates of a
+`P`-bit-fixing oracle is at most `P`. -/
+public theorem card_fiber_biUnion_le {Salt K X R : Type} {P : ℕ}
+    [Fintype Salt] [DecidableEq Salt] [DecidableEq K]
+    (O : BitFixingOracle (Salt × X) R P) (proj : X → Option K) :
+    ∑ a : Salt, ((O.fixed.filter fun q => q.1 = a).biUnion fun q =>
+      match proj q.2 with
+      | some k => {k}
+      | none => ∅).card ≤ P := by
+  have hopt (x : X) : (match proj x with | some k => ({k} : Finset K) | none => ∅).card ≤ 1 := by
+    cases proj x <;> simp
+  have hfib (a : Salt) :
+      ((O.fixed.filter fun q => q.1 = a).biUnion fun q =>
+        match proj q.2 with
+        | some k => ({k} : Finset K)
+        | none => ∅).card ≤ (O.fixed.filter fun q => q.1 = a).card :=
+    Finset.card_biUnion_le.trans <|
+      (Finset.sum_le_sum fun q _ => hopt q.2).trans_eq (by simp)
+  exact (Finset.sum_le_sum fun a _ => hfib a).trans <|
+    (Finset.card_eq_sum_card_fiberwise
+      (f := fun q => q.1) (t := Finset.univ) (fun _ _ => Finset.mem_univ _)).symm.le.trans
+      O.card_le
+
 /-- Evaluating a program against `O.toPMF` equals evaluating the reindexed program against the
 transported bit-fixing oracle. -/
 public theorem evalAgainstOracle_reindex {D₁ D₂ R : Type}

@@ -898,14 +898,16 @@ theorem basic_smash_le_smash {a₁ a₂ b₁ b₂ : M} (ha : a₁ ≤ₘ a₂) (
           ← basic_add_one (R := R) (lenₘ x *ₘ lenₘ c)] at hlen
         have hmul := (basic_add_le_add_iff_right _ _ _).mpr hlen
         rwa [basic_mul_comm (lenₘ y), basic_mul_comm (lenₘ x)] at hmul) ha hb
-private lemma basic_half_len_step {a m z : M} (hsm : Sₘ m ≤ₘ lenₘ a) (hlen : lenₘ z +ₘ m = lenₘ a) :
+/-- Halving `z` when `S(m) ≤ |a|` and `|z| + m = |a|` shifts the length sum and halves `1 # z`. -/
+theorem basic_half_len_step {a m z : M} (hsm : Sₘ m ≤ₘ lenₘ a) (hlen : lenₘ z +ₘ m = lenₘ a) :
     lenₘ (halfₘ z) +ₘ Sₘ m = lenₘ a ∧ o₀ #ₘ z = t₀ *ₘ (o₀ #ₘ halfₘ z) := by
   have hz0 : z ≠ z₀ := fun hz => by
     rw [hz, basic_len_zero, basic_zero_add] at hlen
     exact ((basic_lt_iff_succ_le _ _).mpr (hlen ▸ hsm)).2 rfl
   exact ⟨by rw [basic_add_succ, ← basic_succ_add, ← basic_len_eq_succ_len_half hz0, hlen],
     basic_one_smash_eq_two_mul_half hz0⟩
-private lemma basic_one_smash_eq_one_of_add_len {a z : M} (hlen : lenₘ z +ₘ lenₘ a = lenₘ a) :
+/-- If `|z| + |a| = |a|`, then `1 # z = 1` in every model of `BASIC`. -/
+theorem basic_one_smash_eq_one_of_add_len {a z : M} (hlen : lenₘ z +ₘ lenₘ a = lenₘ a) :
     o₀ #ₘ z = o₀ := by
   have hlenz : lenₘ z = z₀ := basic_add_right_cancel (hlen.trans (basic_zero_add _).symm)
   rw [basic_smash_comm, basic_smash_congr_len (hlenz.trans basic_len_zero.symm), basic_zero_smash]

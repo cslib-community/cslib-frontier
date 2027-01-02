@@ -47,10 +47,17 @@ register_result "homophonic-channel-p1-p2-all-schemata" where
     PASS (https://github.com/cslib-community/cslib-frontier/pull/23931#issuecomment-8153631560); \
     delta re-check r2 at commit e77cc5773b, pp. 522–523 and 542–543: PASS \
     (https://github.com/cslib-community/cslib-frontier/pull/23931#issuecomment-8184218772). This \
-    entry, AnySchemaRegroup.lean and HomophonicChannels.lean are byte-identical between commit \
+    entry, AnySchemaRegroup.lean and HomophonicChannels.lean were byte-identical between commit \
     4e6b032b22 and main at commit 2456f88b2a; in HomophonicChannelsAnySchemaPChannel.lean, #26023 \
     only shortened the proof of isContextIndependentOnInputs_generated (its statement is \
-    unchanged), so no cited statement changed."
+    unchanged). In #26124 the bi-infinite clause of AnySchema.IsEncoding (Definition 5.1, which \
+    γ_{g,f} uses) was generalized to erasing relations, and AnySchemaRegroup.lean and \
+    HomophonicChannelsAnySchemaPChannel.lean changed in proofs only: the statements of this \
+    entry are unchanged, and its headlines assume g and f non-erasing, for which the new clause \
+    agrees with the old one (isEncoding_bi_iff); the delta re-check by claude-source-26124-r2 at \
+    commit c702cb94a4 \
+    (https://github.com/cslib-community/cslib-frontier/pull/26124#issuecomment-8304272341) found \
+    their meaning unchanged."
   scope := "In the channel model FullChannel of the entry channel-all-schemata-proposition-4-1 \
     (word schemata of every index set; Y is inhabited), defines the inputs S(π₂(γ)) of a \
     channel and the conditions P1 and P2 with the guards of p. 523: P1 for factorizations over \

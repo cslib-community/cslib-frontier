@@ -38,18 +38,21 @@ over `(Salt x K x X -> R)` random oracles:
 * Presampling balance and asymptotic step helpers (`exp_log_two_le_two`,
   `airom_sqrt_of_exp_le`, `airom_sqrt_of_two_mul_le`, `airom_asymp_step`).
 * Single-salt slice planting and uniform-table cylinder sums (`plantSlice`,
-  `extend_eq_plantSlice`, `cylSum`, `cylSum_empty`, `cylSum_nonneg`, `cylSum_congr`,
-  `cylSum_congr_le`, `cylSum_le`, `cylSum_const_mul`, `cylSum_fin_sum`, `cylSum_split`,
-  `cylSum_split_le`, `cylSum_update_avg`, `cylSum_insert_const`).
+  `extend_eq_plantSlice`, `cylSum`, `cylSum_empty`, `cylSum_zero`, `cylSum_nonneg`,
+  `cylSum_congr`, `cylSum_congr_le`, `cylSum_le`, `cylSum_const_mul`, `cylSum_fin_sum`,
+  `cylSum_split`, `cylSum_split_eval`, `cylSum_split_le`, `cylSum_update_avg`,
+  `cylSum_insert_indep`, `cylSum_insert_const`, `cylSum_tsum_pmf_le`, `cylSum_unifFin_avg_le`).
 * `(a, k)`-slice planting and key-hit flagging (`plantOracle`, `toPMF_bind_plantOracle`,
-  `flagKeyOracle`, `evalFlag`, `prob_evalFlag_inl`, `evalFlag_true`, `prob_evalFlag_inr`,
-  `abs_plant_step_le`, `sum_evalFlag_le`, `sum_toReal_plantOracle_eq`,
-  `bfrom_weighted_resample_le`, `bfrom_slice_avg_diff_le`, `bfrom_slice_avg_le`,
-  `sum_toReal_extend_eq`, `bfrom_salted_adv_eq_avg`).
+  `flagKeyOfOracle`, `evalFlagOf`, `prob_evalFlagOf_inl`, `evalFlagOf_true`,
+  `prob_evalFlagOf_inr`, `abs_plantOf_step_le`, `sum_evalFlagOf_le`, `flagKeyOracle`,
+  `evalFlag`, `prob_evalFlag_inl`, `evalFlag_true`, `prob_evalFlag_inr`, `abs_plant_step_le`,
+  `sum_evalFlag_le`, `sum_toReal_plantOracle_eq`, `bfrom_weighted_resample_le`,
+  `bfrom_slice_avg_diff_le`, `bfrom_slice_avg_le`, `sum_toReal_extend_eq`,
+  `bfrom_salted_adv_eq_avg`).
 * Unsalted-table hitting, embedding, expected-image-size, and 3-way majority-bit helpers
   (`tableEmb`, `prob_uniformOracle_apply_eq`, `prob_uniformOracle_exists_eq`,
   `expected_image_card_uniformOracle`, `image_card_le_sum_extend`,
-  `prob_uniformOracle_majBit_agree`, `one_sub_inv_pow_le_two_fifths`,
+  `prob_uniformOracle_majBit_agree`, `one_sub_inv_pow_le_two_fifths`, `salted_sep_arith`,
   `negligible_bitString_two_pow`, `bind_comm_triple`, `pmf_uniform_first_bit_beq`).
 -/
 
@@ -487,6 +490,11 @@ public theorem cylSum_empty (z : α → β) (g : (α → β) → ℝ) :
     cylSum ∅ z g = ∑ h : α → β, (uniformOracle α β h).toReal * g h := by
   simp [cylSum]
 
+/-- `cylSum` of the zero function is `0`. -/
+public theorem cylSum_zero (J : Finset α) (z : α → β) :
+    cylSum J z (fun _ => 0) = 0 := by
+  simp [cylSum]
+
 /-- Nonnegativity of `cylSum` when `g` is pointwise nonnegative. -/
 public theorem cylSum_nonneg (J : Finset α) (z : α → β) {g : (α → β) → ℝ}
     (hg : ∀ h, 0 ≤ g h) : 0 ≤ cylSum J z g :=
@@ -570,6 +578,15 @@ public theorem cylSum_split (J : Finset α) (z : α → β) {s : α} (hs : s ∉
         simpa [show u ≠ s from fun e => hs (e ▸ huJ)] using hf u (Finset.mem_insert_of_mem huJ)
     rw [ite_eq_right hnot]
 
+/-- Partition `cylSum J z (fun h => g (h s) h)` along an unfixed coordinate `s ∉ J`. -/
+public theorem cylSum_split_eval (J : Finset α) (z : α → β) {s : α} (hs : s ∉ J)
+    (g : β → (α → β) → ℝ) :
+    cylSum J z (fun h => g (h s) h) =
+      ∑ c : β, cylSum (insert s J) (Function.update z s c) (g c) := by
+  rw [cylSum_split J z hs]
+  exact Finset.sum_congr rfl fun c _ => cylSum_congr _ _ fun f hf => by
+    rw [show f s = c by simpa using hf s (Finset.mem_insert_self s J)]
+
 /-- Split-cylinder congruence-monotonicity helper on `seen : List α`. -/
 public theorem cylSum_split_le (seen : List α) (z : α → β) {s : α} (hs : s ∉ seen)
     {g₁ g₂ : (α → β) → ℝ} {g₁' g₂' : β → (α → β) → ℝ}
@@ -605,12 +622,13 @@ public theorem cylSum_update_avg (J : Finset α) (z : α → β) {s : α} (hs : 
   simp only [f, uniformOracle, hiff]
   split_ifs <;> simp
 
-/-- Mass of a cylinder after inserting one unfixed coordinate `s ∉ J`. -/
-public theorem cylSum_insert_const (J : Finset α) (z : α → β) {s : α} (hs : s ∉ J) (c : β) :
-    cylSum (insert s J) (Function.update z s c) (fun _ => 1) =
-      (Fintype.card β : ℝ)⁻¹ * cylSum J z (fun _ => 1) := by
-  have heq (c' : β) : cylSum (insert s J) (Function.update z s c') (fun _ => 1) =
-      cylSum (insert s J) (Function.update z s c) (fun _ => 1) := by
+/-- Restricting an unfixed coordinate `s ∉ J` to `c` scales `cylSum` by `|β|⁻¹` when `g` ignores
+coordinate `s`. -/
+public theorem cylSum_insert_indep (J : Finset α) (z : α → β) {s : α} (hs : s ∉ J) (c : β)
+    {g : (α → β) → ℝ} (hg : ∀ f y, g (Function.update f s y) = g f) :
+    cylSum (insert s J) (Function.update z s c) g = (Fintype.card β : ℝ)⁻¹ * cylSum J z g := by
+  have heq (c' : β) : cylSum (insert s J) (Function.update z s c') g =
+      cylSum (insert s J) (Function.update z s c) g := by
     let e := Equiv.piCongrRight fun u : α => if u = s then Equiv.swap c c' else Equiv.refl β
     refine Fintype.sum_equiv e _ _ fun f => ?_
     have hiff : (∀ u ∈ insert s J, e f u = Function.update z s c u) ↔
@@ -618,10 +636,85 @@ public theorem cylSum_insert_const (J : Finset α) (z : α → β) {s : α} (hs 
       rcases Finset.mem_insert.mp hu with rfl | huJ
       · simp [e, Equiv.swap_apply_eq_iff]
       · simp [e, show u ≠ s from fun h => hs (h ▸ huJ)]
-    exact if_congr hiff.symm (by simp [uniformOracle]) rfl
-  have hsp := cylSum_split J z hs (fun _ => 1)
+    have he_upd : e f = Function.update f s (e f s) := by
+      funext u
+      by_cases hu : u = s
+      · subst hu
+        simp
+      · simp [e, hu]
+    exact if_congr hiff.symm (by rw [he_upd, hg]; simp [uniformOracle]) rfl
+  have hsp := cylSum_split J z hs g
   simp_rw [heq, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hsp
   rw [hsp, ← mul_assoc, inv_mul_cancel₀ (by exact_mod_cast Fintype.card_ne_zero (α := β)), one_mul]
+
+/-- Mass of a cylinder after inserting one unfixed coordinate `s ∉ J`. -/
+public theorem cylSum_insert_const (J : Finset α) (z : α → β) {s : α} (hs : s ∉ J) (c : β) :
+    cylSum (insert s J) (Function.update z s c) (fun _ => 1) =
+      (Fintype.card β : ℝ)⁻¹ * cylSum J z (fun _ => 1) :=
+  cylSum_insert_indep J z hs c fun _ _ => rfl
+
+/-- Pull a `PMF`-weighted `tsum` out of `cylSum` and apply a uniform support bound. -/
+public theorem cylSum_tsum_pmf_le {γ : Type} (ν : PMF γ) (J : Finset α) (z : α → β)
+    (g : γ → (α → β) → ℝ) (hg : ∀ b h, 0 ≤ g b h ∧ g b h ≤ 1) {C : ℝ}
+    (hbound : ∀ b ∈ ν.support, cylSum J z (g b) ≤ C * cylSum J z (fun _ => 1)) :
+    cylSum J z (fun h => ∑' b, (ν b).toReal * g b h) ≤ C * cylSum J z (fun _ => 1) := by
+  have hsw : cylSum J z (fun h => ∑' b, (ν b).toReal * g b h) =
+      ∑' b, (ν b).toReal * cylSum J z (g b) := by
+    unfold cylSum
+    have h1 (h : α → β) : (if ∀ s ∈ J, h s = z s then
+        (uniformOracle α β h).toReal * ∑' b, (ν b).toReal * g b h else 0) =
+        ∑' b, (ν b).toReal * (if ∀ s ∈ J, h s = z s then
+          (uniformOracle α β h).toReal * g b h else 0) := by
+      by_cases hc : ∀ s ∈ J, h s = z s
+      · simp only [ite_eq_left hc, ← tsum_mul_left]
+        exact tsum_congr fun b => by ring
+      · simp only [ite_eq_right hc, mul_zero, tsum_zero]
+    simp_rw [h1]
+    rw [← Summable.tsum_finsetSum]
+    · exact tsum_congr fun b => by rw [← Finset.mul_sum]
+    · intro h _
+      exact Summable.of_nonneg_of_le
+        (fun b => mul_nonneg ENNReal.toReal_nonneg (by
+          split_ifs
+          · exact mul_nonneg ENNReal.toReal_nonneg (hg b h).1
+          · exact le_rfl))
+        (fun b => mul_le_of_le_one_right ENNReal.toReal_nonneg (by
+          split_ifs
+          · exact (mul_le_of_le_one_right ENNReal.toReal_nonneg (hg b h).2).trans
+              (Probability.PMF.toReal_apply_le_one _ _)
+          · exact zero_le_one))
+        (Probability.PMF.summable_toReal ν)
+  rw [hsw]
+  have hsL : Summable fun b => (ν b).toReal * cylSum J z (g b) :=
+    Summable.of_nonneg_of_le
+      (fun b => mul_nonneg ENNReal.toReal_nonneg (cylSum_nonneg J z fun h => (hg b h).1))
+      (fun b => mul_le_of_le_one_right ENNReal.toReal_nonneg
+        ((cylSum_le J z fun h _ => (hg b h).2).trans
+          ((Finset.sum_le_sum fun h _ => by
+            split_ifs
+            · simp
+            · exact ENNReal.toReal_nonneg).trans_eq
+            (Probability.PMF.sum_toReal (uniformOracle α β)))))
+      (Probability.PMF.summable_toReal ν)
+  refine (Summable.tsum_le_tsum (fun b => ?_) hsL
+    ((Probability.PMF.summable_toReal ν).mul_right _)).trans_eq
+    (by rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul])
+  by_cases hb : b ∈ ν.support
+  · exact mul_le_mul_of_nonneg_left (hbound b hb) ENNReal.toReal_nonneg
+  · rw [PMF.mem_support_iff, not_not] at hb
+    simp [hb]
+
+/-- Average a cylinder inequality across a uniform `Fin (d + 1)` sample. -/
+public theorem cylSum_unifFin_avg_le {d : ℕ} (J : Finset α) (z : α → β)
+    (g₁ g₂ : Fin (d + 1) → (α → β) → ℝ) {B : ℝ}
+    (h : ∀ c : Fin (d + 1), cylSum J z (g₁ c) ≤ cylSum J z (g₂ c) + B) :
+    cylSum J z (fun f => ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (d + 1), g₁ c f) ≤
+      cylSum J z (fun f => ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (d + 1), g₂ c f) + B := by
+  rw [cylSum_const_mul, cylSum_fin_sum, cylSum_const_mul, cylSum_fin_sum]
+  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => h c) (by positivity)).trans_eq ?_
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    nsmul_eq_mul, mul_add, ← mul_assoc,
+    inv_mul_cancel₀ (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero d)), one_mul]
 
 end CylSum
 
@@ -661,6 +754,168 @@ public theorem toPMF_bind_plantOracle
     O.toPMF_bind_bind_extend (e := fun x : X => (a, k, x))
       (fun _ _ h => by simpa using h) hfree PMF.pure
 
+/-- Stateful oracle answering with `H` and latching `true` on any query `(a', q)` with `a' = a`
+and `keyOf q = some k`. -/
+@[expose] public def flagKeyOfOracle {Q : Type} [DecidableEq Salt] [DecidableEq K]
+    (keyOf : Q → Option K) (H : Salt × Q → R) (a : Salt) (k : K) :
+    Salt × Q → StateT Bool ProbComp R :=
+  fun (a', q) s => pure (H (a', q), s || decide (a' = a ∧ keyOf q = some k))
+
+/-- Run `p` against `flagKeyOfOracle keyOf H a k` starting at flag `s`, returning `true` if hit
+and otherwise running `next`. -/
+@[expose] public def evalFlagOf {Q α : Type} [DecidableEq Salt] [DecidableEq K]
+    (keyOf : Q → Option K) (H : Salt × Q → R) (a : Salt) (k : K) (s : Bool)
+    (p : ProbOracleComp (fun _ : Salt × Q => R) α) (next : α → ProbComp Bool) : ProbComp Bool :=
+  (ProbOracleComp.runState p (flagKeyOfOracle keyOf H a k)).run s >>=
+    fun vh => if vh.2 then pure true else next vh.1
+
+private theorem evalFlagOf_query_inr {Q α : Type} [DecidableEq Salt] [DecidableEq K]
+    (keyOf : Q → Option K) (H : Salt × Q → R) (a : Salt) (k : K) (s : Bool) (q : Salt × Q)
+    (cont : R → ProbOracleComp (fun _ : Salt × Q => R) α) (next : α → ProbComp Bool) :
+    evalFlagOf keyOf H a k s (OracleComp.query (Sum.inr q) >>= cont) next =
+      evalFlagOf keyOf H a k (s || decide (q.1 = a ∧ keyOf q.2 = some k)) (cont (H q)) next := by
+  change evalFlagOf keyOf H a k s (ProbOracleComp.query q >>= cont) next = _
+  rw [evalFlagOf, runState_bind, runState_query, evalFlagOf]
+  congr 1
+
+/-- Unfold `evalFlagOf` on a private random-coin query `Sum.inl m`. -/
+public theorem prob_evalFlagOf_inl {Q α : Type} [DecidableEq Salt] [DecidableEq K]
+    (keyOf : Q → Option K) (H : Salt × Q → R) (a : Salt) (k : K) (s : Bool) (m : ℕ)
+    (cont : Fin (m + 1) → ProbOracleComp (fun _ : Salt × Q => R) α)
+    (next : α → ProbComp Bool) :
+    Pr[evalFlagOf keyOf H a k s (OracleComp.query (Sum.inl m) >>= cont) next] =
+      ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (m + 1), Pr[evalFlagOf keyOf H a k s (cont c) next] := by
+  have heq : evalFlagOf keyOf H a k s (OracleComp.query (Sum.inl m) >>= cont) next =
+      ProbComp.unifFin m >>= fun c => evalFlagOf keyOf H a k s (cont c) next := by
+    simp only [evalFlagOf, runState_bind]
+    rfl
+  rw [heq, ProbComp.probability_bind, ProbComp.eval_unifFin,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
+
+/-- Once the key-hit latch is `true`, `evalFlagOf` returns `true` with probability `1`. -/
+public theorem evalFlagOf_true {Q α : Type} [DecidableEq Salt] [DecidableEq K]
+    (keyOf : Q → Option K) (H : Salt × Q → R) (a : Salt) (k : K)
+    (p : ProbOracleComp (fun _ : Salt × Q => R) α) (next : α → ProbComp Bool) :
+    Pr[evalFlagOf keyOf H a k true p next] = 1 := by
+  induction p using OracleComp.induction with
+  | pure v => simp [evalFlagOf, runState_pure]
+  | query_bind q cont ih =>
+    cases q with
+    | inl m =>
+      change Pr[evalFlagOf keyOf H a k true (OracleComp.query (Sum.inl m) >>= cont) next] = 1
+      rw [prob_evalFlagOf_inl]
+      simp_rw [ih]
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one,
+        inv_mul_cancel₀ (by positivity)]
+    | inr q =>
+      change Pr[evalFlagOf keyOf H a k true (OracleComp.query (Sum.inr q) >>= cont) next] = 1
+      rw [evalFlagOf_query_inr, Bool.true_or]
+      exact ih (H q)
+
+/-- Unfold `evalFlagOf` starting from `false` on an oracle query `Sum.inr q`. -/
+public theorem prob_evalFlagOf_inr {Q α : Type} [DecidableEq Salt] [DecidableEq K]
+    (keyOf : Q → Option K) (H : Salt × Q → R) (a : Salt) (k : K) (q : Salt × Q)
+    (cont : R → ProbOracleComp (fun _ : Salt × Q => R) α) (next : α → ProbComp Bool) :
+    Pr[evalFlagOf keyOf H a k false (OracleComp.query (Sum.inr q) >>= cont) next] =
+      if q.1 = a ∧ keyOf q.2 = some k then 1
+      else Pr[evalFlagOf keyOf H a k false (cont (H q)) next] := by
+  rw [evalFlagOf_query_inr, Bool.false_or]
+  by_cases h : q.1 = a ∧ keyOf q.2 = some k <;> simp [h, evalFlagOf_true]
+
+/-- Separate an oracle `H'` agreeing with `H` off slice `(a, k)` (selected by `keyOf`) from `H` by
+the key-hit probability `evalFlagOf`. -/
+public theorem abs_plantOf_step_le {Q α : Type} [DecidableEq Salt] [DecidableEq K]
+    (keyOf : Q → Option K) (H H' : Salt × Q → R) (a : Salt) (k : K)
+    (hagree : ∀ q : Salt × Q, ¬ (q.1 = a ∧ keyOf q.2 = some k) → H' q = H q)
+    {p : ProbOracleComp (fun _ : Salt × Q => R) α}
+    (c₁ c₂ : α → ProbOracleComp (fun _ : Salt × Q => R) Bool) (h : α → ProbComp Bool)
+    (hbase : ∀ v, |Pr[(c₁ v).run fun x => pure (H' x)] -
+      Pr[(c₂ v).run fun x => pure (H x)]| ≤ Pr[h v]) :
+    |Pr[(p >>= c₁).run fun x => pure (H' x)] -
+      Pr[(p >>= c₂).run fun x => pure (H x)]| ≤ Pr[evalFlagOf keyOf H a k false p h] := by
+  induction p using OracleComp.induction with
+  | pure v => simpa [evalFlagOf, runState_pure, pure_bind] using hbase v
+  | query_bind q cont ih =>
+    cases q with
+    | inl m =>
+      change |Pr[ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= fun v => cont v >>= c₁) _] -
+        Pr[ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= fun v => cont v >>= c₂) _]| ≤
+          Pr[evalFlagOf keyOf H a k false (OracleComp.query (Sum.inl m) >>= cont) h]
+      rw [prob_run_query_inl, prob_run_query_inl, prob_evalFlagOf_inl,
+        ← mul_sub, abs_mul, abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
+      exact mul_le_mul_of_nonneg_left
+        ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun c _ => ih c)) (by positivity)
+    | inr q =>
+      change |Pr[ProbOracleComp.run (OracleComp.query (Sum.inr q) >>= fun v => cont v >>= c₁) _] -
+        Pr[ProbOracleComp.run (OracleComp.query (Sum.inr q) >>= fun v => cont v >>= c₂) _]| ≤
+          Pr[evalFlagOf keyOf H a k false (OracleComp.query (Sum.inr q) >>= cont) h]
+      rw [prob_run_query_inr, prob_run_query_inr, prob_evalFlagOf_inr]
+      by_cases hqk : q.1 = a ∧ keyOf q.2 = some k
+      · rw [ite_eq_left hqk]
+        have hadv : (Game.advantage
+            (ProbComp.eval (ProbOracleComp.run (cont (H' q) >>= c₁) fun x => pure (H' x)))
+            (ProbComp.eval (ProbOracleComp.run (cont (H q) >>= c₂) fun x => pure (H x))) : ℝ) ≤
+            1 := NNReal.coe_le_one.mpr (Game.advantage_le_one _ _)
+        rwa [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at hadv
+      · rw [ite_eq_right hqk, hagree q hqk]
+        exact ih (H q)
+
+/-- Union bound on the sum over keys `k` of `evalFlagOf` for an `n`-query program. -/
+public theorem sum_evalFlagOf_le {Q α : Type} [Fintype K] [DecidableEq Salt] [DecidableEq K]
+    (keyOf : Q → Option K) (H : Salt × Q → R) (a : Salt)
+    {p : ProbOracleComp (fun _ : Salt × Q => R) α} {n : ℕ}
+    (hp : p.IsQueryBounded n) (next : K → α → ProbComp Bool) {C : ℝ}
+    (hnext : ∀ v, ∑ k : K, Pr[next k v] ≤ C) :
+    ∑ k : K, Pr[evalFlagOf keyOf H a k false p (next k)] ≤ C + (n : ℝ) := by
+  induction hp with
+  | pure v m =>
+    have hrew (k : K) : Pr[evalFlagOf keyOf H a k false (pure v) (next k)] = Pr[next k v] := by
+      simp [evalFlagOf, runState_pure, pure_bind]
+    simp_rw [hrew]
+    linarith [hnext v, Nat.cast_nonneg (α := ℝ) m]
+  | liftBind q cont m _ ih =>
+    cases q with
+    | inl d =>
+      simp only [Sum.elim_inl, add_zero]
+      simp_rw [prob_evalFlagOf_inl keyOf H a _ false d cont]
+      rw [← Finset.mul_sum, Finset.sum_comm]
+      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c)
+        (by positivity)).trans_eq ?_
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+        inv_mul_cancel_left₀ (by positivity)]
+    | inr q =>
+      simp only [Sum.elim_inr]
+      simp_rw [prob_evalFlagOf_inr keyOf H a _ q cont]
+      cases hqk : keyOf q.2 with
+      | none =>
+        have hrest : ∑ k : K,
+            (if q.1 = a ∧ (none : Option K) = some k then (1 : ℝ) else
+              Pr[evalFlagOf keyOf H a k false (cont (H q)) (next k)]) =
+            ∑ k : K, Pr[evalFlagOf keyOf H a k false (cont (H q)) (next k)] :=
+          Finset.sum_congr rfl fun _ _ => by simp
+        rw [hrest]
+        have ihq := ih (H q)
+        cast_linarith
+      | some qk =>
+        by_cases ha : q.1 = a
+        · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ qk), ite_eq_left ⟨ha, rfl⟩]
+          have hrest : ∑ k ∈ Finset.univ.erase qk,
+              (if q.1 = a ∧ some qk = some k then (1 : ℝ) else
+                Pr[evalFlagOf keyOf H a k false (cont (H q)) (next k)]) ≤ C + (m : ℝ) :=
+            (Finset.sum_congr rfl fun k hk => by
+              simp only [Option.some.injEq, Ne.symm (Finset.ne_of_mem_erase hk), and_false,
+                ↓reduceIte]).trans_le <|
+              (Finset.sum_le_univ_sum_of_nonneg fun _ => ENNReal.toReal_nonneg).trans (ih (H q))
+          cast_linarith
+        · have hrest : ∑ k : K,
+              (if q.1 = a ∧ some qk = some k then (1 : ℝ) else
+                Pr[evalFlagOf keyOf H a k false (cont (H q)) (next k)]) =
+              ∑ k : K, Pr[evalFlagOf keyOf H a k false (cont (H q)) (next k)] :=
+            Finset.sum_congr rfl fun _ _ => by simp [ha]
+          rw [hrest]
+          have ihq := ih (H q)
+          cast_linarith
+
 /-- Stateful oracle answering with `H` and latching `true` on any query to slice `(a, k)`. -/
 @[expose] public def flagKeyOracle [DecidableEq Salt] [DecidableEq K] (H : Salt × K × X → R)
     (a : Salt) (k : K) : Salt × K × X → StateT Bool ProbComp R :=
@@ -674,14 +929,17 @@ and otherwise running `next`. -/
   (ProbOracleComp.runState p (flagKeyOracle H a k)).run s >>=
     fun vh => if vh.2 then pure true else next vh.1
 
-private theorem evalFlag_query_inr {α : Type} [DecidableEq Salt] [DecidableEq K]
-    (H : Salt × K × X → R) (a : Salt) (k : K) (s : Bool) (q : Salt × K × X)
-    (cont : R → ProbOracleComp (fun _ : Salt × K × X => R) α) (next : α → ProbComp Bool) :
-    evalFlag H a k s (OracleComp.query (Sum.inr q) >>= cont) next =
-      evalFlag H a k (s || decide (q.1 = a ∧ q.2.1 = k)) (cont (H q)) next := by
-  change evalFlag H a k s (ProbOracleComp.query q >>= cont) next = _
-  rw [evalFlag, runState_bind, runState_query, evalFlag]
-  congr 1
+private theorem flagKeyOracle_eq_of [DecidableEq Salt] [DecidableEq K] (H : Salt × K × X → R)
+    (a : Salt) (k : K) :
+    flagKeyOracle H a k = flagKeyOfOracle (fun p : K × X => some p.1) H a k := by
+  funext ⟨a', k', x'⟩ s
+  simp [flagKeyOracle, flagKeyOfOracle]
+
+private theorem evalFlag_eq_of {α : Type} [DecidableEq Salt] [DecidableEq K]
+    (H : Salt × K × X → R) (a : Salt) (k : K) (s : Bool)
+    (p : ProbOracleComp (fun _ : Salt × K × X => R) α) (next : α → ProbComp Bool) :
+    evalFlag H a k s p next = evalFlagOf (fun q : K × X => some q.1) H a k s p next := by
+  simp only [evalFlag, evalFlagOf, flagKeyOracle_eq_of]
 
 /-- Unfold `evalFlag` on a private random-coin query `Sum.inl m`. -/
 public theorem prob_evalFlag_inl {α : Type} [DecidableEq Salt] [DecidableEq K]
@@ -690,32 +948,16 @@ public theorem prob_evalFlag_inl {α : Type} [DecidableEq Salt] [DecidableEq K]
     (next : α → ProbComp Bool) :
     Pr[evalFlag H a k s (OracleComp.query (Sum.inl m) >>= cont) next] =
       ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (m + 1), Pr[evalFlag H a k s (cont c) next] := by
-  have heq : evalFlag H a k s (OracleComp.query (Sum.inl m) >>= cont) next =
-      ProbComp.unifFin m >>= fun c => evalFlag H a k s (cont c) next := by
-    simp only [evalFlag, runState_bind]
-    rfl
-  rw [heq, ProbComp.probability_bind, ProbComp.eval_unifFin,
-    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
+  simp_rw [evalFlag_eq_of]
+  exact prob_evalFlagOf_inl (fun q : K × X => some q.1) H a k s m cont next
 
 /-- Once the key-hit latch is `true`, `evalFlag` returns `true` with probability `1`. -/
 public theorem evalFlag_true {α : Type} [DecidableEq Salt] [DecidableEq K]
     (H : Salt × K × X → R) (a : Salt) (k : K)
     (p : ProbOracleComp (fun _ : Salt × K × X => R) α) (next : α → ProbComp Bool) :
     Pr[evalFlag H a k true p next] = 1 := by
-  induction p using OracleComp.induction with
-  | pure v => simp [evalFlag, runState_pure]
-  | query_bind q cont ih =>
-    cases q with
-    | inl m =>
-      change Pr[evalFlag H a k true (OracleComp.query (Sum.inl m) >>= cont) next] = 1
-      rw [prob_evalFlag_inl]
-      simp_rw [ih]
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one,
-        inv_mul_cancel₀ (by positivity)]
-    | inr q =>
-      change Pr[evalFlag H a k true (OracleComp.query (Sum.inr q) >>= cont) next] = 1
-      rw [evalFlag_query_inr, Bool.true_or]
-      exact ih (H q)
+  rw [evalFlag_eq_of]
+  exact evalFlagOf_true (fun q : K × X => some q.1) H a k p next
 
 /-- Unfold `evalFlag` starting from `false` on an oracle query `Sum.inr (qa, qk, qx)`. -/
 public theorem prob_evalFlag_inr {α : Type} [DecidableEq Salt] [DecidableEq K]
@@ -723,8 +965,9 @@ public theorem prob_evalFlag_inr {α : Type} [DecidableEq Salt] [DecidableEq K]
     (cont : R → ProbOracleComp (fun _ : Salt × K × X => R) α) (next : α → ProbComp Bool) :
     Pr[evalFlag H a k false (OracleComp.query (Sum.inr (qa, qk, qx)) >>= cont) next] =
       if qa = a ∧ qk = k then 1 else Pr[evalFlag H a k false (cont (H (qa, qk, qx))) next] := by
-  rw [evalFlag_query_inr, Bool.false_or]
-  by_cases h : qa = a ∧ qk = k <;> simp [h, evalFlag_true]
+  simp_rw [evalFlag_eq_of]
+  simpa only [Option.some.injEq] using
+    prob_evalFlagOf_inr (fun q : K × X => some q.1) H a k (qa, qk, qx) cont next
 
 /-- Separate a planted-slice step from a blind step by the key-hit probability. -/
 public theorem abs_plant_step_le {α : Type} [DecidableEq Salt] [DecidableEq K]
@@ -736,38 +979,10 @@ public theorem abs_plant_step_le {α : Type} [DecidableEq Salt] [DecidableEq K]
         Pr[(c₂ v).run fun x => pure (H x)]| ≤ Pr[h v]) :
     |Pr[(p >>= c₁).run fun x => pure (plantOracle a k H f x)] -
       Pr[(p >>= c₂).run fun x => pure (H x)]| ≤ Pr[evalFlag H a k false p h] := by
-  induction p using OracleComp.induction with
-  | pure v => simpa [evalFlag, runState_pure, pure_bind] using hbase v
-  | query_bind q cont ih =>
-    cases q with
-    | inl m =>
-      change |Pr[ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= fun v => cont v >>= c₁) _] -
-        Pr[ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= fun v => cont v >>= c₂) _]| ≤
-          Pr[evalFlag H a k false (OracleComp.query (Sum.inl m) >>= cont) h]
-      rw [prob_run_query_inl, prob_run_query_inl, prob_evalFlag_inl,
-        ← mul_sub, abs_mul, abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
-      exact mul_le_mul_of_nonneg_left
-        ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun c _ => ih c)) (by positivity)
-    | inr q =>
-      rcases q with ⟨qa, qk, qx⟩
-      change |Pr[ProbOracleComp.run
-          (OracleComp.query (Sum.inr (qa, qk, qx)) >>= fun v => cont v >>= c₁) _] -
-        Pr[ProbOracleComp.run
-          (OracleComp.query (Sum.inr (qa, qk, qx)) >>= fun v => cont v >>= c₂) _]| ≤
-          Pr[evalFlag H a k false (OracleComp.query (Sum.inr (qa, qk, qx)) >>= cont) h]
-      rw [prob_run_query_inr, prob_run_query_inr, prob_evalFlag_inr]
-      by_cases hqk : qa = a ∧ qk = k
-      · rw [ite_eq_left hqk]
-        have hadv : (Game.advantage
-            (ProbComp.eval (ProbOracleComp.run (cont (plantOracle a k H f (qa, qk, qx)) >>= c₁)
-              fun x => pure (plantOracle a k H f x)))
-            (ProbComp.eval (ProbOracleComp.run (cont (H (qa, qk, qx)) >>= c₂)
-              fun x => pure (H x))) : ℝ) ≤ 1 :=
-          NNReal.coe_le_one.mpr (Game.advantage_le_one _ _)
-        rwa [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at hadv
-      · rw [ite_eq_right hqk,
-          show plantOracle a k H f (qa, qk, qx) = H (qa, qk, qx) by simp [plantOracle, hqk]]
-        exact ih (H (qa, qk, qx))
+  rw [evalFlag_eq_of]
+  exact abs_plantOf_step_le (fun q : K × X => some q.1) H (plantOracle a k H f) a k
+    (fun ⟨qa, qk, qx⟩ hne => by simp [plantOracle, show ¬ (qa = a ∧ qk = k) by simpa using hne])
+    c₁ c₂ h hbase
 
 /-- Union bound on the sum over keys `k` of `evalFlag` for an `n`-query program. -/
 public theorem sum_evalFlag_le {α : Type} [Fintype K] [DecidableEq Salt] [DecidableEq K]
@@ -775,44 +990,8 @@ public theorem sum_evalFlag_le {α : Type} [Fintype K] [DecidableEq Salt] [Decid
     (hp : p.IsQueryBounded n) (next : K → α → ProbComp Bool) {C : ℝ}
     (hnext : ∀ v, ∑ k : K, Pr[next k v] ≤ C) :
     ∑ k : K, Pr[evalFlag H a k false p (next k)] ≤ C + (n : ℝ) := by
-  induction hp with
-  | pure v m =>
-    have hrew (k : K) : Pr[evalFlag H a k false (pure v) (next k)] = Pr[next k v] := by
-      simp [evalFlag, runState_pure, pure_bind]
-    simp_rw [hrew]
-    linarith [hnext v, Nat.cast_nonneg (α := ℝ) m]
-  | liftBind q cont m _ ih =>
-    cases q with
-    | inl d =>
-      simp only [Sum.elim_inl, add_zero]
-      simp_rw [prob_evalFlag_inl H a _ false d cont]
-      rw [← Finset.mul_sum, Finset.sum_comm]
-      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c)
-        (by positivity)).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-        inv_mul_cancel_left₀ (by positivity)]
-    | inr q =>
-      rcases q with ⟨qa, qk, qx⟩
-      simp only [Sum.elim_inr]
-      simp_rw [prob_evalFlag_inr H a _ qa qk qx cont]
-      by_cases ha : qa = a
-      · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ qk), ite_eq_left ⟨ha, rfl⟩]
-        have hrest : ∑ k ∈ Finset.univ.erase qk,
-            (if qa = a ∧ qk = k then (1 : ℝ) else
-              Pr[evalFlag H a k false (cont (H (qa, qk, qx))) (next k)]) ≤ C + (m : ℝ) :=
-          (Finset.sum_congr rfl fun k hk => by
-            simp only [Ne.symm (Finset.ne_of_mem_erase hk), and_false, ↓reduceIte]).trans_le <|
-            (Finset.sum_le_univ_sum_of_nonneg fun _ => ENNReal.toReal_nonneg).trans
-              (ih (H (qa, qk, qx)))
-        cast_linarith
-      · have hrest : ∑ k : K,
-            (if qa = a ∧ qk = k then (1 : ℝ) else
-              Pr[evalFlag H a k false (cont (H (qa, qk, qx))) (next k)]) =
-            ∑ k : K, Pr[evalFlag H a k false (cont (H (qa, qk, qx))) (next k)] :=
-          Finset.sum_congr rfl fun k _ => by simp only [ha, false_and, ↓reduceIte]
-        rw [hrest]
-        have ihq := ih (H (qa, qk, qx))
-        cast_linarith
+  simp_rw [evalFlag_eq_of]
+  exact sum_evalFlagOf_le (fun q : K × X => some q.1) H a hp next hnext
 
 /-- Expectation invariance under re-sampling an unfixed injective slice of `O.toPMF` via
 `Function.extend`. -/
@@ -1352,6 +1531,22 @@ public theorem one_sub_inv_pow_le_two_fifths {n : ℕ} (hn : 1 ≤ n) :
     norm_num [Finset.sum_range_succ, Nat.factorial] at hs
     linarith
   exact (h2.trans_eq h3).trans ((inv_le_comm₀ (Real.exp_pos 1) (by norm_num)).mpr (by linarith))
+
+/-- Concrete `AI-ROM` separation arithmetic: bounds `Real.log 2 ≤ 1` and `(2 : ℝ) ^ (-4) = 1 / 16`
+to deduce `adv < 1 / 4` from a concrete `(P, slack = 4)` `AI-ROM` bound and a purely rational
+inequality. -/
+public theorem salted_sep_arith {adv base S Texp P : ℝ}
+    (h : adv ≤ base + 2 * Real.log 2 * (S + 4) * Texp / P + (2 : ℝ) ^ (-(4 : ℝ)))
+    (hP : 0 < P) (hS : 0 ≤ S) (hT : 0 ≤ Texp)
+    (hnum : base + 2 * (S + 4) * Texp / P + 1 / 16 < 1 / 4) :
+    adv < 1 / 4 := by
+  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
+  have hterm : 2 * Real.log 2 * (S + 4) * Texp / P ≤ 2 * (S + 4) * Texp / P := by
+    have hfac : 0 ≤ (S + 4) * Texp := by positivity
+    exact div_le_div_of_nonneg_right (by nlinarith) hP.le
+  rw [h2pow] at h
+  linarith
 
 /-- `2 ^ n / (|BitString n| * |BitString n|) = 1 / 2 ^ n` is negligible. -/
 public theorem negligible_bitString_two_pow :

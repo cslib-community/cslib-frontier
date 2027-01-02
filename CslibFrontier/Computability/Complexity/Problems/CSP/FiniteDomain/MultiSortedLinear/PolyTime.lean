@@ -23,6 +23,9 @@ under `encProd encMultiSortedCSP encLinearQuotientMap → encMultiPrimeInstance`
 
 ## Main results
 
+* `Cslib.Complexity.FinCSP.computableInPolyTime_affineBlockEquations`: shared uniform multi-tape
+  polynomial-time certificate for compiling an evaluated prime-block tuple list into
+  `PrimeEquation ℕ`s via `FieldOps.kernelBasisWord` and `FieldOps.dot`.
 * `Cslib.Complexity.FinCSP.computableInPolyTime_compileMultiSortedLinear`: uniform multi-tape
   polynomial-time certificate for `compileMultiSortedLinear`.
 
@@ -51,8 +54,64 @@ private theorem isPolyTime_linearModuli :
   have hvars := isPolyTime_linearVars
   polytime [LinearQuotientMap.linearModuli]
 
+/-- Uniform multi-tape polynomial-time certificate for compiling a prime-block tuple list into
+`PrimeEquation ℕ`s by shifting at the first tuple, extracting a kernel basis via
+`FieldOps.kernelBasisWord (zmodBinOps p)`, and pairing each basis row with variable indices and
+`FieldOps.dot (zmodBinOps p)`. -/
+public theorem computableInPolyTime_affineBlockEquations {α : Type} {encA : α ↪ List Bool}
+    {prime : α → ℕ} {tuples : α → List (List ℕ)} {cols : α → ℕ}
+    {evalTuple : α → List ℕ → List ℕ} {varIdx : α → ℕ → ℕ}
+    (hprime : ComputableInPolyTime prime encA encNat)
+    (htuples : ComputableInPolyTime tuples encA (encList (encList encUnary)))
+    (hcols : ComputableInPolyTime cols encA encUnary)
+    (heval : ComputableInPolyTime (fun p : α × List ℕ => evalTuple p.1 p.2)
+      (encProd encA (encList encUnary)) (encList encNat))
+    (hvar : ComputableInPolyTime (fun p : α × ℕ => varIdx p.1 p.2)
+      (encProd encA encUnary) encUnary) :
+    ComputableInPolyTime (fun x : α =>
+      let ops := zmodBinOps (prime x)
+      let u₀ := evalTuple x ((tuples x).getD 0 [])
+      let shifted := (tuples x).map fun t =>
+        let u := evalTuple x t
+        (List.range (cols x)).map fun j =>
+          ops.sub (u.getD j ops.zero) (u₀.getD j ops.zero)
+      let basis := ops.kernelBasisWord (cols x) shifted
+      basis.map fun row =>
+        let terms := (List.range (cols x)).map fun j =>
+          ⟨varIdx x j, row.getD j ops.zero⟩
+        ⟨prime x, terms, ops.dot row u₀⟩)
+      encA (encList encPrimeEquation) := by
+  open ComputableInPolyTime in
+  let u₀ (x : α) : List ℕ := evalTuple x ((tuples x).getD 0 [])
+  have hu₀ : ComputableInPolyTime u₀ encA (encList encNat) := by polytime [u₀]
+  have hshifted : ComputableInPolyTime
+      (fun x : α => (tuples x).map fun t => (List.range (cols x)).map fun j =>
+        (zmodBinOps (prime x)).sub
+          ((evalTuple x t).getD j (zmodBinOps (prime x)).zero)
+          ((u₀ x).getD j (zmodBinOps (prime x)).zero))
+      encA (encWordMatrix encNat) := by
+    refine mapWithInput htuples (listTabulate (by polytime) ?_)
+    have hz : ComputableInPolyTime (fun r : (α × List ℕ) × ℕ => (zmodBinOps (prime r.1.1)).zero)
+        (encProd (encProd encA (encList encUnary)) encUnary) encNat :=
+      zmodBinOps_isPolyTime.zero (by polytime)
+    exact zmodBinOps_isPolyTime.sub (by polytime)
+      (listGetD_dyn (by polytime) (by polytime) hz)
+      (listGetD_dyn (by polytime) (by polytime) hz)
+  have hbasis := zmodBinOps_isPolyTime.kernelBasisWord hprime hcols hshifted
+  have hterms : ComputableInPolyTime
+      (fun xr : α × List ℕ => (List.range (cols xr.1)).map fun j =>
+        ⟨varIdx xr.1 j, xr.2.getD j (zmodBinOps (prime xr.1)).zero⟩)
+      (encProd encA (encList encNat)) (encList encPrimeTerm) := by
+    refine listTabulate (by polytime) ?_
+    have hz : ComputableInPolyTime (fun r : (α × List ℕ) × ℕ => (zmodBinOps (prime r.1.1)).zero)
+        (encProd (encProd encA (encList encNat)) encUnary) encNat :=
+      zmodBinOps_isPolyTime.zero (by polytime)
+    exact encPrimeTerm_mk_polyTime (by polytime) (listGetD_dyn (by polytime) (by polytime) hz)
+  exact mapWithInput hbasis (encPrimeEquation_mk_polyTime (by polytime) hterms
+    (zmodBinOps_isPolyTime.dot (by polytime) (by polytime) (by polytime)))
+
 /-- `compileConstraintPrimeBlock` is computable in polynomial time via
-`FieldOps.IsPolyTime.kernelBasisWord` and `FieldOps.IsPolyTime.dot` on `zmodBinOps_isPolyTime`. -/
+`computableInPolyTime_affineBlockEquations`. -/
 private theorem isPolyTime_compileConstraintPrimeBlock :
     ComputableInPolyTime
       (fun p : (LinearQuotientMap × MultiConstraint) × ℕ =>
@@ -72,42 +131,20 @@ private theorem isPolyTime_compileConstraintPrimeBlock :
   have heval : ComputableInPolyTime (fun pt : P × List ℕ => evalTuple pt.1 pt.2)
       (encProd encIn (encList encUnary)) (encList encNat) :=
     mapWithInput (hpos.comp (fst _ _)) (zmodBinOps_isPolyTime.norm (by polytime) (by polytime))
-  let u₀ (p : P) : List ℕ := evalTuple p (p.1.2.tuples.getD 0 [])
-  have hu₀ : ComputableInPolyTime u₀ encIn (encList encNat) :=
-    heval.comp (id'.prod (listGetDWithInput (by polytime) (const 0) []))
-  have hshifted : ComputableInPolyTime
-      (fun p : P => p.1.2.tuples.map fun t => (List.range (pos p).length).map fun j =>
-        (zmodBinOps p.2).sub
-          ((evalTuple p t).getD j (zmodBinOps p.2).zero) ((u₀ p).getD j (zmodBinOps p.2).zero))
-      encIn (encWordMatrix encNat) := by
-    refine mapWithInput (by polytime) (listTabulate (hpos.length_list'.comp (fst _ _)) ?_)
-    have hz : ComputableInPolyTime (fun r : (P × List ℕ) × ℕ => (zmodBinOps r.1.1.2).zero)
-        (encProd (encProd encIn (encList encUnary)) encUnary) encNat :=
-      zmodBinOps_isPolyTime.zero (by polytime)
-    exact zmodBinOps_isPolyTime.sub (by polytime)
-      (listGetD_dyn (heval.comp (fst _ _)) (snd _ _) hz)
-      (listGetD_dyn (hu₀.comp ((fst _ _).comp (fst _ _))) (snd _ _) hz)
-  have hbasis := zmodBinOps_isPolyTime.kernelBasisWord (snd _ _) hpos.length_list' hshifted
-  have hterms : ComputableInPolyTime
-      (fun pr : P × List ℕ => (List.range (pos pr.1).length).map fun j =>
-        ⟨pr.1.1.1.linearVars.idxOf (pr.1.1.2.scope.getD ((pos pr.1).getD j 0) 0),
-          pr.2.getD j (zmodBinOps pr.1.2).zero⟩)
-      (encProd encIn (encList encNat)) (encList encPrimeTerm) := by
-    refine listTabulate (hpos.length_list'.comp (fst _ _)) ?_
-    have hz : ComputableInPolyTime (fun r : (P × List ℕ) × ℕ => (zmodBinOps r.1.1.2).zero)
-        (encProd (encProd encIn (encList encNat)) encUnary) encNat :=
-      zmodBinOps_isPolyTime.zero (by polytime)
-    exact encPrimeTerm_mk_polyTime
-      (idxOfWithInput (isPolyTime_linearVars.comp (by polytime))
-        (listGetDWithInput (by polytime)
-          (listGetDWithInput (hpos.comp ((fst _ _).comp (fst _ _))) (snd _ _) 0) 0))
-      (listGetD_dyn ((snd _ _).comp (fst _ _)) (snd _ _) hz)
+  let varIdx (p : P) (j : ℕ) : ℕ :=
+    p.1.1.linearVars.idxOf (p.1.2.scope.getD ((pos p).getD j 0) 0)
+  have hvar : ComputableInPolyTime (fun pj : P × ℕ => varIdx pj.1 pj.2)
+      (encProd encIn encUnary) encUnary :=
+    idxOfWithInput (isPolyTime_linearVars.comp (by polytime))
+      (listGetDWithInput (by polytime) (listGetDWithInput (hpos.comp (fst _ _)) (snd _ _) 0) 0)
+  have hbody := computableInPolyTime_affineBlockEquations
+    (encA := encIn) (prime := fun p : P => p.2) (tuples := fun p : P => p.1.2.tuples)
+    (cols := fun p : P => (pos p).length) (evalTuple := evalTuple) (varIdx := varIdx)
+    (by polytime) (by polytime) hpos.length_list' heval hvar
   unfold compileConstraintPrimeBlock
-  dsimp only
-  exact (by polytime : ComputableInPolyTime (fun p : P => p.1.2.tuples.isEmpty)
-    encIn encBool).ite (const ([⟨2, [], 1⟩] : List (PrimeEquation ℕ)))
-    (mapWithInput hbasis (encPrimeEquation_mk_polyTime (by polytime) hterms
-      (zmodBinOps_isPolyTime.dot (by polytime) (snd _ _) (hu₀.comp (fst _ _)))))
+  refine (by polytime : ComputableInPolyTime (fun p : P => p.1.2.tuples.isEmpty)
+    encIn encBool).ite (const ([⟨2, [], 1⟩] : List (PrimeEquation ℕ))) ?_
+  exact hbody
 
 /-- `compileConstraintEquations` is computable in polynomial time. -/
 private theorem isPolyTime_compileConstraintEquations :

@@ -111,6 +111,8 @@ cited as background algebraic CSP context; no uninspected Zhuk theorem or page l
   finite prime-field products.
 * `Cslib.Logic.Polymorphism.IdemAlg.isCong_minLinearCong`: congruence status of `minLinearCong A`
   for arbitrary carriers.
+* `Cslib.Logic.Polymorphism.IdemAlg.minLinearCong_subset_ker_of_wnuSum`: every `wnuOp m`-to-sum
+  map into a prime field `ZMod p` (`2 ≤ m`) factors through `minLinearCong A`.
 * `Cslib.Logic.Polymorphism.IdemAlg.minLinearCong_spec`: prime-field product structure and
   properness of `minLinearCong A`.
 * `Cslib.Logic.Polymorphism.IdemAlg.isCriticalRel_minLinearQuot_hyperplane`: single-prime surjective
@@ -153,6 +155,44 @@ theorem isCong_minLinearCong {m : ℕ} [NeZero m] {α : Type u} (A : IdemAlg (wn
     fun hab hbc => Set.mem_iInter₂.mpr fun θ ⟨hθ, hm⟩ =>
       hθ.1.trans (Set.mem_iInter₂.mp hab θ ⟨hθ, hm⟩) (Set.mem_iInter₂.mp hbc θ ⟨hθ, hm⟩)⟩,
     isSubalg_iInter fun _ => isSubalg_iInter fun ⟨hθ, _⟩ => hθ.2⟩
+
+/-- Any `wnuOp m`-to-sum map `f : α → ZMod p` (`p` prime, `2 ≤ m`) factors through
+`minLinearCong A`. -/
+theorem minLinearCong_subset_ker_of_wnuSum {m p : ℕ} [NeZero m] {α : Type u}
+    (A : IdemAlg (wnuSig m) α) (hm : 2 ≤ m) (hp : p.Prime)
+    (f : α → ZMod p)
+    (hf : ∀ t : Fin m → α, f (A.op (wnuOp m) t) = ∑ k : Fin m, f (t k)) :
+    ∀ a b : α, (a, b) ∈ minLinearCong A → f a = f b := by
+  intro a₀ b hab
+  by_cases hconst : ∀ a₁ : α, f a₁ = f a₀
+  · exact (hconst b).symm
+  push Not at hconst
+  obtain ⟨a₁, hne⟩ := hconst
+  have : Fact p.Prime := ⟨hp⟩
+  obtain ⟨H, hH, _, _⟩ := exists_shiftedProjSubgroup hm A (isSubalg_univ A) f hf (Set.mem_univ a₀)
+  have hs₁_mem : f a₁ - f a₀ ∈ H := (hH _).mpr ⟨a₁, Set.mem_univ _, (add_sub_cancel _ _).symm⟩
+  have hs₁_ne : f a₁ - f a₀ ≠ 0 := sub_ne_zero.mpr hne
+  have hsurj : Function.Surjective f := fun y => by
+    have hmul := nsmul_mem hs₁_mem ((y - f a₀) * (f a₁ - f a₀)⁻¹).val
+    rw [nsmul_eq_mul, ZMod.natCast_zmod_val, mul_assoc, inv_mul_cancel₀ hs₁_ne, mul_one] at hmul
+    obtain ⟨a, _, ha⟩ := (hH _).mp hmul
+    exact ⟨a, by rw [ha, add_sub_cancel]⟩
+  let θ : SetRel α α := {ab | f ab.1 = f ab.2}
+  have hθ : A.IsCong θ :=
+    ⟨⟨fun _ => rfl, fun h => h.symm, fun h₁ h₂ => h₁.trans h₂⟩, fun n op t ht => by
+      rcases op with ⟨rfl⟩
+      change f (A.op (wnuOp n) (Prod.fst ∘ t)) = f (A.op (wnuOp n) (Prod.snd ∘ t))
+      rw [hf, hf]
+      exact Finset.sum_congr rfl fun k _ => ht k⟩
+  have hpl : hθ.quotAlg.IsPrimeLinearWNU := by
+    refine ⟨hm, p, hp, Equiv.ofBijective (Quotient.lift f fun _ _ h => h)
+      ⟨fun q₁ q₂ h => Quotient.inductionOn₂ q₁ q₂ (fun _ _ h => Quotient.sound h) h,
+       fun y => let ⟨a, ha⟩ := hsurj y; ⟨Quotient.mk hθ.setoid a, ha⟩⟩, fun t => ?_⟩
+    choose a ha using fun k => Quotient.exists_rep (t k)
+    rw [show t = fun k => Quotient.mk hθ.setoid (a k) from funext fun k => (ha k).symm,
+      hθ.quotAlg_op_mk]
+    exact hf a
+  exact Set.mem_iInter₂.mp hab θ ⟨hθ, hpl⟩
 
 /-- Coordinatewise-sum `wnuSig m` idempotent algebra on `ZMod q` when `q ∣ m - 1`. -/
 @[expose] def zmodSumWNUAlg (m q : ℕ) [NeZero m] (hdvd : q ∣ m - 1) :

@@ -346,12 +346,14 @@ private theorem chopPhase1_P_bad {M O C B : Type} [DecidableEq M]
       ((PMF.uniformOfFintype (O × C)).map fun y => (y, F y)).toOuterMeasure
           {x | x.2.bad = true} ≤
         (2 * st.table.length + 1 : ℕ) * (Fintype.card C : ℝ≥0∞)⁻¹ :=
-    (toOuterMeasure_uniformOfFintype_touched_le iv (fun q => q.1.1) Prod.snd st.table
+    (toOuterMeasure_uniformOfFintype_touched_le {iv} (fun q => q.1.1) Prod.snd st.table
       id F (fun s => s.bad = true) fun y hy => by
         rcases hF y hy with h | ⟨⟨⟨s, _⟩, o⟩, hq, h1 | h2⟩
-        · exact Or.inl h
+        · exact Or.inl (Finset.mem_singleton.mpr h)
         · exact Or.inr ⟨((s, _), o), hq, Or.inl h1⟩
-        · exact Or.inr ⟨((s, _), o), hq, Or.inr h2⟩).trans (by gcongr)
+        · exact Or.inr ⟨((s, _), o), hq, Or.inr h2⟩).trans (by
+      rw [Finset.card_singleton]
+      gcongr)
   have hedge := hfull (chopStepEdge iv st p) fun y hy =>
     (mdIndiffTouchedBool_eq_true_iff iv st.table y).mp (by simpa [chopStepEdge, hs] using hy)
   dsimp only [chopPhase1Handler]
@@ -361,15 +363,16 @@ private theorem chopPhase1_P_bad {M O C B : Type} [DecidableEq M]
   · split
     · split
       · split
-        · exact toOuterMeasure_uniformOfFintype_touched_le iv.2
+        · refine le_of_le_of_eq (toOuterMeasure_uniformOfFintype_touched_le {iv.2}
             (fun q => q.1.1.2) (fun q => q.2.2) st.table
             (fun c => (_, c)) (fun c => chopStepEdge iv st p (_, c)) (fun s => s.bad = true)
             fun c hy => by
               rcases (mdIndiffTouchedBool_eq_true_iff iv st.table _).mp
                 (by simpa [chopStepEdge, hs] using hy) with heq | ⟨q, hq, h1 | h2⟩
-              · exact Or.inl (congrArg Prod.snd heq)
+              · exact Or.inl (Finset.mem_singleton.mpr (congrArg Prod.snd heq))
               · exact Or.inr ⟨q, hq, Or.inl (congrArg Prod.snd h1)⟩
-              · exact Or.inr ⟨q, hq, Or.inr (congrArg Prod.snd h2)⟩
+              · exact Or.inr ⟨q, hq, Or.inr (congrArg Prod.snd h2)⟩)
+            (by rw [Finset.card_singleton])
         · exact hfull _ fun y hy => (mdIndiffTouchedBool_eq_true_iff iv st.table y).mp
             (by simpa [chopStepLeafMiss, chopStepEdge, hs] using hy)
       · exact hedge
@@ -514,7 +517,7 @@ theorem chopCoupledRun_bad_le {M O C B : Type} [DecidableEq M]
     unfold chopCoupledRun chopCoupledFrom
     refine indiffCoupled_bad_le (fun m => (enc m).length) (chopPhase1Handler iv encInv)
       (chopPhase2All iv enc encInv) (fun s => s.bad) (fun s => s.table.length)
-      (fun s => s.hQueries) (Fintype.card C : ℝ≥0∞)⁻¹ (fun _ => rfl) ?_ ?_
+      (fun s => s.hQueries) 0 (Fintype.card C : ℝ≥0∞)⁻¹ (fun _ => rfl) ?_ ?_
       (fun p st hs => chopPhase1_P_bad iv encInv p st hs)
       (fun p st _ _ hy => chopPhase1_P_grow iv encInv p st hy)
       (fun ms st hs => chopPhase2All_bad_le iv enc encInv ms st hs) (D := D) (Q := Q)

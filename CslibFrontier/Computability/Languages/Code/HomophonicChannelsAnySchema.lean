@@ -7,9 +7,10 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaCorrecting
+public import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaPChannel
 public import CslibFrontier.Computability.Languages.Code.HomophonicChannels
 public import CslibFrontier.Computability.Languages.Code.ZetaEncodings
+import CslibFrontier.Computability.Languages.Code.WordSchemaFlatten
 
 /-!
 # Homophonic channels on word schemata of all index sets
@@ -27,9 +28,14 @@ right-infinite word schemata. This file extends it to left-infinite (`η = -ω`)
   of all index sets. A left-infinite schema `⋯ x(-1) x(0)` is encoded as `⋯ φ(-1) φ(0)`, with the
   last symbol of `φ(0)` at position `0`; read backwards, this is a right-infinite encoding for
   the reversed relation (`AnySchema.isEncoding_neg_iff`). A bi-infinite schema `x` is encoded by
-  the bi-infinite concatenations `[φ]` with `φ(i) ∈ f(x(i))`, up to equivalence.
+  the concatenations `[φ]` (`AnySchema.flatten`) with `φ(i) ∈ f(x(i))`, up to equivalence; for an
+  erasing relation `[φ]` may be finite or one-sided (`AnySchema.isEncoding_bi_nil`), and for a
+  non-erasing one it is the bi-infinite `zetaFlatten φ` (`AnySchema.isEncoding_bi_iff`).
 * `FullChannel.generated g f`: the channel `γ_{g,f}` (Definition 5.2) on all word schemata. As in
-  HomophonicChannels, `g` is any map into `Y*`.
+  HomophonicChannels, `g` is any map into `Y*`. If `g(a) = λ` and `f` relates `a` to a nonempty
+  word, the empty input has a bi-infinite output
+  (`FullChannel.bi_mem_outputs_generated_nil`), so `𝒫₀` needs `g` non-erasing
+  (`FullChannel.not_preservesFiniteness_generated`).
 * `Homophonic.IsNegOmegaUniquelyDecodable`, `Homophonic.IsZetaUniquelyDecodable`: Definition 5.3
   for `η = -ω` and `η = ζ`. For a map `f`, the second is `IsUniquelyZetaDecodable`
   (`Homophonic.isZetaUniquelyDecodable_singleton_iff`).
@@ -74,14 +80,13 @@ word schemata of all index sets: `y` has a factorization `φ` with the index set
 `φ(i) ∈ f(x(i))` for all `i`. For finite and right-infinite `x` this is
 `WordSchema.IsEncoding`. A left-infinite `x` (stored as `k ↦ x(-k)`) is encoded as
 `⋯ φ(-1) φ(0)`, which read backwards is an encoding for the reversed relation. A bi-infinite `x`
-is encoded by the schemata equivalent to a concatenation `[φ]` (`zetaFlatten`), which is meant
-for non-erasing `f`. -/
+is encoded by the schemata equivalent to the concatenation `[φ]` (`AnySchema.flatten`), which is
+finite or one-sided when all factors, or all factors on one side, are empty. -/
 def IsEncoding (f : α → Language β) : AnySchema α → AnySchema β → Prop
   | ofSchema x, y => ∃ z, y = ofSchema z ∧ WordSchema.IsEncoding f x z
   | neg s, y => ∃ z, y = (ofSchema z).reverse ∧
       WordSchema.IsEncoding (fun a => (f a).reverse) (.inf s) z
-  | bi x, y => ∃ y' : ℤ → β, y = bi y' ∧ ∃ φ : ℤ → List β, (∀ i, φ i ∈ f (x i)) ∧
-      ∃ j : ℤ, ∀ i, zetaFlatten φ i = y' (j + i)
+  | bi x, y => ∃ φ : ℤ → List β, (∀ i, φ i ∈ f (x i)) ∧ (bi φ).flatten.Equiv y
 
 variable {f : α → Language β}
 
@@ -107,6 +112,30 @@ theorem isEncoding_neg_iff {s : ωSequence α} {t : ωSequence β} :
       WordSchema.IsEncoding (fun a => (f a).reverse) (.inf s) (.inf t) :=
   isEncoding_neg_reverse_iff (y := .inf t)
 
+/-- Over a non-erasing relation, the encodings of a bi-infinite schema are the bi-infinite
+concatenations `zetaFlatten φ` with `φ(i) ∈ f(x(i))`, up to equivalence. -/
+theorem isEncoding_bi_iff (hf : ∀ a, [] ∉ f a) {x : ℤ → α} {y : AnySchema β} :
+    IsEncoding f (bi x) y ↔ ∃ y' : ℤ → β, y = bi y' ∧ ∃ φ : ℤ → List β, (∀ i, φ i ∈ f (x i)) ∧
+      ∃ j : ℤ, ∀ i, zetaFlatten φ i = y' (j + i) := by
+  constructor
+  · rintro ⟨φ, hφ, hE⟩
+    rw [flatten_bi fun i h0 => hf _ (h0 ▸ hφ i)] at hE
+    rcases y with _ | _ | y'
+    · cases hE
+    · cases hE
+    · exact ⟨y', rfl, φ, hφ, hE⟩
+  · rintro ⟨y', rfl, φ, hφ, hj⟩
+    exact ⟨φ, hφ, by rwa [flatten_bi fun i h0 => hf _ (h0 ▸ hφ i)]⟩
+
+/-- If every symbol of a bi-infinite schema `x` is related to the empty word, the empty word is
+an `f`-encoding of `x`: for an erasing relation, `[φ]` can be finite. -/
+theorem isEncoding_bi_nil {x : ℤ → α} (h : ∀ i, [] ∈ f (x i)) : IsEncoding f (bi x) nil := by
+  refine ⟨fun _ => [], h, ?_⟩
+  change (((ofSchema (WordSchema.inf (ωSequence.const [])).flatten).reverse.append
+    (ofSchema (WordSchema.inf (ωSequence.const [])).flatten)).getD nil).Equiv nil
+  rw [WordSchema.flatten_inf_const_nil]
+  exact Equiv.refl _
+
 /-- Encodings are taken up to equivalence of word schemata. -/
 theorem IsEncoding.of_equiv {x : AnySchema α} {y y' : AnySchema β} (h : IsEncoding f x y)
     (hy : y.Equiv y') : IsEncoding f x y' := by
@@ -117,21 +146,17 @@ theorem IsEncoding.of_equiv {x : AnySchema α} {y y' : AnySchema β} (h : IsEnco
   · obtain ⟨z, rfl, hz⟩ := h
     rw [equiv_iff_eq fun _ => by rcases z with _ | _ <;> simp [reverse]] at hy
     exact hy ▸ ⟨z, rfl, hz⟩
-  · obtain ⟨y₀, rfl, φ, hφ, j, hj⟩ := h
-    rcases y' with _ | _ | y₁
-    · cases hy
-    · cases hy
-    obtain ⟨k, hk⟩ := hy
-    exact ⟨y₁, rfl, φ, hφ, k + j, fun i => by rw [hj, hk, add_assoc]⟩
+  · obtain ⟨φ, hφ, hE⟩ := h
+    exact ⟨φ, hφ, hE.trans hy⟩
 
 /-- Over a non-erasing relation, shifting a bi-infinite source schema does not change its
 encodings. -/
 theorem IsEncoding.bi_shift (hf : ∀ a, [] ∉ f a) {x : ℤ → α} {y : AnySchema β}
     (h : IsEncoding f (bi x) y) (n : ℤ) : IsEncoding f (bi fun i => x (n + i)) y := by
-  obtain ⟨y₀, rfl, φ, hφ, j, hj⟩ := h
+  obtain ⟨y₀, rfl, φ, hφ, j, hj⟩ := (isEncoding_bi_iff hf).mp h
   obtain ⟨c, hc⟩ := exists_position_of_shift (fun i h0 => hf _ (by rw [← h0]; exact hφ i)) n
-  exact ⟨y₀, rfl, fun i => φ (n + i), fun i => hφ (n + i), j + c, fun m => by
-    rw [hc, hj, add_assoc]⟩
+  exact (isEncoding_bi_iff hf).mpr ⟨y₀, rfl, fun i => φ (n + i), fun i => hφ (n + i), j + c,
+    fun m => by rw [hc, hj, add_assoc]⟩
 
 theorem IsEncoding.bi_of_equiv (hf : ∀ a, [] ∉ f a) {x x' : ℤ → α} {y : AnySchema β}
     (h : IsEncoding f (bi x') y) (hx : (bi x).Equiv (bi x')) : IsEncoding f (bi x) y := by
@@ -161,8 +186,8 @@ theorem IsEncoding.sameIndex {f' : α → Language β} (hf : ∀ a, [] ∉ f a)
     have h₂ := hz'.isFin_iff (hr hf')
     rcases z with _ | _ <;> rcases z' with _ | _ <;>
       simp_all [FullChannel.SameIndex, WordSchema.IsFin, reverse]
-  · obtain ⟨y₀, rfl, -⟩ := h
-    obtain ⟨y₁, rfl, -⟩ := h'
+  · obtain ⟨y₀, rfl, -⟩ := (isEncoding_bi_iff hf).mp h
+    obtain ⟨y₁, rfl, -⟩ := (isEncoding_bi_iff hf').mp h'
     trivial
 
 /-- A word schema whose encoding is bi-infinite is bi-infinite. -/
@@ -175,19 +200,22 @@ theorem IsEncoding.exists_bi {x : AnySchema α} {y : ℤ → β} (h : IsEncoding
     rcases z with _ | _ <;> simp [reverse] at h
   · exact ⟨x, rfl⟩
 
-/-- A word schema whose encoding is left-infinite is left-infinite. -/
-theorem IsEncoding.exists_neg {x : AnySchema α} {t : ωSequence β} (h : IsEncoding f x (neg t)) :
-    ∃ s : ωSequence α, x = neg s := by
+/-- Over a non-erasing relation, a word schema whose encoding is left-infinite is
+left-infinite. -/
+theorem IsEncoding.exists_neg (hf : ∀ a, [] ∉ f a) {x : AnySchema α} {t : ωSequence β}
+    (h : IsEncoding f x (neg t)) : ∃ s : ωSequence α, x = neg s := by
   rcases x with x | s | x
   · obtain ⟨z, h, -⟩ := h
     cases h
   · exact ⟨s, rfl⟩
-  · obtain ⟨y', h, -⟩ := h
+  · obtain ⟨y', h, -⟩ := (isEncoding_bi_iff hf).mp h
     cases h
 
-/-- The encodings of a bi-infinite schema for a map `g`. -/
-theorem isEncoding_singleton_bi_iff {g : α → List β} {x : ℤ → α} {y : ℤ → β} :
+/-- The encodings of a bi-infinite schema for a non-erasing map `g`. -/
+theorem isEncoding_singleton_bi_iff {g : α → List β} (hg : ∀ a, g a ≠ []) {x : ℤ → α}
+    {y : ℤ → β} :
     IsEncoding (fun a => {g a}) (bi x) (bi y) ↔ g ∘ x ∈ zetaFactorizations (Set.range g) y := by
+  rw [isEncoding_bi_iff fun a h0 => hg a (mem_singleton_language.mp h0).symm]
   constructor
   · rintro ⟨y₀, h, φ, hφ, j, hj⟩
     cases h
@@ -242,6 +270,21 @@ theorem preservesFiniteness_generated (hg : ∀ a, g a ≠ []) (hf : ∀ a, [] �
   obtain ⟨x, hx, hx'⟩ := mem_outputs_generated.mp hy
   exact hx.sameIndex (fun a h0 => hg a (mem_singleton_language.mp h0).symm) hf hx'
 
+/-- Definition 5.2 allows `λ ∈ K`: if `g(a)` is empty and `f` relates `a` to a nonempty word `w`,
+then `γ_{g,f}` takes the empty input (the `g`-encoding of the bi-infinite word `⋯aaa⋯`) to the
+bi-infinite output `⋯www⋯`. -/
+theorem bi_mem_outputs_generated_nil {a : α} (hg : g a = []) {w : List β} (hw : w ∈ f a)
+    (hw0 : w ≠ []) : bi (zetaFlatten fun _ => w) ∈ (generated g f).outputs nil :=
+  mem_outputs_generated.mpr ⟨bi fun _ => a, isEncoding_bi_nil fun _ =>
+    mem_singleton_language.mpr hg.symm, fun _ => w, fun _ => hw, by
+      rw [flatten_bi fun _ => hw0]; exact AnySchema.Equiv.refl _⟩
+
+/-- The hypothesis on `g` in `preservesFiniteness_generated` is needed: if `g(a)` is empty and
+`f` relates `a` to a nonempty word, `γ_{g,f}` violates `𝒫₀`. -/
+theorem not_preservesFiniteness_generated {a : α} (hg : g a = []) {w : List β} (hw : w ∈ f a)
+    (hw0 : w ≠ []) : ¬(generated g f).PreservesFiniteness := fun h =>
+  h _ _ (bi_mem_outputs_generated_nil hg hw hw0)
+
 /-- Reading a finite encoding over the reversed languages backwards gives an encoding of the
 reversed word. -/
 theorem _root_.Cslib.Language.WordSchema.isEncoding_fin_of_reverse {F : α → Language β}
@@ -285,6 +328,47 @@ private theorem exists_isEncoding_take {F : α → Language β} {s : ωSequence 
   rw [show M = hN.choose + (M - hN.choose) by omega, ωSequence.take_add, List.flatten_append,
     hnil, List.append_nil]
 
+/-- A finite or right-infinite encoding of a bi-infinite word schema: all factors far enough to
+the left are empty, so it encodes every right-infinite word `x(-M) x(-M+1) ⋯` for large `M`. -/
+private theorem exists_isEncoding_inf_of_bi {F : α → Language β} {x : ℤ → α} {z : WordSchema β}
+    (h : IsEncoding F (bi x) (ofSchema z)) :
+    ∃ N : ℕ, ∀ M, N ≤ M → WordSchema.IsEncoding F (.inf ⟨fun k => x (k - M)⟩) z := by
+  obtain ⟨φ, hφ, hE⟩ := h
+  set fL : ωSequence (List β) := ⟨fun k => (φ (-1 - k)).reverse⟩
+  set fR : ωSequence (List β) := ⟨fun k => φ k⟩
+  have hflat : (bi φ).flatten =
+      ((ofSchema (WordSchema.inf fL).flatten).reverse.append
+        (ofSchema (WordSchema.inf fR).flatten)).getD nil := rfl
+  by_cases hN : ∃ N, ∀ k, N ≤ k → fL k = []
+  · obtain ⟨N, hN⟩ := hN
+    rw [hflat, WordSchema.flatten_inf_of_forall_nil hN] at hE
+    change (ofSchema (WordSchema.fin (fL.take N).flatten.reverse ++
+      (WordSchema.inf fR).flatten)).Equiv (ofSchema z) at hE
+    rw [equiv_iff_eq fun _ => by simp, ofSchema.injEq] at hE
+    refine ⟨N, fun M hM => ⟨.inf ⟨fun k => φ (k - M)⟩, fun k => hφ _, ?_⟩⟩
+    set g : ωSequence (List β) := ⟨fun k => φ (k - M)⟩
+    have hd : g.drop M = fR := ωSequence.ext fun k => by
+      change φ ((k + M : ℕ) - M) = φ k
+      congr 1
+      omega
+    have ht : g.take M = ((fL.take M).map List.reverse).reverse := by
+      refine List.ext_getElem (by simp [ωSequence.length_take]) fun j h₁ h₂ => ?_
+      simp only [ωSequence.length_take] at h₁
+      rw [List.getElem_reverse, List.getElem_map, ωSequence.take_get, ωSequence.take_get]
+      simp only [List.length_map, ωSequence.length_take]
+      change φ (j - M) = (φ (-1 - ((M - 1 - j : ℕ) : ℤ))).reverse.reverse
+      rw [List.reverse_reverse]
+      congr 1
+      omega
+    change WordSchema.flatten (.inf g) = z
+    rw [← ωSequence.append_take_drop M g, WordSchema.flatten_inf_append, hd, ht,
+      ← List.reverse_flatten, WordSchema.flatten_take_eq_of_forall_nil hN hM, ← hE]
+  · obtain ⟨t, ht, -⟩ := WordSchema.exists_flatten_inf_eq_inf hN
+    rw [hflat, ht] at hE
+    generalize (WordSchema.inf fR).flatten = R at hE
+    rcases R with (_ | ⟨c, v⟩) | t' <;> simp only [reverse, append, Option.getD_some] at hE <;>
+      cases hE
+
 /-- On finite and right-infinite word schemata, `γ_{g,f}` has the outputs of the channel
 `Channel.generated g f` of module HomophonicChannels. -/
 theorem outputs_toChannel_generated (y : WordSchema β) :
@@ -307,14 +391,16 @@ theorem outputs_toChannel_generated (y : WordSchema β) :
             WordSchema.isEncoding_fin_of_reverse (hN' _ (le_max_right N N'))⟩
         · simp [reverse] at h'
       · simp [reverse] at h
-    · obtain ⟨y₀, h, -⟩ := hx
-      cases h
+    · obtain ⟨N, hN⟩ := exists_isEncoding_inf_of_bi hx
+      obtain ⟨N', hN'⟩ := exists_isEncoding_inf_of_bi hx'
+      exact ⟨_, hN _ (le_max_left N N'), hN' _ (le_max_right N N')⟩
   · rintro ⟨x, hx, hx'⟩
     exact ⟨ofSchema x, isEncoding_ofSchema_iff.mpr hx, isEncoding_ofSchema_iff.mpr hx'⟩
 
 /-! ### Duality for left-infinite messages -/
 
-private theorem mem_outputs_mirror_toChannel_generated {t : ωSequence β} {y' : WordSchema β} :
+private theorem mem_outputs_mirror_toChannel_generated (hg : ∀ a, g a ≠ []) {t : ωSequence β}
+    {y' : WordSchema β} :
     y' ∈ (generated g f).mirror.toChannel.outputs (.inf t) ↔
       y' ∈ (Channel.generated (fun a => (g a).reverse) fun a => (f a).reverse).outputs (.inf t)
     := by
@@ -331,7 +417,7 @@ private theorem mem_outputs_mirror_toChannel_generated {t : ωSequence β} {y' :
   change (∃ x, IsEncoding _ x (neg t) ∧ _) ↔ _
   constructor
   · rintro ⟨x, hx, hx'⟩
-    obtain ⟨s, rfl⟩ := hx.exists_neg
+    obtain ⟨s, rfl⟩ := hx.exists_neg fun a h0 => hg a (mem_singleton_language.mp h0).symm
     exact ⟨.inf s, (isEncoding_neg_iff.mp hx).mono hrev, isEncoding_neg_reverse_iff.mp hx'⟩
   · rintro ⟨l | s, hx, hx'⟩
     · obtain ⟨w, -, h⟩ := WordSchema.isEncoding_fin_iff.mp hx
@@ -340,12 +426,13 @@ private theorem mem_outputs_mirror_toChannel_generated {t : ωSequence β} {y' :
 
 /-- The outputs of the mirror of `γ_{g,f}` on a right-infinite word schema are right-infinite or
 finite. -/
-private theorem exists_ofSchema_of_mem_outputs_mirror {t : ωSequence β} {z : AnySchema β}
+private theorem exists_ofSchema_of_mem_outputs_mirror (hg : ∀ a, g a ≠ []) {t : ωSequence β}
+    {z : AnySchema β}
     (hz : z ∈ (generated g f).mirror.outputs (ofSchema (.inf t))) :
     ∃ z₀ : WordSchema β, z = ofSchema z₀ := by
   rw [outputs_mirror, Set.mem_preimage, mem_outputs_generated] at hz
   obtain ⟨x, hx, hx'⟩ := hz
-  obtain ⟨s, rfl⟩ := hx.exists_neg
+  obtain ⟨s, rfl⟩ := hx.exists_neg fun a h0 => hg a (mem_singleton_language.mp h0).symm
   obtain ⟨z₀, h, -⟩ := hx'
   exact ⟨z₀, reverse_injective (by rw [h])⟩
 
@@ -355,6 +442,12 @@ theorem isNegOmegaCorrecting_generated_iff :
     (generated g f).IsNegOmegaCorrecting (Set.range g) ↔
       (Channel.generated (fun a => (g a).reverse) fun a => (f a).reverse).IsOmegaCorrecting
         (Set.range fun a => (g a).reverse) := by
+  by_cases hg : ∀ a, g a ≠ []
+  swap
+  · push Not at hg
+    obtain ⟨a, ha⟩ := hg
+    exact iff_of_false (fun h => h.1.1 (Language.mem_reverse.mpr ⟨a, by simp [ha]⟩))
+      fun h => h.1.1 ⟨a, by simp [ha]⟩
   have hr : Set.range (fun a => (g a).reverse) = Language.reverse (Set.range g) := by
     ext w
     change _ ↔ w.reverse ∈ Set.range g
@@ -365,7 +458,7 @@ theorem isNegOmegaCorrecting_generated_iff :
   refine and_congr_right fun _ => ?_
   have ho : ∀ t : ωSequence β, (generated g f).mirror.toChannel.outputs (.inf t) =
       (Channel.generated (fun a => (g a).reverse) fun a => (f a).reverse).outputs (.inf t) :=
-    fun t => Set.ext fun _ => mem_outputs_mirror_toChannel_generated
+    fun t => Set.ext fun _ => mem_outputs_mirror_toChannel_generated hg
   have hinf : ∀ {u : WordSchema β}, u ∈ omegaMessages (Language.reverse (Set.range g)) →
       ∃ t, u = .inf t := fun hu => ⟨_, hu.choose_spec.2⟩
   have hE : ∀ u w : WordSchema β, (ofSchema u).Equiv (ofSchema w) ↔ u = w := fun u w =>
@@ -380,7 +473,7 @@ theorem isNegOmegaCorrecting_generated_iff :
     obtain ⟨t, rfl⟩ := hinf hu
     obtain ⟨t', rfl⟩ := hinf hw
     refine Set.disjoint_left.mpr fun z hzu hzw => ?_
-    obtain ⟨z₀, rfl⟩ := exists_ofSchema_of_mem_outputs_mirror hzu
+    obtain ⟨z₀, rfl⟩ := exists_ofSchema_of_mem_outputs_mirror hg hzu
     have hd := h _ hu _ hw ((hE _ _).not.mp huw)
     rw [← ho, ← ho, outputs_toChannel, outputs_toChannel] at hd
     exact Set.disjoint_left.mp hd hzu hzw
@@ -413,14 +506,15 @@ theorem isNegOmegaUniquelyDecodable_iff :
     IsNegOmegaUniquelyDecodable f ↔ IsOmegaUniquelyDecodable fun a => (f a).reverse := by
   simp only [IsNegOmegaUniquelyDecodable, IsOmegaUniquelyDecodable, isEncoding_neg_iff]
 
-/-- For a map `g`, Definition 5.3 for `η = ζ` is `IsUniquelyZetaDecodable g`. -/
-theorem isZetaUniquelyDecodable_singleton_iff :
+/-- For a non-erasing map `g`, Definition 5.3 for `η = ζ` is `IsUniquelyZetaDecodable g`. -/
+theorem isZetaUniquelyDecodable_singleton_iff (hg : ∀ a, g a ≠ []) :
     IsZetaUniquelyDecodable (fun a => ({g a} : Language β)) ↔ IsUniquelyZetaDecodable g := by
   constructor
   · intro h y x x' hx hx'
-    exact h (isEncoding_singleton_bi_iff.mpr hx) (isEncoding_singleton_bi_iff.mpr hx')
+    exact h ((isEncoding_singleton_bi_iff hg).mpr hx) ((isEncoding_singleton_bi_iff hg).mpr hx')
   · intro h x x' y hx hx'
-    exact h y x x' (isEncoding_singleton_bi_iff.mp hx) (isEncoding_singleton_bi_iff.mp hx')
+    exact h y x x' ((isEncoding_singleton_bi_iff hg).mp hx)
+      ((isEncoding_singleton_bi_iff hg).mp hx')
 
 /-- **[JurgensenKonstantinidis1997, Theorem 5.2]**, second statement, for `η = -ω`: if `f` is
 non-erasing and uniquely (−ω)-decodable, then every choice `g ⊆ f` is injective and makes `g(X)`
@@ -452,9 +546,11 @@ theorem isNegOmegaUniquelyDecodable_iff_exists_isNegOmegaCorrecting (hne : ∀ a
       (fun a b hab => hg (List.reverse_injective hab))
       (isNegOmegaCorrecting_generated_iff.mp h)
 
-private theorem isEncoding_zetaFlatten (x : ℤ → α) :
+private theorem isEncoding_zetaFlatten (hg : ∀ a, g a ≠ []) (x : ℤ → α) :
     IsEncoding (fun a => ({g a} : Language β)) (bi x) (bi (zetaFlatten (g ∘ x))) :=
-  ⟨_, rfl, g ∘ x, fun _ => rfl, 0, fun i => by rw [zero_add]⟩
+  ⟨g ∘ x, fun _ => rfl, by
+    rw [flatten_bi (φ := g ∘ x) fun i => hg (x i)]
+    exact AnySchema.Equiv.refl _⟩
 
 /-- **[JurgensenKonstantinidis1997, Theorem 5.2]**, second statement, for `η = ζ`: if `f` is
 non-erasing and uniquely ζ-decodable, then every choice `g ⊆ f` is injective and makes `g(X)` a
@@ -465,19 +561,19 @@ theorem IsZetaUniquelyDecodable.isZetaCorrecting_generated (h : IsZetaUniquelyDe
   have hg0 : ∀ a, g a ≠ [] := fun a h0 => hf a (h0 ▸ hg a)
   have hg0' : ∀ a, [] ∉ ({g a} : Language β) := fun a h0 => hg0 a (Set.mem_singleton_iff.mp h0).symm
   have hsub : ∀ {x : ℤ → α} {y : AnySchema β}, IsEncoding (fun a => ({g a} : Language β)) (bi x) y →
-      IsEncoding f (bi x) y := fun ⟨y₀, e, φ, hφ, j, hj⟩ =>
-    ⟨y₀, e, φ, fun i => by rw [Set.mem_singleton_iff.mp (hφ i)]; exact hg _, j, hj⟩
+      IsEncoding f (bi x) y := fun ⟨φ, hφ, hE⟩ =>
+    ⟨φ, fun i => by rw [Set.mem_singleton_iff.mp (hφ i)]; exact hg _, hE⟩
   refine ⟨fun a b hab => ?_, ⟨fun ⟨a, ha⟩ => hg0 a ha, fun y φ hφ φ' hφ' => ?_⟩, ?_⟩
-  · have h2 := isEncoding_zetaFlatten (g := g) fun _ => b
+  · have h2 := isEncoding_zetaFlatten hg0 fun _ => b
     rw [show (g ∘ fun _ : ℤ => b) = g ∘ fun _ => a from funext fun _ => hab.symm] at h2
-    obtain ⟨n, hn⟩ := h (hsub (isEncoding_zetaFlatten fun _ => a)) (hsub h2)
+    obtain ⟨n, hn⟩ := h (hsub (isEncoding_zetaFlatten hg0 fun _ => a)) (hsub h2)
     exact hn 0
   · choose x hx using hφ.1
     choose x' hx' using hφ'.1
     obtain rfl : φ = g ∘ x := funext fun i => (hx i).symm
     obtain rfl : φ' = g ∘ x' := funext fun i => (hx' i).symm
-    obtain ⟨n, hn⟩ := h (hsub (isEncoding_singleton_bi_iff.mpr hφ))
-      (hsub (isEncoding_singleton_bi_iff.mpr hφ'))
+    obtain ⟨n, hn⟩ := h (hsub ((isEncoding_singleton_bi_iff hg0).mpr hφ))
+      (hsub ((isEncoding_singleton_bi_iff hg0).mpr hφ'))
     exact ⟨n, fun i => by simp only [Function.comp_apply, hn i]⟩
   · rintro _ ⟨u, -, rfl⟩ _ ⟨w, -, rfl⟩ huw
     refine Set.disjoint_left.mpr fun z hz₁ hz₂ => huw ?_
@@ -485,11 +581,11 @@ theorem IsZetaUniquelyDecodable.isZetaCorrecting_generated (h : IsZetaUniquelyDe
     obtain ⟨x₂, hgx₂, hfx₂⟩ := mem_outputs_generated.mp hz₂
     obtain ⟨a₁, rfl⟩ := hgx₁.exists_bi
     obtain ⟨a₂, rfl⟩ := hgx₂.exists_bi
-    have hz : ∃ z₀, z = bi z₀ := let ⟨z₀, e, _⟩ := hfx₁; ⟨z₀, e⟩
+    have hz : ∃ z₀, z = bi z₀ := let ⟨z₀, e, _⟩ := (isEncoding_bi_iff hf).mp hfx₁; ⟨z₀, e⟩
     obtain ⟨z₀, rfl⟩ := hz
     have h₁ := hgx₁.bi_of_equiv hg0' (h hfx₁ hfx₂).symm
-    obtain ⟨-, j, hj⟩ := isEncoding_singleton_bi_iff.mp h₁
-    obtain ⟨-, k, hk⟩ := isEncoding_singleton_bi_iff.mp hgx₂
+    obtain ⟨-, j, hj⟩ := (isEncoding_singleton_bi_iff hg0).mp h₁
+    obtain ⟨-, k, hk⟩ := (isEncoding_singleton_bi_iff hg0).mp hgx₂
     refine ⟨k - j, fun i => ?_⟩
     have := (hj (i - j)).symm.trans (hk (i - j))
     rwa [show j + (i - j) = i by omega, show k + (i - j) = k - j + i by omega] at this
@@ -498,13 +594,14 @@ theorem IsZetaUniquelyDecodable.isZetaCorrecting_generated (h : IsZetaUniquelyDe
 theorem isZetaUniquelyDecodable_of_isZetaCorrecting (hg : Function.Injective g)
     (h : (generated g f).IsZetaCorrecting (Set.range g)) : IsZetaUniquelyDecodable f := by
   intro x₁ x₂ y h₁ h₂
+  have hg0 : ∀ a, g a ≠ [] := fun a h0 => h.1.1 ⟨a, h0⟩
   have hfac : ∀ x : ℤ → α, g ∘ x ∈ zetaFactorizations (Set.range g) (zetaFlatten (g ∘ x)) :=
     fun x => ⟨fun i => ⟨_, rfl⟩, 0, fun i => by rw [zero_add]⟩
   have hm : ∀ x : ℤ → α, bi (zetaFlatten (g ∘ x)) ∈ bi '' zetaMessages (Set.range g) :=
     fun x => ⟨_, ⟨_, hfac x⟩, rfl⟩
   have hout : ∀ x, IsEncoding f (bi x) (bi y) →
       bi y ∈ (generated g f).outputs (bi (zetaFlatten (g ∘ x))) :=
-    fun x hx => mem_outputs_generated.mpr ⟨bi x, isEncoding_zetaFlatten x, hx⟩
+    fun x hx => mem_outputs_generated.mpr ⟨bi x, isEncoding_zetaFlatten hg0 x, hx⟩
   by_contra hne
   refine Set.disjoint_left.mp (h.2 _ (hm x₁) _ (hm x₂) fun heq => hne ?_) (hout x₁ h₁)
     (hout x₂ h₂)

@@ -43,8 +43,6 @@ underlying module.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.SecretSharing.PVSS.Dealing.ValidOn`: one polynomial explains the
-  commitments and the encrypted shares of a set of parties.
 * `Cslib.Crypto.Protocols.SecretSharing.PVSS.DealProof`,
   `Cslib.Crypto.Protocols.SecretSharing.PVSS.DealProof.AcceptedBy`: a dealer's output, and its
   acceptance by a set of parties at a challenge.
@@ -78,13 +76,6 @@ section Fixed
 
 variable {q : ℕ} [Fact q.Prime] {Party G C : Type} [Fintype Party] [AddCommGroup G]
   [Module (ZMod q) G] [DecidableEq G] {setup : Setup q Party G}
-
-/-- The dealing is valid on the set `s`: one coefficient vector `a` explains every commitment
-`d.commit j = a j • setup.g` and the encrypted share `evalPoly setup.shamir a i • pk i` of every
-party `i ∈ s`. -/
-@[expose] def Dealing.ValidOn (pk : Party → G) (d : Dealing setup) (s : Finset Party) : Prop :=
-  ∃ a : Fin (setup.shamir.threshold + 1) → ZMod q,
-    (∀ j, d.commit j = a j • setup.g) ∧ ∀ i ∈ s, d.encShare i = evalPoly setup.shamir a i • pk i
 
 omit [DecidableEq G] in
 /-- When `setup.g ≠ 0`, a dealing whose statement is true at every party of an authorized set `s`

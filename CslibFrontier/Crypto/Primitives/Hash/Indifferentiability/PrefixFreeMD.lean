@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFreeMDSim
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.UniformExtend
-import CslibFrontier.Probability.PMF.WeightedCoupling
 import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
 
@@ -87,7 +86,8 @@ private theorem mdStepNonLeaf_weight_eq {M H B : Type} [DecidableEq M]
     simp [hb]
   have hwalk := mdIndiffWalk_cons_nonleaf_eq hpf hpfInv hinv hlu hnonleaf hfr
   have hp : mdIndiffPending iv pf (mdIndiffStepNonLeaf iv st p y) = mdIndiffPending iv pf st := by
-    unfold mdIndiffPending mdIndiffStepNonLeaf
+    unfold mdIndiffPending mdIndiffPendingCount mdIndiffStepNonLeaf
+    dsimp only
     exact congrArg List.length (List.filter_congr fun q _ => by rw [hwalk q.1])
   rw [hp]
   simp only [mdIndiffStepNonLeaf, List.length_cons]
@@ -108,7 +108,8 @@ private theorem mdStepLeafMiss_weight_eq {M H B : Type} [DecidableEq M]
       hinv.cacheF_nodup⟩)
     (by simp) (fun _ hne => List.lookup_cons_of_ne hne)
   have hp : mdIndiffPending iv pf (mdIndiffStepLeafMiss st p m y) = mdIndiffPending iv pf st := by
-    unfold mdIndiffPending mdIndiffStepLeafMiss
+    unfold mdIndiffPending mdIndiffPendingCount mdIndiffStepLeafMiss
+    dsimp only
     simp only [List.filter_cons, hleaf.2.1, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
     exact congrArg List.length (List.filter_congr fun q hq => by
       rw [hleaf.2.2.2 q.1 (Ne.symm (bne_iff_ne.mp (List.lookup_eq_none_iff.mp hcm q hq)))])
@@ -161,7 +162,7 @@ private theorem mdWeighted_P_step {M H B : Type} [DecidableEq M]
       | none =>
         refine hstep_map (by simp [mdIndiffPhase1Handler, hlu, htr, hi]) fun hc' =>
           mdStepNonLeaf_weight_eq hpf hpfInv hc.2.1 hc.1 hlu
-            (fun _ h => by rw [htr] at h; cases h; exact hi) hc'.1
+            (fun _ h => Option.some.inj (htr.symm.trans h) ▸ hi) hc'.1
       | some m =>
         have hpfm : pf m = pref ++ [p.2] := (hpfInv _ _).mp hi
         cases hcm : st.cacheF.lookup m with
@@ -173,12 +174,15 @@ private theorem mdWeighted_P_step {M H B : Type} [DecidableEq M]
           split_ifs with h
           · have hleaf := mdIndiffGoodInv_cons_leaf hpf hc.2.1 hlu htr hpfm hc.2.1.cacheF_nodup
               hcm (fun _ _ => rfl)
-            have hpend := mdIndiffPending_leaf_hit (st := st)
+            have hpend := mdIndiffPendingCount_leaf_hit
+              (walk := fun T m => mdIndiffWalk T iv (pf m)) (st := st)
               (st' := { st with table := (p, y) :: st.table })
               rfl hc.2.1.cacheF_nodup (by simp [hcm]) hleaf.2.1 hleaf.2.2.1 hleaf.2.2.2
             have hlen : ({ st with table := (p, y) :: st.table }).table.length +
                 mdIndiffPending iv pf { st with table := (p, y) :: st.table } =
-                st.table.length + mdIndiffPending iv pf st := by simp; omega
+                st.table.length + mdIndiffPending iv pf st := by
+              rw [mdIndiffPending, mdIndiffPending, hpend, List.length_cons]
+              omega
             rw [← hlen]
             exact hg _ (heq ▸ by simp) h.1 h.2
           · exact zero_le
@@ -213,7 +217,7 @@ private theorem mdWeighted_H_step {M H B : Type} [DecidableEq M]
         cases hw : mdIndiffWalk st.table iv (pf m) with
         | none => rfl
         | some v => have := hc.2.1.completed_eq_cache m v hw; simp [hcm] at this
-      simp [mdIndiffStepHMiss, mdIndiffPending, hnone_m])
+      simp [mdIndiffStepHMiss, mdIndiffPending, mdIndiffPendingCount, hnone_m])
     R g (fun y hy hcons heq => by simpa only [pow_add] using hg y hy hcons heq)
 
 open scoped Classical in
@@ -383,7 +387,8 @@ theorem indiffAdvantage_prefixFreeMD_le {M H B : Type} [DecidableEq M]
         D (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) D)
         b (mdIndiffCoupledInit iv) hc0
       simpa only [mdIndiffCoupledRun, mdIndiffCoupledFrom, mdIndiffCoupledInit, mdIndiffPending,
-        List.length_nil, List.filter_nil, add_zero, pow_zero, mul_one] using hw)
+        mdIndiffPendingCount, List.length_nil, List.filter_nil, add_zero, pow_zero,
+        mul_one] using hw)
     (mdIndiffCoupledRun_bad_le iv pf pfInv hQ)
 
 /-! ### Instantiation with `Cslib.Crypto.PRF.stopBitEncode` -/

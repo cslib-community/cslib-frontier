@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Complexity.Classes.EXP
 
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.FramedDecode
+import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.CAPPEquivalence.BucketEngine
@@ -248,24 +249,6 @@ theorem exists_mem_NEXP_notMem_NC_of_ioSubexpNondetCAPP {k : ℕ} (hk : 1 ≤ k)
 
 /-! ### `TC⁰` Lemma 3.1 guarded decoding and sufficiency -/
 
-private theorem fanInAtMost_iff_code_all_le {q s fE : ℕ}
-    (E : Circuit Unbounded.extSignature q s) :
-    E.FanInAtMost fE ↔ E.code.1.all (fun g => decide (g.2.length ≤ fE)) = true := by
-  have hget (i : ℕ) (hi : i < E.code.1.length) :
-      E.code.1[i]'hi = (E.program.lines ⟨i, by rwa [Circuit.length_code_fst] at hi⟩).code := by
-    have hi' : i < E.size := by rwa [Circuit.length_code_fst] at hi
-    change E.program.code[i]'((Program.length_code E.program).symm ▸ hi') = _
-    simp only [Program.code_eq_ofFn_lines, List.getElem_ofFn]
-  unfold Circuit.FanInAtMost
-  rw [Program.fanInAtMost_iff, List.all_eq_true]
-  refine ⟨fun hfan g hg => ?_, fun hall k => ?_⟩
-  · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hg
-    rw [hget i hi, decide_eq_true_eq]
-    simpa only [Line.code, List.length_ofFn] using hfan ⟨i, by rwa [Circuit.length_code_fst] at hi⟩
-  · have hk : k.val < E.code.1.length := (Circuit.length_code_fst E).symm ▸ k.isLt
-    have hmem : (E.program.lines k).code ∈ E.code.1 := hget k.val hk ▸ List.getElem_mem hk
-    simpa only [Line.code, List.length_ofFn] using of_decide_eq_true (hall _ hmem)
-
 /-- Paired guarded `(verify, output)` `TC⁰` circuits for a De Morgan circuit `Q` and framed
 depth-`≤ dE` wire-evaluator certificate `u`, falling back to `(const true, const false)` on
 invalid or over-budget entries. -/
@@ -313,7 +296,7 @@ private theorem extCertPair_props {q : ℕ} (Q : Circuit Boolean.signature q 1)
     dsimp only
     have hEd := (Unbounded.depth_and_codeLength_of_decodeExtCircuit_eq_some hdec).1
     split_ifs with hok
-    · have hEfan : E.FanInAtMost fE := (fanInAtMost_iff_code_all_le E).2 hok.2
+    · have hEfan : E.FanInAtMost fE := Program.fanInAtMost_iff_code_all.mpr hok.2
       exact ⟨(size_verifyDeMorganExt_le Q E).trans (by omega),
         (depth_verifyDeMorganExt_le Q E).trans (by omega),
         fanInAtMost_verifyDeMorganExt Q E hEfan,
@@ -458,7 +441,7 @@ theorem exists_mem_NEXP_notMem_TC0_of_ioSubexpNondetCAPP
       dsimp only [B] at hdec ⊢
       simp only [extCertPair, hdec]
       exact ite_eq_left ⟨hE_sz.trans hbd_le,
-        (fanInAtMost_iff_code_all_le E).1 (E.fanInAtMost_totalFanIn.mono (hE_tw.trans hbd_le))⟩
+        Program.fanInAtMost_iff_code_all.mp (E.fanInAtMost_totalFanIn.mono (hE_tw.trans hbd_le))⟩
     rw [hx]
     refine ⟨G, by enc_len [G] at hE_len' ⊢, ?_, ?_⟩
     · simp only [hpair_eq, Circuit.satCount, Finset.card_eq_zero, Finset.filter_eq_empty_iff]

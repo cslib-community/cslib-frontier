@@ -64,7 +64,7 @@ namespace Cslib.Crypto
 open Cslib Cslib.OracleComp Cslib.Probability Cslib.Crypto.PRF
 open scoped ENNReal
 
-/-! ### Internal touched values and coupled state -/
+/-! ### Touched values and non-leaf coupled step -/
 
 /-- Chaining values already touched by `iv` or any domain/range entry of `T`. -/
 @[expose] def mdIndiffTouched {H B : Type} (iv : H) (T : List ((H × B) × H)) (y : H) : Prop :=
@@ -79,11 +79,6 @@ theorem mdIndiffTouchedBool_eq_true_iff {H B : Type} [DecidableEq H]
     (iv : H) (T : List ((H × B) × H)) (y : H) :
     mdIndiffTouchedBool iv T y = true ↔ mdIndiffTouched iv T y := by
   simp [mdIndiffTouchedBool, mdIndiffTouched]
-
-/-- Initial coupled state with `iv` mapped to `[]`. -/
-@[expose] def mdIndiffCoupledInit {M H B : Type} [DecidableEq H] (iv : H) :
-    MDIndiffCoupledState M H B :=
-  ⟨[], [], [], fun h => if h = iv then some [] else none, false⟩
 
 /-- Coupled state update on a fresh non-leaf compression call `p` returning `y`. -/
 @[expose] def mdIndiffStepNonLeaf {M H B : Type} [DecidableEq H] (iv : H)
@@ -312,11 +307,15 @@ private theorem mdIndiffPhase1_P_bad {M H B : Type} [DecidableEq M]
       (2 * st.table.length + 1 : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹ := by
   have hnl :
       ((PMF.uniformOfFintype H).map fun y => (y, mdIndiffStepNonLeaf iv st p y)).toOuterMeasure
-        {x | x.2.bad = true} ≤ (2 * st.table.length + 1 : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹ :=
-    toOuterMeasure_uniformOfFintype_touched_le iv (fun q : (H × B) × H => q.1.1) Prod.snd st.table
-      id (mdIndiffStepNonLeaf iv st p) (fun s : MDIndiffCoupledState M H B => s.bad = true)
-      fun y hy => (mdIndiffTouchedBool_eq_true_iff iv st.table y).mp (by
-        simpa [mdIndiffStepNonLeaf, hs] using hy)
+        {x | x.2.bad = true} ≤ (2 * st.table.length + 1 : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹ := by
+    simpa only [Finset.card_singleton, id_eq] using
+      toOuterMeasure_uniformOfFintype_touched_le {iv} (fun q : (H × B) × H => q.1.1) Prod.snd
+        st.table id (mdIndiffStepNonLeaf iv st p)
+        (fun s : MDIndiffCoupledState M H B => s.bad = true)
+        fun y hy => by
+          rw [Finset.mem_singleton]
+          exact (mdIndiffTouchedBool_eq_true_iff iv st.table y).mp (by
+            simpa [mdIndiffStepNonLeaf, hs] using hy)
   dsimp only [mdIndiffPhase1Handler]
   split
   · simp [hs, PMF.toOuterMeasure_pure_apply]
@@ -448,15 +447,15 @@ theorem mdIndiffPhase2All_bad_quad_le {M H B σ : Type}
   refine foldlM_toOuterMeasure_bad_quad_le
     (step := fun (_ : Unit) m =>
       (fun _ : H => ()) <$> (enc m).foldlM (fun acc b => step (acc, b)) iv)
-    (bad := fun s => bad s = true) (fun m => (enc m).length) len c
+    (bad := fun s => bad s = true) (fun m => (enc m).length) len 0 c
     (fun _ m s hsb => ?_) (fun _ m s _ x hx _ => ?_) ms () st (by simp [hs])
   · rw [show (((fun _ : H => ()) <$> (enc m).foldlM (fun acc b => step (acc, b)) iv) s) =
         (((enc m).foldlM (fun acc b => step (acc, b)) iv).run s).map (fun x => ((), x.2)) from rfl,
       PMF.toOuterMeasure_map_apply]
     simpa only [Set.preimage_ofPred_eq, List.map_const', List.sum_replicate, smul_eq_mul,
-      mul_one] using
+      mul_one, add_zero] using
       foldlM_toOuterMeasure_bad_quad_le
-        (step := fun acc b => step (acc, b)) (bad := fun s => bad s = true) (fun _ => 1) len c
+        (step := fun acc b => step (acc, b)) (bad := fun s => bad s = true) (fun _ => 1) len 0 c
         (fun acc b t htb => by
           simpa only [one_mul, StateT.run] using hstep_bad (acc, b) t (Bool.eq_false_iff.mpr htb))
         (fun acc b t _ x hx _ => hstep_len (acc, b) t x hx) (enc m) iv s hsb
@@ -500,7 +499,7 @@ theorem mdIndiffCoupledRun_bad_le {M H B : Type} [DecidableEq M]
     unfold mdIndiffCoupledRun mdIndiffCoupledFrom
     refine indiffCoupled_bad_le (fun m => (pf m).length) (mdIndiffPhase1Handler iv pfInv)
       (mdIndiffPhase2All iv pf pfInv) (fun s => s.bad) (fun s => s.table.length)
-      (fun s => s.hQueries) (Fintype.card H : ℝ≥0∞)⁻¹ (fun _ => rfl) ?_ ?_
+      (fun s => s.hQueries) 0 (Fintype.card H : ℝ≥0∞)⁻¹ (fun _ => rfl) ?_ ?_
       (fun p st hs => mdIndiffPhase1_P_bad iv pfInv p st hs)
       (fun p st _ _ hy => mdIndiffPhase1_P_grow iv pfInv p st hy)
       (fun ms st hs => mdIndiffPhase2All_bad_le iv pf pfInv ms st hs) (D := D) (Q := Q) ?_
@@ -563,7 +562,7 @@ structure MDIndiffGoodInv {M H B : Type} [DecidableEq M] [DecidableEq H] [Decida
 /-- Number of cached messages whose Merkle–Damgård walk is not yet completed in `table`. -/
 @[expose] def mdIndiffPending {M H B : Type} [DecidableEq H] [DecidableEq B]
     (iv : H) (pf : M → List B) (st : MDIndiffCoupledState M H B) : ℕ :=
-  (st.cacheF.filter fun p => (mdIndiffWalk st.table iv (pf p.1)).isNone).length
+  mdIndiffPendingCount (fun T m => mdIndiffWalk T iv (pf m)) st
 
 /-- Pointwise consistency of coupled state `st` with a deterministic compression function `f`. -/
 @[expose] def mdIndiffConsistent {M H B : Type} [DecidableEq M] [DecidableEq H] [DecidableEq B]
@@ -862,23 +861,6 @@ theorem mdIndiffGoodInv_cons_leaf {M H B : Type}
       · rw [hcf_other m' hmm]
         exact hinv.hQueries_in_cache m' hm'
   }
-
-theorem mdIndiffPending_leaf_hit {M H B : Type} [DecidableEq M] [DecidableEq H]
-    [DecidableEq B] {iv : H} {pf : M → List B} {st st' : MDIndiffCoupledState M H B}
-    {m : M} {y : H}
-    (hcf : st'.cacheF = st.cacheF) (hnodup : st.cacheF.Pairwise (fun a b => a.1 ≠ b.1))
-    (hmem : (st.cacheF.lookup m).isSome)
-    (hnew : mdIndiffWalk st'.table iv (pf m) = some y)
-    (hold : mdIndiffWalk st.table iv (pf m) = none)
-    (hother : ∀ m', m' ≠ m →
-      mdIndiffWalk st'.table iv (pf m') = mdIndiffWalk st.table iv (pf m')) :
-    mdIndiffPending iv pf st = mdIndiffPending iv pf st' + 1 := by
-  unfold mdIndiffPending
-  rw [hcf]
-  obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp hmem
-  exact (indiffFilter_length_flip_one hnodup (List.mem_of_lookup_eq_some hz)
-    (by simp [hold]) (by simp [hnew])
-    (fun q _ hq => by simp [hother q.1 hq])).symm
 
 theorem mdIndiffCoupled_run_mono {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]

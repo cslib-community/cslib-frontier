@@ -208,7 +208,8 @@ private theorem run_hitSliceLoop_eq_runState
         | some xStar => pure (z.2.any fun q =>
             decide (q.1 = (a, spec.pkOf sk, xStar, spec.prove sk xStar)))
     rw [hitSliceLoop, saltedVrfTrackLoop_eq, runState_bind, StateT.run_bind, bind_assoc]
-    refine run_bindTrack_simulate_eq_runState a (spec.pkOf sk) H₀ f (B (a, spec.pkOf sk, st)) _ k₂
+    refine SaltedVRF.run_bindTrack_simulate_eq_runState a (spec.pkOf sk) H₀ f
+      (B (a, spec.pkOf sk, st)) _ k₂
       seen pre hseen fun resp seen' pre' hseen' => ?_
     dsimp only [k₂, logH, trackLoopBody]
     cases resp with
@@ -220,7 +221,7 @@ private theorem run_hitSliceLoop_eq_runState
           runState_sample, StateT.run_bind, StateT.run_lift, pure_bind, bind_assoc, runState_pure,
           StateT.run_pure]
         refine congrArg (($ᵗ Out) >>= ·) (funext fun yStar => ?_)
-        exact run_bindTrack_simulate_eq_runState a (spec.pkOf sk) H₀ f _ _
+        exact SaltedVRF.run_bindTrack_simulate_eq_runState a (spec.pkOf sk) H₀ f _ _
           (fun _ pre'' => pure (pre''.any fun q =>
             decide (q.1 = (a, spec.pkOf sk, xStar, spec.prove sk xStar))))
           seen' pre' hseen' fun _ _ _ hs => by simp [run_pure, hs]

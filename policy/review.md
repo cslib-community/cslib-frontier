@@ -171,8 +171,11 @@ non-author reviews; `--repo OWNER/NAME` from scratch; `--wait 30` only when no n
 unread). Authors never queue. Approve without queueing (naming the hold or missing gate) for
 unlanded dependencies, migrations, pending source/notice review, maintainer holds, a required
 second independent non-author `**APPROVE**` (distinct `<reviewer-id>` in a separate context; an
-allowlisted review bot counts as at most one of the two) on routine non-exempt net-positive
-`scripts/` or `tools/` PRs, or required human maintainer scope authorization under
+allowlisted review bot counts as at most one of the two) for the two-review tier (routine
+non-exempt net-positive `scripts/` or `tools/` PRs, non-weakening net-zero/net-negative enforcement
+cleanups and reverts, new `exempt`-only `scripts/reduction_witnesses_baseline.json` entries, or
+strictly scoped non-weakening `scripts/ci/` operational fixes), or required human maintainer scope
+authorization under
 [Closing the loop](workflow.md#closing-the-loop-post-mortems-and-front-door-hardening) (which
 authorizes scope only and must not be labeled as human diff review unless a human actually read the
 diff). Ordinary human review requests are not holds. **Every merge to `main` uses the merge queue**
@@ -211,7 +214,10 @@ mechanical conflicts limited to `references.bib`, `bib/*.bib`, `manual/sources.m
 must also name that lower branch's head (`<lower_sha>`). Approval carries when CI and `python3
 scripts/check_restack.py <approved_sha> <new_sha>` (from trusted `origin/main`, passing
 `--approved-base <lower_sha>` for stacked approvals) pass; the queueing non-author reruns it; any
-diff gets delta review.
+diff gets delta review. A recorded human maintainer `#13224` scope authorization / `HOLD-RELEASED`
+at an earlier head also carries forward across a mechanical restack when CI and
+`scripts/check_restack.py <authorized_sha> <new_sha>` pass from trusted `origin/main` (any
+non-mechanical change still requires fresh maintainer scope authorization).
 
 ### Stacked chains
 
