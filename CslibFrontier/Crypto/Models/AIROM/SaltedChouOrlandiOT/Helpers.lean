@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Defs
-import CslibFrontier.Crypto.Models.AIROM.Transport
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -20,20 +19,13 @@ import Mathlib.Tactic.Positivity
 Infrastructure shared between the both-key recovery reduction (`BothKeys.lean`) and the
 real-vs-ideal simulator reduction (`Simulator.lean`):
 
-* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.extendBitFixingOracle`,
-  `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.cylinderAcc_eq_scaled_bfrom`: exact identity expressing
-  `cylinderAcc O.toPMF J z prog` as `(1 / |R| ^ |J|) * Pr[evalAgainstOracle O'.toPMF prog]`.
-* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.bitFixingOracle_toPMF_double_resample`: domain-agnostic
-  two-coordinate resampling identity for `BitFixingOracle.toPMF` under range equivalences.
 * `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.card_saltedCoOt_fixed_le`: at most `P` challenge pairs
   `(s, a)` hit any fixed coordinate `(s, <a smul g, _, _>)` in `O.fixed` under injective
   `k |-> k smul g`.
 * `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.evalAgainstOracle_sample_salt_scalar`: pull uniform
   `(s, a) <- $t Salt x ZMod q` outside `evalAgainstOracle`.
-* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.simulateState_coOtTrace_query_inl`,
-  `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.simulateState_coOtTrace_query_inr`,
-  `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.support_len_coOtTrace_le`: single-step unfolding and
-  log-length bound for `simulateState coOtTrace`.
+* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.support_len_coOtTrace_le`: log-length bound for
+  `simulateState coOtTrace`.
 * `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.cylinderAcc_coOtTrace_abs_sub_le`: shared stage-1
   `cylinderAcc` induction coupling a direct run against a `coOtTrace`-logged continuation.
 -/
@@ -42,87 +34,6 @@ namespace Cslib.Crypto.AIROM.SaltedChouOrlandiOT
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped Probability
-
-/-- Extend a `P`-bit-fixing oracle `O` by additionally fixing the coordinates in `J` to `z`. -/
-@[expose] public def extendBitFixingOracle {D R : Type} [DecidableEq D] {P : ℕ}
-    (O : BitFixingOracle D R P) (J : Finset D) (z : D → R) :
-    BitFixingOracle D R (P + J.card) where
-  fixed := O.fixed ∪ J
-  card_le := (Finset.card_union_le O.fixed J).trans (Nat.add_le_add_right O.card_le J.card)
-  vals x := if x ∈ O.fixed then O.vals x else z x
-
-/-- On any cylinder `J` disjoint from `O.fixed`, `cylinderAcc O.toPMF J z prog` equals
-`(1 / |R| ^ |J|) * Pr[evalAgainstOracle (extendBitFixingOracle O J z).toPMF prog]`. -/
-public theorem cylinderAcc_eq_scaled_bfrom {D R : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R] {P : ℕ}
-    (O : BitFixingOracle D R P) {J : Finset D} (hJI : Disjoint J O.fixed) (z : D → R)
-    (prog : ProbOracleComp (fun _ : D => R) Bool) :
-    cylinderAcc O.toPMF J z prog =
-      ((1 : ℝ) / (Fintype.card R : ℝ) ^ J.card) *
-        Pr[evalAgainstOracle (extendBitFixingOracle O J z).toPMF prog] := by
-  classical
-  have hcardU : (O.fixed ∪ J).card = O.fixed.card + J.card :=
-    Finset.card_union_of_disjoint hJI.symm
-  have hleD : O.fixed.card + J.card ≤ Fintype.card D :=
-    hcardU ▸ Finset.card_le_univ (O.fixed ∪ J)
-  have hpow : ((1 : ℝ) / (Fintype.card R : ℝ) ^ J.card) *
-      ((1 : ℝ) / (Fintype.card R : ℝ) ^ (Fintype.card D - (O.fixed ∪ J).card)) =
-      (1 : ℝ) / (Fintype.card R : ℝ) ^ (Fintype.card D - O.fixed.card) := by
-    rw [hcardU, one_div_mul_one_div, ← pow_add]
-    congr 2
-    omega
-  rw [cylinderAcc, evalAgainstOracle, Probability.PMF.bind_apply_toReal, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun H _ => ?_
-  rw [toPMF_apply_eq O H, toPMF_apply_eq (extendBitFixingOracle O J z) H]
-  by_cases hJ : ∀ x ∈ J, H x = z x
-  · by_cases hF : ∀ x ∈ O.fixed, H x = O.vals x
-    · have hU : ∀ x ∈ (extendBitFixingOracle O J z).fixed,
-          H x = (extendBitFixingOracle O J z).vals x := fun x hx => by
-        rcases Finset.mem_union.mp hx with hxF | hxJ
-        · simp only [extendBitFixingOracle, hxF, ↓reduceIte, hF x hxF]
-        · have hxNotF : x ∉ O.fixed := Finset.disjoint_left.mp hJI hxJ
-          simp only [extendBitFixingOracle, hxNotF, ↓reduceIte, hJ x hxJ]
-      rw [ite_eq_left hJ, ite_eq_left hF, ite_eq_left hU]
-      dsimp only [extendBitFixingOracle]
-      rw [← mul_assoc, hpow]
-    · have hnotU : ¬ ∀ x ∈ (extendBitFixingOracle O J z).fixed,
-          H x = (extendBitFixingOracle O J z).vals x := fun h => hF fun x hx => by
-        simpa only [extendBitFixingOracle, hx, ↓reduceIte] using h x (Finset.mem_union_left J hx)
-      rw [ite_eq_left hJ, ite_eq_right hF, ite_eq_right hnotU, zero_mul, mul_zero]
-  · have hnotU : ¬ ∀ x ∈ (extendBitFixingOracle O J z).fixed,
-        H x = (extendBitFixingOracle O J z).vals x := fun h => hJ fun x hx => by
-      have hxNotF : x ∉ O.fixed := Finset.disjoint_left.mp hJI hx
-      simpa only [extendBitFixingOracle, hxNotF, ↓reduceIte] using
-        h x (Finset.mem_union_right O.fixed hx)
-    rw [ite_eq_right hJ, ite_eq_right hnotU, zero_mul, mul_zero]
-
-/-- Domain-agnostic two-coordinate resampling identity for `BitFixingOracle.toPMF`: updating two
-unfixed coordinates `q0, q1` via independent uniform samples mapped through range equivalences
-`e0, e1` preserves `O'.toPMF`. -/
-public theorem bitFixingOracle_toPMF_double_resample {D R : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] {P' : ℕ}
-    (O' : BitFixingOracle D R P') {q0 q1 : D} (hq0 : q0 ∉ O'.fixed) (hq1 : q1 ∉ O'.fixed)
-    (e0 e1 : R ≃ R) :
-    O'.toPMF = PMF.bind O'.toPMF fun H =>
-      (PMF.uniformOfFintype R).bind fun y0 =>
-        (PMF.uniformOfFintype R).map fun y1 =>
-          Function.update (Function.update H q1 (e1 y1)) q0 (e0 y0) := by
-  classical
-  conv_lhs => rw [← O'.toPMF_bind_update_uniform hq0, ← O'.toPMF_bind_update_uniform hq1]
-  rw [PMF.bind_bind]
-  refine congrArg (PMF.bind O'.toPMF) (funext fun H => ?_)
-  rw [PMF.bind_map]
-  conv_lhs =>
-    arg 1
-    rw [← Probability.PMF.uniformOfFintype_map_equiv e1]
-  rw [PMF.bind_map]
-  conv_lhs =>
-    arg 2
-    ext y1
-    rw [Function.comp_apply, Function.comp_apply,
-      ← Probability.PMF.uniformOfFintype_map_equiv e0, PMF.map_comp]
-  exact PMF.bind_comm _ _ fun y1 y0 =>
-    PMF.pure (Function.update (Function.update H q1 (e1 y1)) q0 (e0 y0))
 
 /-- Under injective `k |-> k smul g`, at most `P` challenge pairs `(s, a)` hit any fixed coordinate
 `(s, <a smul g, _, _>)` in `O.fixed`. -/
@@ -178,7 +89,7 @@ public theorem evalAgainstOracle_sample_salt_scalar {Salt D R : Type} {q : ℕ} 
     ZMod.card q, ← Finset.mul_sum, ← mul_assoc, mul_inv]
 
 /-- Step lemma for `simulateState coOtTrace` on a private coin flip `Sum.inl m`. -/
-public theorem simulateState_coOtTrace_query_inl {Salt G α : Type} {mLen : ℕ} (m : ℕ)
+private theorem simulateState_coOtTrace_query_inl {Salt G α : Type} {mLen : ℕ} (m : ℕ)
     (cont : probOracleSpec (fun _ : SaltedCoOtDomain Salt G => BitString mLen) (Sum.inl m) →
       ProbOracleComp (fun _ : SaltedCoOtDomain Salt G => BitString mLen) α)
     (log : List (SaltedCoOtDomain Salt G)) :
@@ -193,7 +104,7 @@ public theorem simulateState_coOtTrace_query_inl {Salt G α : Type} {mLen : ℕ}
   exact congrArg (OracleComp.query (Sum.inl m) >>= ·) (funext fun a => pure_bind _ _)
 
 /-- Step lemma for `simulateState coOtTrace` on an external oracle query `Sum.inr x`. -/
-public theorem simulateState_coOtTrace_query_inr {Salt G α : Type} {mLen : ℕ}
+private theorem simulateState_coOtTrace_query_inr {Salt G α : Type} {mLen : ℕ}
     (x : SaltedCoOtDomain Salt G)
     (cont : probOracleSpec (fun _ : SaltedCoOtDomain Salt G => BitString mLen) (Sum.inr x) →
       ProbOracleComp (fun _ : SaltedCoOtDomain Salt G => BitString mLen) α)

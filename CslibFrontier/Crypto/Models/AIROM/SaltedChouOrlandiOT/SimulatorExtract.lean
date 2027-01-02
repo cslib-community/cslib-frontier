@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.SimulatorCou
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.SimulatorExtractDefs
 import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Helpers
 import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.SimulatorIntercept
+import CslibFrontier.Probability.PMF.BindSum
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
@@ -118,7 +119,7 @@ private theorem badSim_leaf_single_mode [DecidableEq Salt] [Zero G] [Sub G] [SMu
             else coOtDomDhElem q0 - dhs2.getD j.val 0) = target))).run
               fun x => pure (H x)) true := by
     simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    exact bind_apply_le_sum _ Finset.univ _ _ true fun ct _ => by
+    exact Probability.PMF.bind_apply_le_sum _ Finset.univ _ _ true fun ct _ => by
       simpa only [bind_assoc, run_bind, ProbComp.eval_bind] using
         eval_le_sum_of_pr Finset.univ _ _
           (eval_latch_le_sum_trace_diff H q0 q1 target hdiff t (prog ct) (hB _) flip)

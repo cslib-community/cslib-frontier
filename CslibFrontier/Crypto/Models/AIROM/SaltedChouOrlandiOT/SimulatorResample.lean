@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
-import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Helpers
+import CslibFrontier.Crypto.Models.AIROM.Transport
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Probability.PMF.Bind
 

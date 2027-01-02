@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Helpers
 import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.SimulatorResample
+import CslibFrontier.Crypto.Models.AIROM.Transport
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

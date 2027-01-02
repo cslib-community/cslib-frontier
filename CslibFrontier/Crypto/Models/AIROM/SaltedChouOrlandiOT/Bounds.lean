@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.BothKeys
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Simulator
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -65,18 +66,6 @@ section ConcreteAIROM
 
 variable {Salt G State : Type} {q mLen S T P : ℕ}
 
-private theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
-    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hT_pos : (0 : ℝ) < (T_exp : ℝ) := by exact_mod_cast hT
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
-  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  refine ⟨hP, ?_⟩
-  calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ))
-      ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
-    _ = 2 := Real.exp_log two_pos
-
 /-- Intermediate reduction step (not a standalone computational security theorem): after
 `bfrom_saltedCoOtBothKeys_le`, lifts the `(P, T)`-`BF-ROM` both-key recovery reduction through
 bit-fixing presampling for any `1 <= P` and `0 < slack`, assuming `hCdh` directly on
@@ -123,23 +112,6 @@ public theorem airom_saltedCoOtBothKeys_le_two_of_cdh_le [NeZero q] [Fintype Sal
   exact (airom_saltedCoOtBothKeys_le_of_cdh_le g hg A hA hP hslack hCdh).trans
     (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
 
-private theorem balanced_presample_bounds {SK num : ℝ} (hSK : 0 < SK) (hnum : 0 ≤ num) :
-    let P : ℕ := max 1 (Nat.ceil (Real.sqrt (num * SK)))
-    1 ≤ P ∧ Real.sqrt (num * SK) ≤ (P : ℝ) ∧ (P : ℝ) / SK ≤ Real.sqrt (num / SK) + 1 / SK := by
-  intro P
-  have hP_ge : Real.sqrt (num * SK) ≤ (P : ℝ) :=
-    (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 1 _)
-  have hP_le : (P : ℝ) ≤ Real.sqrt (num * SK) + 1 := by
-    rw [show (P : ℝ) = max (1 : ℝ) (Nat.ceil (Real.sqrt (num * SK)) : ℝ) by simp [P]]
-    exact max_le (by linarith [Real.sqrt_nonneg (num * SK)])
-      (Nat.ceil_lt_add_one (Real.sqrt_nonneg _)).le
-  have hterm : (P : ℝ) / SK ≤ Real.sqrt (num / SK) + 1 / SK := by
-    refine (div_le_div_of_nonneg_right hP_le hSK.le).trans_eq ?_
-    rw [add_div, Real.sqrt_div hnum, Real.sqrt_mul hnum]
-    field_simp [(Real.sqrt_pos.mpr hSK).ne', hSK.ne']
-    rw [mul_add, mul_left_comm, Real.mul_self_sqrt hSK.le, mul_one]
-  exact ⟨le_max_left _ _, hP_ge, hterm⟩
-
 /-- Intermediate reduction step (not a standalone computational security theorem): balanced
 square-root `AI-ROM` both-key recovery bound optimizing the presampling budget at
 `P_bal = max 1 (ceil (sqrt ((S + slack) * (T + 2) * |Salt| * q)))`, assuming `hCdh` only at
@@ -177,7 +149,7 @@ public theorem airom_saltedCoOtBothKeys_le_sqrt_of_cdh_le [NeZero q] [Fintype Sa
     have hnn : 0 ≤ 1 / SK + (1 : ℝ) / (2 : ℝ) ^ mLen + (T : ℝ) ^ 2 * eps_cdh := by positivity
     linarith [Real.rpow_nonneg zero_le_two (-slack)]
   · push Not at hbig
-    obtain ⟨_, hP_ge, hterm⟩ := balanced_presample_bounds hSK hnum
+    obtain ⟨_, hP_ge, hterm⟩ := presample_budget_bounds hSK hnum
     have hreg : num ≤ (Pbal : ℝ) :=
       (by
         rw [Real.le_sqrt hnum (by positivity)]
@@ -260,7 +232,7 @@ public theorem airom_saltedCoOtRealSim_le_sqrt_of_cdh_le [NeZero q] [Fintype Sal
   set Pbal : ℕ := max 1 (Nat.ceil (Real.sqrt (num * SK)))
   have hSK : 0 < SK := mul_pos (Nat.cast_pos.mpr Fintype.card_pos) (Nat.cast_pos.mpr (NeZero.pos q))
   have hnum_pos : 0 < num := mul_pos (by positivity) (by positivity)
-  obtain ⟨hP1, hP_ge, hterm1⟩ := balanced_presample_bounds hSK hnum_pos.le
+  obtain ⟨hP1, hP_ge, hterm1⟩ := presample_budget_bounds hSK hnum_pos.le
   have hbd := airom_saltedCoOtRealSim_le_of_cdh_le (P := Pbal) g hg m0 m1 A hA hP1 hslack hCdh
   have hdiv : num / (Pbal : ℝ) ≤ Real.sqrt (num / SK) :=
     (div_le_div_of_nonneg_left hnum_pos.le (Real.sqrt_pos.mpr (mul_pos hnum_pos hSK))

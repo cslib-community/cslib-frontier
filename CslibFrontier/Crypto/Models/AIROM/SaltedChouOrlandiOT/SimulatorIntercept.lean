@@ -10,22 +10,16 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.SimulatorExtractDefs
 import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Helpers
+import CslibFrontier.Probability.PMF.BindSum
 
 /-!
 # Stage-2 Interception and Latch-to-Trace Bounds for Salted Chou-Orlandi OT
 
 Reusable stage-2 bounds consumed by `SimulatorExtract.lean`:
 
-* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.bind_apply_le_sum`: finite-sum `PMF.bind` monotonicity
-  for any `mu : PMF alpha` (not restricted to uniform distributions).
-* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.stage2_some_le_sum_intercept` and
-  `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.stage2_none_le_sum_intercept`: bound the stage-2
-  `withLatch` both-key bad event by a sum over interception step indices `(i, j)`.
-* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.intercept_pair_le_diff`: converts a successful
-  interception pair into a Square-DH difference output match.
-* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.stage2_neither_le_sum_diff`: combines
-  `stage2_none_le_sum_intercept` and `intercept_pair_le_diff` across two uniform ciphertext samples
-  for extractor modes 3 and 4.
+* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.stage2_neither_le_sum_diff`: bounds the stage-2
+  `withLatch` both-key bad event across two uniform ciphertext samples by a sum of Square-DH
+  difference output hits for extractor modes 3 and 4.
 * `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.eval_latch_le_sum_trace_diff`: converts a single-key
   stage-2 latch hit into a sum over `coOtTrace` log indices.
 * `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.withLatch_zero_queries_false`: shows any `0`-query-bounded
@@ -56,20 +50,6 @@ private theorem eval_bind_unifFin_apply {m : ℕ} (f : Fin (m + 1) → ProbComp 
   rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.bind_apply, tsum_fintype, Finset.mul_sum]
   refine Finset.sum_congr rfl fun a _ => ?_
   rw [PMF.uniformOfFintype_apply, Fintype.card_fin]
-
-/-- Generic `PMF.bind` finite-sum monotonicity: if `f a b <= sum_{i in s} g i a b` on the support
-of `mu`, then `mu.bind f b <= sum_{i in s} mu.bind (g i) b`. -/
-public theorem bind_apply_le_sum {α β ι : Type} (μ : PMF α) (s : Finset ι)
-    (f : α → PMF β) (g : ι → α → PMF β) (b : β)
-    (h : ∀ a ∈ μ.support, f a b ≤ ∑ i ∈ s, g i a b) :
-    μ.bind f b ≤ ∑ i ∈ s, μ.bind (g i) b := by
-  simp only [PMF.bind_apply]
-  rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-  refine tsum_le_tsum fun a => ?_
-  by_cases ha : a ∈ μ.support
-  · rw [← Finset.mul_sum]
-    exact mul_le_mul_right (h a ha) _
-  · simp [(μ.apply_eq_zero_iff a).mpr ha]
 
 /-- A `0`-query-bounded program over oracle `SaltedCoOtDomain Salt G -> BitString mLen` run under
 `OracleComp.withLatch` from an unflagged state `(s0, false)` outputs `true` with probability `0`. -/
@@ -198,32 +178,6 @@ private theorem stage2_some_le_sum_intercept_ennreal [DecidableEq Salt] [Decidab
           · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
             omega
 
-/-- Given that branch `c` (`qF`) has already been latched in stage 2, the `withLatch` bad event
-probability is bounded by summing `coOtInterceptHandler` hits over remaining step indices `j`. -/
-public theorem stage2_some_le_sum_intercept [DecidableEq Salt] [DecidableEq G] {α : Type}
-    (H : SaltedCoOtDomain Salt G → BitString mLen)
-    (q0 q1 : SaltedCoOtDomain Salt G) (hne : q0 ≠ q1) (pad0 pad1 : BitString mLen)
-    (c : Bool) (i t : ℕ)
-    (p : ProbOracleComp (fun _ : SaltedCoOtDomain Salt G => BitString mLen) α)
-    {k : ℕ} (hp : p.IsQueryBounded k) (step : ℕ) (hstep : step + k ≤ t + 1) :
-    let hbad := OracleComp.withLatch (coOtSimStage2Handler q0 q1 pad0 pad1)
-      (fun extracted x _ _ => coOtStage2Bad q0 q1 extracted x)
-    let qF := if c then q1 else q0
-    let qS := if c then q0 else q1
-    let pad := if c then pad1 else pad0
-    Pr[((ProbOracleComp.simulateState hbad p).run (some c, false) >>=
-        fun (_, (_, bad)) => pure bad).run fun x => pure (H x)] ≤
-      ∑ j ∈ Finset.univ.filter (fun j : Fin (t + 1) => step ≤ j.val),
-        Pr[((ProbOracleComp.simulateState (coOtInterceptHandler i j.val pad) p).run
-          ⟨step, some qF, none⟩ >>= fun (_, st') =>
-            pure (decide (st'.first = some qF ∧ st'.second = some qS))).run
-              fun x => pure (H x)] := by
-  intro hbad qF qS pad
-  refine (ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _)
-    (stage2_some_le_sum_intercept_ennreal H q0 q1 hne pad0 pad1 c i t p hp step hstep)).trans_eq
-    ?_
-  exact ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _
-
 private theorem pr_le_double_sum_add {ι₁ ι₂ : Type} (s₁ : Finset ι₁) (s₂ : Finset ι₂)
     (a : ProbComp Bool) (b₁ b₂ : ι₁ → ι₂ → ProbComp Bool)
     (h : ProbComp.eval a true ≤
@@ -312,34 +266,9 @@ private theorem stage2_none_le_sum_intercept_ennreal [DecidableEq Salt] [Decidab
           · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
             omega
 
-/-- Starting from `none` in stage 2, the `withLatch` both-key bad event probability is bounded by
-summing ordered `coOtInterceptHandler` hits over all step pairs `(i, j)`. -/
-public theorem stage2_none_le_sum_intercept [DecidableEq Salt] [DecidableEq G] {α : Type}
-    (H : SaltedCoOtDomain Salt G → BitString mLen)
-    (q0 q1 : SaltedCoOtDomain Salt G) (hne : q0 ≠ q1) (pad0 pad1 : BitString mLen) (t : ℕ)
-    (p : ProbOracleComp (fun _ : SaltedCoOtDomain Salt G => BitString mLen) α)
-    {k : ℕ} (hp : p.IsQueryBounded k) (step : ℕ) (hstep : step + k ≤ t + 1) :
-    let hbad := OracleComp.withLatch (coOtSimStage2Handler q0 q1 pad0 pad1)
-      (fun extracted x _ _ => coOtStage2Bad q0 q1 extracted x)
-    Pr[((ProbOracleComp.simulateState hbad p).run (none, false) >>=
-        fun (_, (_, bad)) => pure bad).run fun x => pure (H x)] ≤
-      ∑ i ∈ Finset.univ.filter (fun i : Fin (t + 1) => step ≤ i.val),
-        ∑ j : Fin (t + 1),
-          (Pr[((ProbOracleComp.simulateState (coOtInterceptHandler i.val j.val pad0)
-            p).run ⟨step, none, none⟩ >>= fun (_, st') =>
-              pure (decide (st'.first = some q0 ∧ st'.second = some q1))).run
-                fun x => pure (H x)] +
-          Pr[((ProbOracleComp.simulateState (coOtInterceptHandler i.val j.val pad1)
-            p).run ⟨step, none, none⟩ >>= fun (_, st') =>
-              pure (decide (st'.first = some q1 ∧ st'.second = some q0))).run
-                fun x => pure (H x)]) := by
-  intro hbad
-  exact pr_le_double_sum_add _ _ _ _ _
-    (stage2_none_le_sum_intercept_ennreal H q0 q1 hne pad0 pad1 t p hp step hstep)
-
 /-- A recorded interception pair `(qF, qS)` (or swapped `(qS, qF)`) yields the DH difference
 `target = coOtDomDhElem qF - coOtDomDhElem qS`. -/
-public theorem intercept_pair_le_diff [DecidableEq Salt] [Zero G] [Sub G] [DecidableEq G]
+private theorem intercept_pair_le_diff [DecidableEq Salt] [Zero G] [Sub G] [DecidableEq G]
     {α : Type} (μ : PMF (α × CoOtInterceptState Salt G))
     (qF qS : SaltedCoOtDomain Salt G) (target : G)
     (hdiff : coOtDomDhElem qF - coOtDomDhElem qS = target) (swap : Bool) :
@@ -392,7 +321,7 @@ private theorem stage2_neither_le_sum_diff_ennreal [DecidableEq Salt] [Zero G] [
         ∑ i, ∑ j, ((PMF.uniformOfFintype _).bind (g1 i j) true +
           (PMF.uniformOfFintype _).bind (g2 i j) true) := by
     simpa [Fintype.sum_sum_type, Fintype.sum_prod_type, Finset.sum_add_distrib] using
-      bind_apply_le_sum (PMF.uniformOfFintype _) Finset.univ f
+      Probability.PMF.bind_apply_le_sum (PMF.uniformOfFintype _) Finset.univ f
         (Sum.elim (fun p : Fin (t + 1) × Fin (t + 1) => g1 p.1 p.2)
           (fun p : Fin (t + 1) × Fin (t + 1) => g2 p.1 p.2)) true fun ct _ =>
           (h ct).trans_eq (by
