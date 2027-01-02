@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.TQBF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
+import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
