@@ -20,7 +20,7 @@ import Mathlib.Tactic.Ring
 
 This module develops intermediate Kraus-operator approximation and condensate-sandwiching
 machinery for the second-quantization compressed-oracle engine (`#18368`, Slice 1), formalizing
-steps after Section 10, Lemma 10.3, and Theorem 10.1 (`cor:sandwiching`) of
+steps after Section 12, Lemma 12.11, and Theorem 12.2 (`cor:sandwiching`) of
 [Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026]: the square-root
 Taylor polynomial `tSqrtPoly`, the bosonic momentum-basis Kraus operators `e_x(G̃_y^2)`, and the
 operator-level condensate sandwiching bound `normBound_prod_krausOp_sub_sandwiched`.
@@ -44,13 +44,13 @@ operator-level condensate sandwiching bound `normBound_prod_krausOp_sub_sandwich
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.abs_tSqrtPoly_sub_sqrt_le`: uniform
   exponential accuracy `2^{-(d+1)}` of `tSqrtPoly d` on `[0, 1]`.
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_prod_krausOp_sub_sandwiched`:
-  intermediate step (after [BostanciHaferkampNirkheZhandry2026], Theorem 10.1) establishing
+  intermediate step (after [BostanciHaferkampNirkheZhandry2026], Theorem 12.2) establishing
   operator-level condensate sandwiching for arbitrary products of Kraus operators on `Con_0`.
 
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, and M. Zhandry, *Separating QMA from QCMA with a
-  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 10
+  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 12
 -/
 
 public section
@@ -145,7 +145,7 @@ theorem sqrtCoeff_le_one (k : ℕ) : sqrtCoeff k ≤ 1 := by
       (mem_Icc.mpr ⟨hk, le_rfl⟩)).trans (sum_sqrtCoeff_le_one k)
 
 /-- Truncated degree-`d` polynomial approximation `1 - ∑_{k=1}^d c_k (z / 2)^k` to `√(1 - z / 2)`
-([BostanciHaferkampNirkheZhandry2026], Eq. (3577)). -/
+([BostanciHaferkampNirkheZhandry2026], Eq. (152)). -/
 @[expose] noncomputable def tSqrtPoly (d : ℕ) : ℝ[X] :=
   1 - ∑ k ∈ Finset.Icc 1 d, C (sqrtCoeff k * (2 : ℝ)⁻¹ ^ k) * X ^ k
 
@@ -382,7 +382,7 @@ private theorem polyL1Norm_krausPoly_le_two (d'' : ℕ) (b : Bool) :
 
 /-- Kraus operator eigenvalue functions `e_0(γ) = 1 - exp(-κ γ)` (`false`) and
 `e_1(γ) = √(exp(-κ γ) (2 - exp(-κ γ)))` (`true`) ([BostanciHaferkampNirkheZhandry2026],
-Definition 10.3). -/
+Definition 12.4). -/
 @[expose] noncomputable def krausEigFn (κ : ℝ) : Bool → ℝ → ℝ
   | false, γ => 1 - Real.exp (-κ * γ)
   | true, γ => Real.sqrt (Real.exp (-κ * γ) * (2 - Real.exp (-κ * γ)))
@@ -568,11 +568,11 @@ private theorem sandwichedKrausOp_zero_eq {n ℓ R r : ℕ} (h : r ≤ R) (κ : 
 
 end KrausOperators
 
-/-! ### Multivariate Kraus containment (Lemma 10.3) and sandwiching (Theorem 10.1) -/
+/-! ### Multivariate Kraus containment (Lemma 12.11) and sandwiching (Theorem 12.2) -/
 
 section CondensateContainmentAndSandwich
 
-/-- Helper degree `d''` for `tSqrtPoly` in Lemma 10.3. -/
+/-- Helper degree `d''` for `tSqrtPoly` in Lemma 12.11. -/
 noncomputable def krausSqrtDeg (m : ℕ) (ε : ℝ) : ℕ :=
   2 * flatLogParam (ε / (4 * (m + 1 : ℝ))) + 2
 
@@ -581,7 +581,7 @@ theorem krausSqrtDeg_eq (m : ℕ) (ε : ℝ) :
     krausSqrtDeg m ε = 2 * flatLogParam (ε / (4 * (m + 1 : ℝ))) + 2 := by rfl
 
 /-- Overall degree bound `D(m, r, ε)` of the multivariate Kraus approximation
-([BostanciHaferkampNirkheZhandry2026], Lemma 10.3). -/
+([BostanciHaferkampNirkheZhandry2026], Lemma 12.11). -/
 noncomputable def aKrausDeg (m r : ℕ) (ε : ℝ) : ℕ :=
   flatPolyDeg ((2 * krausSqrtDeg m ε + 2 : ℕ) * m * 32) r (ε / (2 * (2 : ℝ) ^ m))
 
@@ -1284,7 +1284,7 @@ private theorem normBound_prod_krausOp_sub_conProj_sandwiched {n ℓ m r : ℕ} 
   rw [mul_div_assoc', div_le_div_iff₀ (by positivity) (by norm_num)]
   nlinarith
 
-/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Theorem 10.1 /
+/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Theorem 12.2 /
 `cor:sandwiching`): for `0 ≤ κ ≤ 1`, `0 < ε ≤ 1`, and any sequence of `m` query strings
 `y : Fin m → BitString n` and Kraus outcomes `x : Fin m → Bool`, replacing every Kraus operator
 `e_{x_i}(G̃_{y_i}^2)` by `Con_r · e_{x_i}(Con_R · G̃_{y_i}^2 · Con_R) · Con_r` (with
