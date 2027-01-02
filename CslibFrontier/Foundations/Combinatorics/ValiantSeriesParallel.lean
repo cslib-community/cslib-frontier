@@ -131,7 +131,9 @@ private theorem sum_midpointLabel {k : ℕ} (hk : 1 ≤ k) (z : ℕ) :
     ∑ j : Fin k, midpointLabel j z = k * (2 ^ (k - 1) - 1) := by
   let D := 2 ^ k - 1
   let H := 2 ^ (k - 1)
-  have hD : D = H * 2 - 1 := by dsimp only [D, H]; rw [← pow_succ, Nat.sub_add_cancel hk]
+  have hD : D = H * 2 - 1 := by
+    dsimp only [D, H]
+    rw [← pow_succ, Nat.sub_add_cancel hk]
   have hH : 0 < H := Nat.two_pow_pos _
   have hbal (j : Fin k) : midpointLabel j z + rotation j z = H - 1 + rotation j (2 * z) := by
     change (H - 1 + rotation j z) % D + rotation j z = H - 1 + rotation j (2 * z)
@@ -208,24 +210,31 @@ private theorem exists_interval_grading_family {V : Type*} {E : Finset (V × V)}
       have hb j : g j b = midpointLabel j (z + 1) := by
         rw [hright j hmb.le, hg₂b, show 2 * z + 1 + 1 = 2 * (z + 1) by omega]
         simp only [midpointLabel, rotation_next, prev, Equiv.apply_symm_apply]
-      refine ⟨g, fun j t => by dsimp only [g]; split_ifs; exacts [h₁ _ _, h₂ _ _],
-        ha, hb, fun e he hL hR => ?_⟩
-      have he' := h.1 e he
-      rcases hsplit e he hL hR with ⟨rfl, rfl⟩ | hm | hm
-      · simpa only [ha, hb] using sum_midpoint_failures hk z
-      · simpa only [hleft _ hm, hleft _ (he'.le.trans hm)] using
-          (prev.sum_comp _).trans (hf₁ e he hL hm)
-      · simpa only [hright _ hm, hright _ (hm.trans he'.le)] using
-          (prev.sum_comp _).trans (hf₂ e he hm hR)
+      refine ⟨g, ?_, ha, hb, fun e he hL hR => ?_⟩
+      · intro j t
+        by_cases ht : t ≤ m
+        · simpa only [g, ite_eq_left ht] using h₁ (prev j) t
+        · simpa only [g, ite_eq_right ht] using h₂ (prev j) t
+      · have he' := h.1 e he
+        rcases hsplit e he hL hR with ⟨rfl, rfl⟩ | hm | hm
+        · simpa only [ha, hb] using sum_midpoint_failures hk z
+        · simpa only [hleft _ hm, hleft _ (he'.le.trans hm)] using
+            (prev.sum_comp _).trans (hf₁ e he hL hm)
+        · simpa only [hright _ hm, hright _ (hm.trans he'.le)] using
+            (prev.sum_comp _).trans (hf₂ e he hm hR)
     · obtain rfl : b = a + 1 := by omega
       have hbound (j : Fin k) (t : ℕ) : midpointLabel j t < 2 ^ k - 1 :=
         Nat.mod_lt _ (two_pow_pred_pos hk)
       refine ⟨fun j t => if t ≤ a then midpointLabel j z else midpointLabel j (z + 1),
-        fun j t => by dsimp only; split_ifs <;> exact hbound _ _, fun _ => ite_eq_left le_rfl,
+        ?_, fun _ => ite_eq_left le_rfl,
         fun _ => ite_eq_right (by omega), fun e he hL hR => ?_⟩
-      have he' := h.1 e he
-      simpa only [show ℓ e.1 ≤ a by omega, show ¬ ℓ e.2 ≤ a by omega, ↓reduceIte] using
-        sum_midpoint_failures hk z
+      · intro j t
+        by_cases ht : t ≤ a
+        · simpa only [ite_eq_left ht] using hbound j z
+        · simpa only [ite_eq_right ht] using hbound j (z + 1)
+      · have he' := h.1 e he
+        simpa only [show ℓ e.1 ≤ a by omega, show ¬ ℓ e.2 ≤ a by omega, ↓reduceIte] using
+          sum_midpoint_failures hk z
 
 /-! ### Depth-reduction step -/
 
