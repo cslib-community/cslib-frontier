@@ -338,7 +338,7 @@ class WorkflowParityTests(unittest.TestCase):
         steps = {step["name"]: step for step in job_steps(text, "lint") if "name" in step}
         self.assertEqual(
             steps["lake build"]["run"],
-            "lake build @cslib-frontier CslibFrontierResults @/security_premises",
+            "lake build @cslib-frontier CslibFrontierResults @/parallel_defs @/security_premises",
         )
         self.assertEqual(script_lines(steps["lake lint"]["run"]),
                          ("python3 -B scripts/run_linter.py",))
@@ -440,14 +440,15 @@ class WorkflowParityTests(unittest.TestCase):
 
     def test_merge_groups_build_the_same_targets_with_fail_fast(self):
         # The merge-group build must check exactly what the mirrored build checks; it may only
-        # stop scheduling after the first failure. Exactly one of the two runs for every event.
+        # stop scheduling after the first failure. Exactly one of the two runs for every event. Only
+        # pull requests scan for duplicates, so only their build makes that tool.
         lean = {step["name"]: step for step in self.named_by_job["lean-checks"]}
         full_build = lean["lake build"]
         fail_fast = lean["lake build (merge group, fail fast)"]
         self.assertEqual((full_build["id"], fail_fast["id"]), ("build", "build-fail-fast"))
         self.assertEqual(fail_fast["if"], "github.event_name == 'merge_group'")
         self.assertEqual(set(fail_fast), {"name", "id", "if", "run"})
-        words = full_build["run"].split()
+        words = [word for word in full_build["run"].split() if word != "@/parallel_defs"]
         self.assertEqual(words[:2], ["lake", "build"])
         self.assertEqual([word for word in fail_fast["run"].split() if word != "--fail-fast"],
                          words)
@@ -1018,7 +1019,15 @@ class SplitLakeRestoreTests(unittest.TestCase):
                 self.assertIn(f"          key: lake-build-{self.PREFIX}-${{{{ github.sha }}}}\n", text)
                 self.assertIn(f"          restore-keys: lake-build-{self.PREFIX}\n", text)
                 self.assertNotIn("path: ./.lake\n", text)
-                self.assertNotIn("actions/cache/save", text)
+                self.assertNotRegex(text, r"actions/cache/save.*\n(?: {8,}.*\n)*? +key: lake-")
+
+    def test_pull_requests_restore_the_index_the_daily_workflow_saves(self):
+        # The pull request's key is a prefix of the saved one, so it restores the newest index that
+        # the same scanner, toolchain and dependencies wrote.
+        name = re.compile(r"(?m)^          key: (duplicate-index-.*)$")
+        [saved] = name.findall((WORKFLOW.parent / "daily-lint.yml").read_text())
+        [restored] = name.findall(self.text)
+        self.assertEqual(saved, restored + "${{ github.run_id }}")
 
 
 POST_BUILD_PREFIX = (
@@ -1234,7 +1243,7 @@ class PrePushAdvisoryTests(unittest.TestCase):
         steps = (
             full.AdvisoryStep("src", "c1", ('echo "notice for $BASE"',)),
             full.AdvisoryStep("silent", "c2", ("true",)),
-            full.AdvisoryStep("lean", "c3", ("echo lean-ran",), requires="lean_build"),
+            full.AdvisoryStep("lean", "c3", ("echo lean-ran",), requires="parallel_defs"),
             full.AdvisoryStep("flint", "c4", ("echo flint-ran",), requires="frontier_lint"),
             full.AdvisoryStep(
                 "body", "c5", ('echo "file=$PR_BODY base=$BASE"',),
@@ -1261,8 +1270,9 @@ class PrePushAdvisoryTests(unittest.TestCase):
             (root / ".lake/build/lib/lean").mkdir(parents=True)
             bin_path = root / ".lake/build/bin/frontier_lint"
             bin_path.parent.mkdir(parents=True)
-            bin_path.write_text("#!/bin/sh\n")
-            bin_path.chmod(0o755)
+            for path in (bin_path, bin_path.with_name("parallel_defs")):
+                path.write_text("#!/bin/sh\n")
+                path.chmod(0o755)
             src_path = root / "scripts/FrontierLint.lean"
             src_path.parent.mkdir(parents=True)
             src_path.write_text("-- newer\n")
@@ -1287,7 +1297,7 @@ class PrePushAdvisoryTests(unittest.TestCase):
 
     def test_compiled_advisories_skip_stale_or_orphan_outputs_and_resolve_merge_base(self):
         steps = (
-            full.AdvisoryStep("lean", "c1", ("echo lean-ran",), requires="lean_build"),
+            full.AdvisoryStep("lean", "c1", ("echo lean-ran",), requires="parallel_defs"),
             full.AdvisoryStep("flint", "c2", ("echo flint-ran",), requires="frontier_lint"),
             full.AdvisoryStep("body", "c3", ('echo "base=$BASE"',), requires="pr_body",
                               pr_commands=('echo "base=$BASE"',)),
@@ -1319,8 +1329,9 @@ class PrePushAdvisoryTests(unittest.TestCase):
             lib.mkdir(parents=True)
             bin_path = root / ".lake/build/bin/frontier_lint"
             bin_path.parent.mkdir(parents=True)
-            bin_path.write_text("#!/bin/sh\n")
-            bin_path.chmod(0o755)
+            for path in (bin_path, bin_path.with_name("parallel_defs")):
+                path.write_text("#!/bin/sh\n")
+                path.chmod(0o755)
             body = Path(temp) / "body.md"
             body.write_text("desc\n")
 

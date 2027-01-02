@@ -2,6 +2,7 @@
 """Stop tidy computability from spreading into public statements (tracked by #862).
 
 Usage: python3 scripts/check_tidy_surface.py [--update [--allow-increase]] [--no-build-check]
+                                             [--modules-file FILE]
 
 Tidy computability (`ComputableTidily…`, `ComputesTidily…`, `IsTidy…`) is a proof device: it may
 appear anywhere inside proofs, never in a public statement. A public declaration of the
@@ -19,7 +20,8 @@ statement come back later. Allowlisted modules in `scripts/tidy_allowlist.txt` t
 have any public tidy statements also fail in check mode until removed from the allowlist.
 `--update` rewrites the baseline with the current counts; it refuses
 to raise an entry unless `--allow-increase` is given, for instance when a module that has tidy
-statements is moved.
+statements is moved. `--modules-file` checks only the modules listed in FILE, one per line, and the
+entries whose source file is gone.
 
 Declarations written in source come from the `.ilean` files and statements from the `.olean`
 files, read by `scripts/lean_outputs.py` and `scripts/LeanOutputs.lean`. The check needs the
@@ -178,19 +180,31 @@ def main(argv: list[str] | None = None) -> int:
                         help="with --update, allow raising entries and adding modules")
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
+    parser.add_argument("--modules-file", type=Path,
+                        help="check only the modules listed in this file")
     parser.add_argument("--allowlist", type=Path, default=ALLOWLIST)
     parser.add_argument("--baseline", type=Path, default=BASELINE)
     args = parser.parse_args(argv)
     if args.allow_increase and not args.update:
         parser.error("--allow-increase needs --update")
+    if args.update and args.modules_file:
+        parser.error("--update needs the whole library, not --modules-file")
+    modules = args.modules_file.read_text().split() if args.modules_file else None
+    checked = None if modules is None else {_module_path(module) for module in modules}
     lo.check_outputs(lo.DEFAULT_BUILD_DIR, args.no_build_check, roots=LIBRARY_ROOTS)
-    lib = lo.Library(lo.DEFAULT_BUILD_DIR, roots=LIBRARY_ROOTS, exported_only=True)
+    lib = lo.Library(lo.DEFAULT_BUILD_DIR, roots=LIBRARY_ROOTS, exported_only=True,
+                     modules=modules)
     allowlist = load_allowlist(args.allowlist)
     all_found = tidy_statements(lib, set())
     found = {path: rows for path, rows in all_found.items() if path not in allowlist}
-    stale_allowlist = sorted(path for path in allowlist if path not in all_found)
+    stale_allowlist = sorted(
+        path for path in allowlist if path not in all_found
+        and (checked is None or path in checked or not (ROOT / path).is_file()))
     counts = {path: len(rows) for path, rows in found.items()}
     baseline = load_baseline(args.baseline) if args.baseline.exists() else {}
+    if checked is not None:
+        baseline = {path: entry for path, entry in baseline.items()
+                    if path in checked or not (ROOT / path).is_file()}
     over, under = compare(counts, baseline)
     summary = f"{sum(counts.values())} public tidy statement(s) in {len(counts)} module(s)"
     if args.update:

@@ -166,3 +166,9 @@ name = "security_premises"
 srcDir = "scripts"
 root = "SecurityPremises"
 allowNonModules = true
+
+[[lean_exe]]
+name = "parallel_defs"
+srcDir = "scripts"
+root = "ParallelDefs"
+allowNonModules = true

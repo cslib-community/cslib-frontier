@@ -108,15 +108,6 @@ class ChangedLinesTests(unittest.TestCase):
                               "CslibFrontier/Deleted.lean": [(1, 2)],
                               "CslibFrontier/Old.lean": [(4, 4), (8, 8)]})
 
-    def test_reader_output_ignores_other_lines(self) -> None:
-        # Review 6400055370: an elaboration message from `lean --run` must not break parsing.
-        stdout = ("ParallelDefs.lean:1:0: warning: something new in this toolchain\n"
-                  '{"examined": 0, "modules": 1, "missing": []}\n')
-        done = subprocess.CompletedProcess([], 0, stdout=stdout, stderr="")
-        with mock.patch.object(p.subprocess, "run", return_value=done):
-            self.assertEqual(p.run_reader(pathlib.Path("build"), "env A\n", 120, 4),
-                             [{"examined": 0, "modules": 1, "missing": []}])
-
 
 class SelectionTests(unittest.TestCase):
     def test_tiers(self) -> None:
@@ -332,7 +323,7 @@ class DriverTests(unittest.TestCase):
             code, out = self.run_main("--github")
         self.assertEqual(code, 0)
         self.assertEqual(reader.call_args.args[1].splitlines(), ["lines CslibFrontier.New *"])
-        self.assertEqual(reader.call_args.args[2:], (120, 4))
+        self.assertEqual(reader.call_args.args[2:], (120, 4, self.root))
         self.assertIn("1 candidate(s) among the 3 examined declarations.", out)
         self.assertIn("::notice file=CslibFrontier/MCSP/Magnification.lean,line=86,", out)
         self.assertIn("`Cslib.MCSP.MCSPAt` is `Cslib.GapMCSP.yesSet`", self.summary.read_text())
@@ -360,6 +351,32 @@ class DriverTests(unittest.TestCase):
         copied = artifact_copy.read_text()
         self.assertIn("Duplicate-statement notice skipped: the tool failed (reader crashed)", copied)
         self.assertNotIn("::notice", copied)
+
+    def test_index_is_written_for_all_modules_and_used_by_later_runs(self) -> None:
+        (self.build / "CslibFrontier").mkdir(parents=True)
+        (self.build / "CslibFrontier/New.olean").write_text("")
+        rows = [{"examined": 0, "modules": 1, "missing": []}]
+        index = p.index_path(self.root, 120)
+        with mock.patch.object(p, "run_reader", side_effect=lambda *_: index.touch()) as reader:
+            with mock.patch.object(p, "outputs_current", return_value=False), \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                p.main(["--write-index"], root=self.root, build_dir=self.build)
+            reader.assert_not_called()
+            code, out = self.run_main("--write-index")
+        self.assertEqual((code, out), (0, f"{index}\n"))
+        self.assertEqual(reader.call_args.args[1].splitlines(),
+                         [f"save {index}", "env CslibFrontier.New"])
+        with mock.patch.object(p, "run_reader", return_value=rows) as reader:
+            self.run_main()
+            self.run_main("--tiers", "50:0.5")
+        self.assertEqual([call.args[1].splitlines() for call in reader.call_args_list],
+                         [[f"index {index}", "lines CslibFrontier.New *"],
+                          ["lines CslibFrontier.New *"]])
+
+    def test_a_failure_to_write_the_index_is_reported(self) -> None:
+        with mock.patch.object(p, "run_reader", side_effect=RuntimeError("boom")), \
+                self.assertRaisesRegex(RuntimeError, "boom"):
+            self.run_main("--write-index")
 
     def test_theorems_mode(self) -> None:
         (self.build / "CslibFrontier").mkdir(parents=True)
@@ -724,8 +741,8 @@ end
                 self.assertNotIn(frozenset((a, b)), self.pairs_all, f"false pair {(a, b)}")
 
     def test_intra_body_collision_preserves_both_subterms(self) -> None:
-        # Both `bothExamined` (pass 1 `bigSubterms`) and `bothUnexamined` (pass 2
-        # `matchingSubterms`) contain BOTH colliding `Nat.succ` chains of size 25.
+        # Both `bothExamined` and `bothUnexamined` contain BOTH colliding `Nat.succ` chains of
+        # size 25.
         for x, y, expected, forbidden in (
             ("newA", "oldA1", self.const_a, self.const_b),
             ("newA", "bothUnexamined", self.const_a, self.const_b),
@@ -1039,6 +1056,8 @@ class CompiledBothFixtureTests(unittest.TestCase):
         root = pathlib.Path(tmp.name)
         cls.build = root / "build"
         cls.build.mkdir()
+        # The reader runs in `root`, where elan looks for the toolchain.
+        shutil.copy(p.ROOT / "lean-toolchain", root)
         (root / "BothA.lean").write_text(
             "def oldVal (n : Nat) : Nat := (n + 1) * (n + 2) + (n + 3) * (n + 4)\n"
             "theorem old_thm (a b : Nat) (h1 : a ≤ b) (h2 : b ≤ a) : a = b := "
@@ -1066,8 +1085,7 @@ class CompiledBothFixtureTests(unittest.TestCase):
                             str(cls.build / f"{mod}.olean"), str(root / f"{mod}.lean")],
                            cwd=p.ROOT, env={**os.environ, "LEAN_PATH": str(cls.build)},
                            check=True, capture_output=True)
-        # An unreadable `env`-only `.olean` proves 0-examined early-exit does not read `env` files.
-        (cls.build / "UnreadableEnv.olean").write_text("not an olean")
+        cls.root = root
 
     def test_both_matches_two_separate_passes(self) -> None:
         defs_rows = p.run_reader(self.build, "env BothA\nlines BothB *\n", 10, 4)
@@ -1075,23 +1093,35 @@ class CompiledBothFixtureTests(unittest.TestCase):
         both_rows = p.run_reader(self.build, "both\nenv BothA\nlines BothB *\n", 10, 4)
         self.assertEqual(both_rows, defs_rows + thms_rows)
 
-    def test_streamed_candidates_match_loading_every_module(self) -> None:
-        # Requesting a line past EOF keeps the same examined declarations but forces the
-        # unfiltered path. BothOther supplies an external import, but no local match.
-        inputs = ("both\nexternal\nenv MissingA\nenv BothA\nlines BothB *\n"
-                  "env BothOther\nenv BothCopy\nlines MissingB *\n")
-        loaded = "".join(f"lines {s[4:].strip()} 99\n" if s.startswith("env ") else s
-                         for s in inputs.splitlines(keepends=True))
-        rows = p.run_reader(self.build, inputs, 10, 4)
-        self.assertEqual(rows, p.run_reader(self.build, loaded, 10, 4))
+    def test_index_stands_in_for_unchanged_modules(self) -> None:
+        index = self.root / "index"
+        env = "env MissingA\nenv BothA\nenv BothB\nenv BothOther\nenv BothCopy\n"
+        p.run_reader(self.build, f"save {index}\n{env}", 10, 4, self.root)
+        inputs = "both\nexternal\n" + env.replace("env BothB", "lines BothB *")
+        rows = p.run_reader(self.build, inputs, 10, 4, self.root)
         self.assertEqual([r["b"] for r in rows if "pair" in r], ["oldVal", "nested"])
-        self.assertEqual(rows[-1]["missing"], ["MissingA", "MissingB"])
+        self.assertEqual(rows[-1]["missing"], ["MissingA"])
         self.assertEqual(rows[-1]["theorems"], 3)
         self.assertEqual([t["n"] for r in rows for t in r.get("thms", [])],
                          ["old_thm", "new_thm"])
         # The private third occurrence must still suppress overly common subterms.
-        common = p.run_reader(self.build, inputs.replace("external\n", ""), 10, 2)
+        common = p.run_reader(self.build, inputs.replace("external\n", ""), 10, 2, self.root)
         self.assertFalse([r for r in common if "pair" in r])
+
+        indexed = f"index {index}\n{inputs}"
+        self.assertEqual(p.run_reader(self.build, indexed, 10, 4, self.root), rows)
+        # Without the build outputs of `BothCopy`, only its record can supply the rows, and only
+        # while its source is unchanged.
+        output, source = self.build / "BothCopy.olean", self.root / "BothCopy.lean"
+        data, text = output.read_bytes(), source.read_text()
+        self.addCleanup(output.write_bytes, data)
+        self.addCleanup(source.write_text, text)
+        output.unlink()
+        self.assertEqual(p.run_reader(self.build, indexed, 10, 4, self.root), rows)
+        source.write_text(text + "-- changed\n")
+        stale = p.run_reader(self.build, indexed, 10, 4, self.root)
+        self.assertEqual(stale[-1]["missing"], ["MissingA", "BothCopy"])
+        self.assertEqual([r["b"] for r in stale if "pair" in r], ["oldVal"])
 
     def test_short_alias_does_not_require_a_large_subterm(self) -> None:
         rows = p.run_reader(self.build, "lines BothCopy 2\nenv BothOther\nenv BothA\n", 120, 4)
@@ -1103,17 +1133,11 @@ class CompiledBothFixtureTests(unittest.TestCase):
         rows = p.run_reader(self.build, "env BothA\nlines BothB 3\n", 3, 4)
         self.assertIn(("newId", "oldId"), [(r["a"], r["b"]) for r in rows if "pair" in r])
 
-    def test_lazy_early_exit_skips_env_oleans_and_external_scans(self) -> None:
-        zero_defs = p.run_reader(
-            self.build, "env UnreadableEnv\nenv BothA\nlines BothB 2-2\n", 10, 4
-        )
-        self.assertEqual(zero_defs, [{"examined": 0, "modules": 3, "missing": []}])
-        zero_thms = p.run_reader(
-            self.build, "theorems\nexternal\nenv UnreadableEnv\nenv BothA\nlines BothB 1-1\n",
-            10, 4,
-        )
-        self.assertEqual(zero_thms, [{"examined": 0, "theorems": 0, "modules": 3,
-                                      "external": 0, "missing": []}])
+    def test_dependencies_are_not_read_without_an_examined_theorem(self) -> None:
+        rows = p.run_reader(
+            self.build, "theorems\nexternal\nenv BothA\nlines BothB 1-1\n", 10, 4)
+        self.assertEqual(rows, [{"examined": 0, "theorems": 2, "modules": 2, "external": 0,
+                                 "missing": []}])
 
 
 if __name__ == "__main__":

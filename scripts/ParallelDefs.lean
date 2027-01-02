@@ -9,8 +9,8 @@ import Lean
 /-!
 # Candidate parallel definitions and duplicate statements for `scripts/parallel_defs.py`
 
-Run as `lake env lean --run scripts/ParallelDefs.lean <lib-dir> <min-size> <max-shared>`, with one
-request per line on standard input:
+Run as `lake exe parallel_defs <lib-dir> <min-size> <max-shared>`, with one request per line on
+standard input:
 
 * `env M`: read module `M` from `<lib-dir>` as part of the environment;
 * `lines M a-b,c-d`: read `M`, and examine its declarations whose code (from the line of the
@@ -19,20 +19,25 @@ request per line on standard input:
 * `decl N`: examine the declaration `N`, wherever it is in the environment;
 * `theorems`: compare the statements of theorems instead of the bodies of definitions (see
   "Duplicate statements" below);
-* `both`: run both the definition comparison and the theorem-statement comparison in a single
-  `.olean` load;
+* `both`: run both the definition comparison and the theorem-statement comparison;
 * `external`: with `theorems` or `both`, also compare with the theorems of every module that the
   listed modules import, directly or not, and that is not listed itself: Lean core, Batteries,
-  Mathlib, cslib and the other dependencies, found through `LEAN_PATH`.
+  Mathlib, cslib and the other dependencies, found through `LEAN_PATH`;
+* `save PATH`: instead of comparing, write an index of the listed modules and of every module they
+  import to `PATH`;
+* `index PATH`: take the modules that are not examined from this index, where it is current.
 
 It reads the built `.olean` files (all three parts of a split module) without importing them. The
 environment is every `def`, `abbrev`, `structure`, `class` and `inductive` of the listed modules,
 private ones included; instances, structure projections, deprecated declarations and constants
 that Lean generates are left out. The declarations examined through `lines` are its public ones.
 
-For line requests, the reader first indexes the examined declarations. As it reads each other
-module it keeps possible matches and external import roots, releasing the mappings if neither
-survives. The filters only reject impossible matches; the comparisons below still decide equality.
+Each module is reduced to a `Record` of sizes and 63-bit structural hashes, and the comparisons
+below equate terms whose hashes agree. An index is a compacted region of these records. Its record
+of a listed module is current while the module's source file, found relative to the working
+directory, is unchanged. Its records of imported modules, and its choice of subterms of at least
+`<min-size>` nodes, are not checked: the caller gives an index only to the reader, `<min-size>`,
+toolchain and dependencies that it was written with.
 
 The *body* of a definition is its value, and that of an inductive type is the list of its
 constructors' types, with the type itself replaced by a placeholder. Bodies are anonymized: bound
@@ -139,50 +144,53 @@ unsafe def anon (self : NameSet) (e : Expr) : StateM (Std.HashMap USize Expr) Ex
   modify (·.insert key r)
   return r
 
-/-- Memoized tree-size walk state for `visitSizes`. -/
-private structure VisitState (σ : Type) where
-  memo : Std.HashMap USize Nat := {}
-  acc : σ
+/-- A 63-bit structural hash: `Nat` stores it without allocating. Comparing hashes instead of
+expressions is what lets an index stand in for the build outputs. The 32 bits of `Expr.hash` are
+too few, since distinct subterms of a large library do collide. -/
+abbrev Hash := Nat
 
-/-- Tree size of every node in an anonymized expression, computed once per shared pointer, passing
-each visited subterm and its tree size to `onNode`. -/
-unsafe def visitSizes {σ : Type} (e : Expr) (onNode : Expr → Nat → σ → σ) :
-    StateM (VisitState σ) Nat := do
+/-- The structural hash and tree size of an expression whose binder names and kinds are already
+erased. Each distinct pointer is visited once and passed to `onNode` with its hash and size. -/
+unsafe def visit {σ : Type} (onNode : Expr → Hash → Nat → σ → σ) (e : Expr) :
+    StateM (Std.HashMap USize (Hash × Nat) × σ) (Hash × Nat) := do
   let key := ptrAddrUnsafe e
-  if let some n := (← get).memo[key]? then return n
-  let n ← match e with
-    | .app f a => do pure (1 + (← visitSizes f onNode) + (← visitSizes a onNode))
-    | .lam _ t b _ | .forallE _ t b _ => do
-      pure (1 + (← visitSizes t onNode) + (← visitSizes b onNode))
-    | .letE _ t v b _ => do
-      pure (1 + (← visitSizes t onNode) + (← visitSizes v onNode) + (← visitSizes b onNode))
-    | .proj _ _ b => do pure (1 + (← visitSizes b onNode))
-    | _ => pure 1
-  modify fun s => { memo := s.memo.insert key n, acc := onNode e n s.acc }
-  return n
+  if let some r := (← get).1[key]? then return r
+  let node (tag salt : UInt64) (children : List Expr) := do
+    let mut h := mixHash tag salt
+    let mut size := 1
+    for c in children do
+      let (h', n) ← visit onNode c
+      h := mixHash h h'.toUInt64
+      size := size + n
+    pure ((h >>> 1).toNat, size)
+  let (h, n) ← match e with
+    | .bvar i => node 1 (hash i) []
+    | .fvar f => node 2 (hash f.name) []
+    | .mvar m => node 3 (hash m.name) []
+    | .sort l => node 4 (hash l) []
+    | .const c _ => node 5 (hash c) []
+    | .app f a => node 6 0 [f, a]
+    | .lam _ t b _ => node 7 0 [t, b]
+    | .forallE _ t b _ => node 8 0 [t, b]
+    | .letE _ t v b _ => node 9 0 [t, v, b]
+    | .lit (.natVal k) => node 10 (hash (toString k)) []
+    | .lit l => node 11 (hash l) []
+    | .mdata _ b => node 12 0 [b]
+    | .proj c i b => node 13 (mixHash (hash c) (hash i)) [b]
+  modify fun (memo, acc) => (memo.insert key (h, n), onNode e h n acc)
+  return (h, n)
 
-/-- The size of an anonymized body and its distinct subterms of at least `minSize` nodes, keyed by
-structural `Expr` equality (`BEq Expr`, i.e., `Expr.eqv`, which agrees with `Expr.equal` on outputs
-of `anon`) so that colliding 32-bit `Expr.hash` values stay separate. -/
+/-- The structural hash and tree size of an erased expression. -/
+unsafe def hashSize (e : Expr) : Hash × Nat :=
+  (visit (fun _ _ _ u => u) e).run' ({}, ())
+
+/-- The size of an anonymized body and its distinct subterms of at least `minSize` nodes. -/
 unsafe def bigSubterms (minSize : Nat) (self : NameSet) (body : Expr) :
-    Nat × Std.HashMap Expr Nat :=
+    Nat × Std.HashMap Hash (Nat × Expr) :=
   let (a, _) := (anon self body).run {}
-  let (n, s) := (visitSizes a fun e sz big =>
-    if sz ≥ minSize then big.insert e sz else big).run { acc := ({} : Std.HashMap Expr Nat) }
-  (n, s.acc)
-
-/-- The size of an anonymized body and the distinct `table` slots whose expression occurs as a
-subterm of at least `minSize` nodes, matched by structural `Expr` equality (`BEq Expr`). -/
-unsafe def matchingSubterms (minSize : Nat) (table : Std.HashMap Expr Nat) (self : NameSet)
-    (body : Expr) : Nat × Std.HashSet Nat :=
-  let (a, _) := (anon self body).run {}
-  let (n, s) := (visitSizes a fun e sz hits =>
-    if sz ≥ minSize then
-      match table[e]? with
-      | some slot => hits.insert slot
-      | none => hits
-    else hits).run { acc := ({} : Std.HashSet Nat) }
-  (n, s.acc)
+  let ((_, n), (_, big)) := (visit (fun e h n big =>
+    if n ≥ minSize then big.insert h (n, e) else big) a).run ({}, {})
+  (n, big)
 
 /-- The constant `c` when `e` is, after its leading `fun`s, `c` applied to bound variables. -/
 partial def aliasTarget? : Expr → Option Name
@@ -192,24 +200,67 @@ partial def aliasTarget? : Expr → Option Name
     | .const c _ => if e.getAppArgs.all (·.consumeMData.isBVar) then some c else none
     | _ => none
 
-/-- A declaration of the environment. -/
-structure Decl where
+/-- What the comparison needs of a definition or inductive type: the constants its body uses, the
+size of the anonymized body and the hashes of its large subterms. -/
+structure DefRecord where
   name : Name
-  module : String
   line : Nat
-  priv : Bool
-  examined : Bool
-  self : NameSet
-  body : Expr
-  uses : NameSet
-  size : Nat := 0
+  aliasOf : Option Name
+  uses : Array Name
+  size : Nat
+  terms : Array Hash
   deriving Inhabited
+
+/-- What the comparison needs of a theorem: the size and hash of its statement key, and the hash of
+its type up to binder names and kinds, universe levels and metadata only. -/
+structure ThmRecord where
+  name : Name
+  line : Nat
+  aliasOf : Option Name
+  size : Nat
+  key : Hash
+  exact : Hash
+  deriving Inhabited
+
+/-- What the comparison needs of a module. `source` is the hash of a library module's source file:
+a record stands in for the module while the source is unchanged. -/
+structure Record where
+  source : UInt64 := 0
+  imports : Array Name
+  defs : Array DefRecord := #[]
+  thms : Array ThmRecord
+  deriving Inhabited
+
+/-- Copies of names that do not refer to the mapped file the names come from. -/
+partial def copyName (n : Name) : StateM (Std.HashMap Name Name) Name := do
+  if let some c := (← get)[n]? then return c
+  let c ← match n with
+    | .anonymous => return .anonymous
+    | .str p s => pure (.str (← copyName p) (String.fromUTF8! s.toUTF8))
+    | .num p k => pure (.num (← copyName p) k)
+  modify (·.insert c c)
+  return c
+
+/-- A copy of a record that does not refer to the mapped file it was made from. -/
+def Record.copy (r : Record) : Record := StateT.run' (s := {}) (m := Id) do
+  return { r with
+    imports := ← r.imports.mapM copyName
+    defs := ← r.defs.mapM fun d => return { d with
+      name := ← copyName d.name
+      aliasOf := ← d.aliasOf.mapM copyName
+      uses := ← d.uses.mapM copyName }
+    thms := ← r.thms.mapM fun t => return { t with
+      name := ← copyName t.name, aliasOf := ← t.aliasOf.mapM copyName } }
+
+/-- The records of the library and of everything it imports. -/
+structure Index where
+  library : Std.HashMap Name Record := {}
+  dependencies : Std.HashMap Name Record := {}
 
 /-- Whether one of two declarations is built from the other: one body mentions the other (or a
 constructor or field of it), or one name extends the other. -/
-def related (a b : Decl) : Bool :=
+def related (a b : DefRecord) : Bool :=
   a.name.isPrefixOf b.name || b.name.isPrefixOf a.name ||
-    a.uses.contains b.name || b.uses.contains a.name ||
     a.uses.any (b.name.isPrefixOf ·) || b.uses.any (a.name.isPrefixOf ·)
 
 /-- Parse `a-b,c-d` into line ranges, or `*` into `none` (the whole module). -/
@@ -253,12 +304,14 @@ def nameJson (n : Name) : Json := toJson (privateToUserName n).toString
 
 /-- The requests on standard input. -/
 structure Requests where
-  modules : Array String := #[]
-  lineRequests : Std.HashMap String (Option (Array (Nat × Nat))) := {}
+  modules : Array Name := #[]
+  lineRequests : Std.HashMap Name (Option (Array (Nat × Nat))) := {}
   wanted : NameSet := {}
   theorems : Bool := false
   both : Bool := false
   external : Bool := false
+  index : Option System.FilePath := none
+  save : Option System.FilePath := none
 
 /-- Merge two line-range requests for the same module (`none` means the whole module `*`). -/
 def mergeLineRequest (old new : Option (Array (Nat × Nat))) : Option (Array (Nat × Nat)) :=
@@ -269,16 +322,18 @@ def mergeLineRequest (old new : Option (Array (Nat × Nat))) : Option (Array (Na
 def readRequests : IO Requests := do
   let stdin ← IO.getStdin
   let mut r : Requests := {}
-  let mut seenModules : Std.HashSet String := {}
+  let mut seenModules : NameSet := {}
   repeat
     let line ← stdin.getLine
     if line.isEmpty then break
     match (line.trimAscii.toString.splitOn " ").filter (· ≠ "") with
     | ["env", m] =>
+      let m := m.toName
       unless seenModules.contains m do
         seenModules := seenModules.insert m
         r := { r with modules := r.modules.push m }
     | ["lines", m, spec] =>
+      let m := m.toName
       let modules := if seenModules.contains m then r.modules else r.modules.push m
       seenModules := seenModules.insert m
       let parsed := parseRanges spec
@@ -290,6 +345,8 @@ def readRequests : IO Requests := do
     | ["theorems"] => r := { r with theorems := true }
     | ["both"] => r := { r with both := true }
     | ["external"] => r := { r with external := true }
+    | ["index", path] => r := { r with index := some path }
+    | ["save", path] => r := { r with save := some path }
     | [] => pure ()
     | _ => throw <| IO.userError s!"cannot parse the request {line.trimAscii}"
   return r
@@ -297,49 +354,36 @@ def readRequests : IO Requests := do
 /-- A listed module read from its build outputs: the part holding all its declarations, their
 ranges, and the declarations to leave out. -/
 structure Module where
-  name : String
-  data : ModuleData
+  imports : Array Name
+  constants : Array ConstantInfo
+  byName : Std.HashMap Name ConstantInfo
   ranges : NameMap DeclarationRanges
   skip : NameSet
+  deriving Inhabited
 
-/-- Read the listed modules, and the names of those without build outputs. The mapped regions must
-stay alive while the declarations refer to their expressions, so they are returned too. -/
-unsafe def readModules (libDir : System.FilePath) (modules : Array String) :
-    IO (Array Module × Array String × Array CompactedRegion) := do
-  let mut regions : Array CompactedRegion := #[]
-  let mut missing : Array String := #[]
-  let mut out : Array Module := #[]
-  for mod in modules do
-    let base := (libDir / System.FilePath.mk (mod.replace "." "/")).addExtension "olean"
-    unless ← base.pathExists do
-      missing := missing.push mod
-      continue
-    let split ← (base.addExtension "private").pathExists
-    let server ← (base.addExtension "server").pathExists
-    unless split == server do
-      throw <| IO.userError s!"incomplete split module outputs for {base}"
-    let paths := if split then #[base, base.addExtension "server", base.addExtension "private"]
-      else #[base]
-    let parts ← readModuleDataParts paths
-    regions := regions ++ parts.map (·.2)
-    let some (exportedData, _) := parts[0]? |
-      throw <| IO.userError s!"cannot read {base}"
-    unless exportedData.isModule == split do
-      throw <| IO.userError s!"incomplete split module outputs for {base}"
-    let some (data, _) := parts[if split then 2 else 0]? |
-      throw <| IO.userError s!"cannot read {base}"
-    out := out.push
-      { name := mod, data, ranges := declRanges data.entries, skip := skipped data.entries }
-  return (out, missing, regions)
+/-- The mapped parts of a listed module, or `none` without build outputs. The last part holds all
+its declarations. -/
+unsafe def readParts (libDir : System.FilePath) (mod : Name) :
+    IO (Option (Array (ModuleData × CompactedRegion))) := do
+  let base := modToFilePath libDir mod "olean"
+  unless ← base.pathExists do return none
+  let split ← (base.addExtension "private").pathExists
+  let server ← (base.addExtension "server").pathExists
+  unless split == server do
+    throw <| IO.userError s!"incomplete split module outputs for {base}"
+  let parts ← readModuleDataParts <|
+    if split then #[base, base.addExtension "server", base.addExtension "private"] else #[base]
+  let some (exported, _) := parts[0]? | throw <| IO.userError s!"cannot read {base}"
+  unless exported.isModule == split do
+    throw <| IO.userError s!"incomplete split module outputs for {base}"
+  return some parts
 
-/-- Names of modules in `modules` whose `.olean` file does not exist under `libDir`. -/
-def missingModules (libDir : System.FilePath) (modules : Array String) : IO (Array String) := do
-  let mut missing : Array String := #[]
-  for mod in modules do
-    let base := (libDir / System.FilePath.mk (mod.replace "." "/")).addExtension "olean"
-    unless ← base.pathExists do
-      missing := missing.push mod
-  return missing
+unsafe def Module.ofParts (parts : Array (ModuleData × CompactedRegion)) : Module := Id.run do
+  let some (data, _) := parts.back? | return default
+  return {
+    imports := data.imports.map (·.module), constants := data.constants
+    byName := .ofList (data.constants.toList.map fun c => (c.name, c))
+    ranges := declRanges data.entries, skip := skipped data.entries }
 
 /-- Whether a declaration's code, from its declared name to its end, overlaps the lines requested
 for its module. -/
@@ -351,143 +395,26 @@ def inLines (request : Option (Option (Array (Nat × Nat)))) (range : Option Dec
     rs.any fun (lo, hi) => lo ≤ r.range.endPos.line && r.selectionRange.pos.line ≤ hi
   | _, _ => false
 
-/-- An anonymized subterm of at least `minSize` nodes seen in at least one examined declaration. -/
-private structure SubtermEntry where
-  size : Nat
-  expr : Expr
-  examined : Array Nat := #[]
-  occurrences : Array Nat := #[]
+/-- The body of a definition or inductive type, and the names to replace by a placeholder. -/
+def Module.body? (m : Module) : ConstantInfo → Option (Expr × NameSet)
+  | .defnInfo v => some (v.value, {})
+  | .inductInfo v =>
+    let types := v.ctors.filterMap fun n => (m.byName[n]?).map (·.type)
+    some (mkAppN (.const `_ctors []) types.toArray, v.all.foldl (·.insert ·) {})
+  | _ => none
 
-/-- Collect the eligible definitions and inductives before comparing their bodies. -/
-def collectDefs (req : Requests) (mods : Array Module) : Array Decl := Id.run do
-  let wanted := req.wanted
-  let mut decls : Array Decl := #[]
-  for m in mods do
-    let request := req.lineRequests[m.name]?
-    let mut consts : Std.HashMap Name ConstantInfo := {}
-    for c in m.data.constants do
-      if c matches .ctorInfo _ then consts := consts.insert c.name c
-    for c in m.data.constants do
-      unless c matches .defnInfo _ | .inductInfo _ do continue
-      -- Instances, projections and deprecated declarations, with definitions generated in them.
-      let skipped := m.skip.contains c.name || m.skip.contains c.name.getPrefix
-      if isGenerated c.name || (skipped && !wanted.contains c.name) then continue
-      let (body, self) ← match c with
-        | .defnInfo v => pure (v.value, ({} : NameSet))
-        | .inductInfo v =>
-          let types := v.ctors.filterMap fun n => (consts[n]?).map (·.type)
-          pure (mkAppN (.const `_ctors []) types.toArray, v.all.foldl (·.insert ·) {})
-        | _ => continue
-      let range := m.ranges.find? c.name
-      let priv := isPrivateName c.name
-      let examined := wanted.contains c.name || (inLines request range && !priv)
-      let uses := match c with
-        | .inductInfo v => v.ctors.foldl (init := {}) fun s n =>
-            ((consts[n]?).map (·.type.getUsedConstants) |>.getD #[]).foldl (·.insert ·) s
-        | _ => body.getUsedConstantsAsSet
-      decls := decls.push {
-        name := c.name, module := m.name, priv, examined, self, body, uses
-        line := (range.map (·.selectionRange.pos.line)).getD 0 }
-  return decls
-
-/-- Cheap necessary conditions for a definition to participate in a report. -/
-private structure DefFilter where
-  aliases : NameSet := {}
-  required : Std.HashSet Name := {}
-  acceptAll : Bool := false
-
-private def DefFilter.accepts (f : DefFilter) (d : Decl) : Bool :=
-  f.acceptAll || f.aliases.contains d.name || d.uses.any f.required.contains
-
-/-- Every large common subterm contains a minimal large common subterm. Its constants must
-already occur in the original body, except for the two names introduced by anonymization
-and constructor packing. An empty requirement admits every body. Aliases need no large term. -/
-private unsafe def defFilter (decls : Array Decl) (minSize : Nat) : DefFilter := Id.run do
-  let mut aliases : NameSet := {}
-  let mut required : Std.HashSet Name := {}
-  for d in decls do
-    unless d.examined do continue
-    if let some n := aliasTarget? d.body then aliases := aliases.insert n
-    let (_, big) := bigSubterms minSize d.self d.body
-    for (e, _) in big do
-      if Id.run (e.foldlM (fun found child => pure (found || big.contains child)) false) then
-        continue
-      let names := e.getUsedConstants.filter fun n => n != `_self && n != `_ctors
-      let some first := names[0]? | return { acceptAll := true }
-      -- Any one is necessary; prefer qualified names over common operations such as `Eq`.
-      let key := names.foldl (fun a b => if a.getNumParts < b.getNumParts then b else a) first
-      required := required.insert key
-  return { aliases, required }
-
-unsafe def runDefsOn (candidates : Array Decl) (modCount : Nat) (missing : Array String)
-    (minSize maxShared : Nat) : IO Unit := do
-  let stdout ← IO.getStdout
-  let mut decls := candidates
-  -- The distinct large subterms of the examined bodies, indexed by structural `Expr` equality
-  -- (not `Expr.hash` alone, which is 32-bit in Lean 4 and suffers birthday collisions across a
-  -- large library).
-  let mut table : Std.HashMap Expr Nat := {}
-  let mut entries : Array SubtermEntry := #[]
-  let mut examinedCount := 0
-  let mut index : Std.HashMap Name Nat := {}
-  for i in [0:decls.size] do
-    index := index.insert decls[i]!.name i
-  for i in [0:decls.size] do
-    let d := decls[i]!
-    unless d.examined do continue
-    examinedCount := examinedCount + 1
-    if let some t := (aliasTarget? d.body).bind (index[·]?) then
-      let dt := decls[t]!
-      unless d.name.isPrefixOf dt.name do
-        stdout.putStrLn <| Json.compress <| Json.mkObj [("alias", nameJson d.name),
-          ("am", toJson d.module), ("al", toJson d.line), ("b", nameJson dt.name),
-          ("bm", toJson dt.module), ("bl", toJson dt.line), ("bp", toJson dt.priv)]
-    let (n, big) := bigSubterms minSize d.self d.body
-    decls := decls.set! i { d with size := n }
-    for (e, sz) in big do
-      if let some slot := table[e]? then
-        entries := entries.modify slot fun ent =>
-          { ent with examined := ent.examined.push i, occurrences := ent.occurrences.push i }
-      else
-        let slot := entries.size
-        table := table.insert e slot
-        entries := entries.push
-          { size := sz, expr := e, examined := #[i], occurrences := #[i] }
-  -- Add every non-examined declaration containing one of those subterms (examined declarations are
-  -- already recorded in `occurrences` during the loop above).
-  if !table.isEmpty then
-    for i in [0:decls.size] do
-      let d := decls[i]!
-      if d.examined then continue
-      let (n, hits) := matchingSubterms minSize table d.self d.body
-      decls := decls.set! i { d with size := n }
-      for slot in hits do
-        entries := entries.modify slot fun ent =>
-          { ent with occurrences := ent.occurrences.push i }
-  -- For each pair, the largest subterm shared by few enough declarations.
-  let mut best : Std.HashMap (Nat × Nat) (Nat × Expr) := {}
-  for ent in entries do
-    if ent.occurrences.size < 2 || ent.occurrences.size > maxShared then continue
-    for a in ent.examined do
-      for b in ent.occurrences do
-        if a == b || (decls[b]!.examined && b < a) then continue
-        if related decls[a]! decls[b]! then continue
-        if ent.size > ((best.get? (a, b)).map (·.1)).getD 0 then
-          best := best.insert (a, b) (ent.size, ent.expr)
-  let pairs := best.toArray.qsort fun ((a, b), (s, _)) ((a', b'), (s', _)) =>
-    s > s' || (s == s' && (a < a' || (a == a' && b < b')))
-  for ((a, b), (sz, e)) in pairs do
-    let da := decls[a]!
-    let db := decls[b]!
-    let consts := e.getUsedConstants.filter fun n => n != `_self
-    stdout.putStrLn <| Json.compress <| Json.mkObj [("pair", toJson sz),
-      ("a", nameJson da.name), ("am", toJson da.module), ("al", toJson da.line),
-      ("b", nameJson db.name), ("bm", toJson db.module), ("bl", toJson db.line),
-      ("bp", toJson db.priv), ("bx", toJson db.examined),
-      ("as", toJson da.size), ("bs", toJson db.size),
-      ("c", toJson (consts.map (·.toString)))]
-  stdout.putStrLn <| Json.compress <| Json.mkObj [("examined", toJson examinedCount),
-    ("modules", toJson modCount), ("missing", toJson missing)]
+/-- The eligible definitions and inductive types of a module. -/
+unsafe def defRecords (minSize : Nat) (wanted : NameSet) (m : Module) : Array DefRecord :=
+  m.constants.filterMap fun c => do
+    let (body, self) ← m.body? c
+    -- Instances, projections and deprecated declarations, with definitions generated in them.
+    let skipped := m.skip.contains c.name || m.skip.contains c.name.getPrefix
+    if isGenerated c.name || (skipped && !wanted.contains c.name) then none
+    let (size, big) := bigSubterms minSize self body
+    some {
+      name := c.name, aliasOf := aliasTarget? body, size, terms := big.keysArray
+      line := ((m.ranges.find? c.name).map (·.selectionRange.pos.line)).getD 0
+      uses := body.getUsedConstants.filter (· != `_ctors) }
 
 /-! ### Statement keys -/
 
@@ -628,262 +555,237 @@ partial def normalizeListGetElem (e : Expr) : Expr :=
 unsafe def key (type : Expr) : Expr :=
   (erase true (canonicalBinders (normalizeListGetElem type))).run' {}
 
-/-- `e` with every `optParam` and `autoParam` replaced by its type, dropping the default value as
-`unfold` does. -/
-partial def dropDefaults (e : Expr) : Expr :=
-  e.replace fun e =>
-    if e.isAppOfArity ``optParam 2 || e.isAppOfArity ``autoParam 2 then
-      some (dropDefaults e.appFn!.appArg!)
-    else none
-
-/-- A hash of the constants of a statement, normalizing built-in list lookup, counting `≥`, `>`
-and `≠` as what they unfold to, and leaving out default values: equal for statements with equal
-keys, and cheap to compute. -/
-def fingerprint (type : Expr) : UInt64 :=
-  let raw := type.getUsedConstants
-  let consts :=
-    if raw.any (fun c => c == ``GetElem.getElem || c == ``optParam || c == ``autoParam) then
-      (dropDefaults (normalizeListGetElem type)).getUsedConstants
-    else raw
-  let s : NameSet := consts.foldl (init := {})
-    fun s c =>
-      if c == ``GE.ge then s.insert ``LE.le
-      else if c == ``GT.gt then s.insert ``LT.lt
-      else if c == ``Ne then (s.insert ``Not).insert ``Eq
-      else s.insert c
-  s.foldl (fun h c => mixHash h (hash c)) 7
-
-/-- The tree size of an expression, computed once per shared node. -/
-unsafe def treeSize (e : Expr) : StateM (Std.HashMap USize Nat) Nat := do
-  let key := ptrAddrUnsafe e
-  if let some n := (← get)[key]? then return n
-  let n ← match e with
-    | .app f a => do pure (1 + (← treeSize f) + (← treeSize a))
-    | .lam _ t b _ | .forallE _ t b _ => do pure (1 + (← treeSize t) + (← treeSize b))
-    | .letE _ t v b _ => do pure (1 + (← treeSize t) + (← treeSize v) + (← treeSize b))
-    | .proj _ _ b => do pure (1 + (← treeSize b))
-    | _ => pure 1
-  modify (·.insert key n)
-  return n
-
 end Statement
 
-/-- A theorem of the listed modules. -/
-structure Thm where
+/-- The record of a theorem; `aliasOf` needs its proof, which only the library's theorems have. -/
+unsafe def thmRecord (c : ConstantInfo) (line : Nat) (aliasOf : Option Name) : ThmRecord :=
+  let (key, size) := hashSize (Statement.key c.type)
+  { name := c.name, line, aliasOf, size, key, exact := (hashSize (Statement.exactKey c.type)).1 }
+
+/-- The record of a module of the library, private declarations included. -/
+unsafe def libraryRecord (minSize : Nat) (wanted : NameSet) (source : UInt64) (m : Module) :
+    Record where
+  source
+  imports := m.imports
+  defs := defRecords minSize wanted m
+  thms := m.constants.filterMap fun c => do
+    let .thmInfo v := c | none
+    if isGeneratedTheorem c.name ||
+      (m.skip.contains c.name && !wanted.contains (privateToUserName c.name)) then none
+    some (thmRecord c (((m.ranges.find? c.name).map (·.selectionRange.pos.line)).getD 0)
+      (aliasTarget? v.value))
+
+/-- The record of a module of the library, with the regions of its parts, to which nothing refers
+any more. Not inlined, so that the references to `parts` end before the caller frees the regions. -/
+@[noinline] unsafe def detachedRecord (minSize : Nat) (wanted : NameSet) (source : UInt64)
+    (parts : Array (ModuleData × CompactedRegion)) : Record × Array CompactedRegion :=
+  ((libraryRecord minSize wanted source (.ofParts parts)).copy, parts.map (·.2))
+
+/-- The record of a module that the library imports: its public theorems, which the public part of
+a module exports as axioms. -/
+unsafe def dependencyRecord (data : ModuleData) : Record :=
+  let skip := skipped data.entries
+  { imports := data.imports.map (·.module)
+    thms := data.constants.filterMap fun c =>
+      if (c matches .thmInfo _ | .axiomInfo _) && !isPrivateName c.name &&
+          !isGeneratedTheorem c.name && !skip.contains c.name then
+        some (thmRecord c 0 none)
+      else none }
+
+/-! ### Reading the environment -/
+
+/-- Apply `f` to every element in parallel. -/
+def parallelMap {α β : Type} (xs : Array α) (f : α → IO β) : IO (Array β) := do
+  let tasks ← xs.mapM fun x => IO.asTask (f x)
+  tasks.mapM fun t => do IO.ofExcept (← IO.wait t)
+
+/-- The hash of a library module's source file, or `none` without one. -/
+def sourceHash (mod : Name) : IO (Option UInt64) := do
+  let path := modToFilePath "." mod "lean"
+  if ← path.pathExists then return some (hash (← IO.FS.readBinFile path)) else return none
+
+/-- A listed module. `module` is present when its declarations are examined. -/
+structure Entry where
   name : Name
-  module : String
-  line : Nat
-  examined : Bool
-  type : Expr
-  proof : Expr
-  fingerprint : UInt64
+  record : Record
+  module : Option Module := none
   deriving Inhabited
 
-/-- A theorem of an imported module with the key of a group. -/
-structure External where
-  name : Name
-  module : Name
-  exact : Expr
+/-- The listed modules with their records, taken from the index where that is current and from the
+build outputs otherwise, and the names of the modules that have neither. Only the examined modules
+stay mapped: the library has more files than a process may map by default. -/
+unsafe def readEntries (libDir : System.FilePath) (minSize : Nat) (req : Requests) (index : Index) :
+    IO (Array Entry × Array Name) := do
+  let found ← parallelMap req.modules fun name => do
+    let source ← sourceHash name
+    let examined := !req.wanted.isEmpty || req.lineRequests.contains name
+    if !examined then
+      if let some record := index.library[name]? then
+        if some record.source == source then return some { name, record : Entry }
+    let some parts ← readParts libDir name | return none
+    if examined then
+      let m := .ofParts parts
+      return some {
+        name, record := libraryRecord minSize req.wanted (source.getD 0) m, module := some m }
+    let (record, regions) := detachedRecord minSize req.wanted (source.getD 0) parts
+    for region in regions.reverse do region.free
+    return some { name, record }
+  let missing := (req.modules.zip found).filterMap fun (n, e) => if e.isNone then some n else none
+  return (found.filterMap id, missing)
 
-/-- The module data of an imported module, or `none` when it cannot be found or read. -/
-def readImported (mod : Name) : IO (Option (ModuleData × CompactedRegion)) := do
-  try
-    return some (← readModuleData (← findOLean mod))
-  catch _ =>
-    return none
-
-/-- Read the modules that `roots` import, directly or not, other than those in `listed`, and pass
-each of their public theorems whose fingerprint is in `fingerprints` to `found`, with its module
-and type. Returns the number of modules read and their regions. -/
-unsafe def scanImports (roots : Array Import) (listed : NameSet)
-    (fingerprints : Std.HashSet UInt64) (found : Name → Name → Expr → IO Unit) :
-    IO (Nat × Array CompactedRegion) := do
+/-- The records of the modules that `roots` import, directly or not, other than those in `listed`,
+leaving out those that cannot be found or read. -/
+unsafe def dependencyRecords (index : Index) (roots : Array Name) (listed : NameSet) :
+    IO (Std.HashMap Name Record) := do
   initSearchPath (← findSysroot)
-  let mut queue := roots
+  let mut out : Std.HashMap Name Record := {}
   let mut seen := listed
-  let mut regions : Array CompactedRegion := #[]
-  repeat
-    let some imp := queue.back? | break
-    queue := queue.pop
-    if seen.contains imp.module then continue
-    seen := seen.insert imp.module
-    let some (data, region) ← readImported imp.module | continue
-    regions := regions.push region
-    queue := queue ++ data.imports
-    let skip := skipped data.entries
-    for c in data.constants do
-      -- The public part of a module exports its theorems as axioms.
-      unless c matches .thmInfo _ | .axiomInfo _ do continue
-      if isPrivateName c.name || isGeneratedTheorem c.name || skip.contains c.name then continue
-      if fingerprints.contains (Statement.fingerprint c.type) then
-        found c.name imp.module c.type
-  return (regions.size, regions)
+  let mut next := roots
+  while !next.isEmpty do
+    let mut level := #[]
+    for name in next do
+      unless seen.contains name do
+        seen := seen.insert name
+        level := level.push name
+    let records ← parallelMap level fun name => do
+      if let some r := index.dependencies[name]? then return some r
+      try return some (dependencyRecord (← readModuleData (← findOLean name)).1)
+      catch _ => return none
+    next := #[]
+    for name in level, record? in records do
+      if let some r := record? then
+        out := out.insert name r
+        next := next ++ r.imports
+  return out
 
-/-- Collect the eligible theorems, including private counterparts. -/
-def collectTheorems (req : Requests) (mods : Array Module) : Array Thm := Id.run do
-  let mut thms : Array Thm := #[]
-  for m in mods do
-    let request := req.lineRequests[m.name]?
-    for c in m.data.constants do
-      let .thmInfo v := c | continue
-      let wanted := req.wanted.contains (privateToUserName c.name)
-      if isGeneratedTheorem c.name || (m.skip.contains c.name && !wanted) then continue
-      let range := m.ranges.find? c.name
-      thms := thms.push {
-        name := c.name, module := m.name, examined := wanted || inLines request range
-        line := (range.map (·.selectionRange.pos.line)).getD 0
-        type := v.type, proof := v.value, fingerprint := Statement.fingerprint v.type }
-  return thms
+/-! ### Comparing records -/
 
-/-- Compare the statements that passed the fingerprint filter. Counts cover all eligible
-theorems, including those ruled out while reading their modules. -/
-unsafe def runTheoremsOn (req : Requests) (thms : Array Thm) (thmCount modCount : Nat)
-    (fingerprints : Std.HashSet UInt64) (roots : Array Import) (missing : Array String) :
-    IO Unit := do
-  let stdout ← IO.getStdout
-  let mut groups : Std.HashMap Expr (Array Nat) := {}
-  let mut exact : Std.HashMap Nat Expr := {}
-  for i in [0:thms.size] do
-    let t := thms[i]!
-    let key := Statement.key t.type
-    groups := groups.insert key ((groups.getD key #[]).push i)
-    exact := exact.insert i (Statement.exactKey t.type)
+def printRow (fields : List (String × Json)) : IO Unit := do
+  (← IO.getStdout).putStrLn (Json.mkObj fields).compress
+
+/-- A large subterm of an examined body, and the declarations that contain it. -/
+private structure Shared where
+  size : Nat
+  expr : Expr
+  examined : Array Nat := #[]
+  occurrences : Array Nat := #[]
+
+unsafe def compareDefs (req : Requests) (entries : Array Entry) (missing : Array Name)
+    (minSize maxShared : Nat) : IO Unit := do
+  let decls := entries.flatMap fun e => e.record.defs.map fun d => (e, d)
+  let isExamined := fun (e : Entry) (d : DefRecord) => req.wanted.contains d.name ||
+    (!isPrivateName d.name &&
+      inLines req.lineRequests[e.name]? (e.module.bind (·.ranges.find? d.name)))
+  let examined := decls.map fun (e, d) => isExamined e d
+  let index : Std.HashMap Name Nat := .ofList (decls.mapIdx fun i (_, d) => (d.name, i)).toList
+  let mut shared : Std.HashMap Hash Shared := {}
+  for h : i in [0:decls.size] do
+    let (e, d) := decls[i]
+    unless examined[i]! do continue
+    if let some t := d.aliasOf.bind (index[·]?) then
+      let (et, dt) := decls[t]!
+      unless d.name.isPrefixOf dt.name do
+        printRow [("alias", nameJson d.name), ("am", toJson e.name.toString),
+          ("al", toJson d.line), ("b", nameJson dt.name), ("bm", toJson et.name.toString),
+          ("bl", toJson dt.line), ("bp", toJson (isPrivateName dt.name))]
+    let some (body, self) := e.module.bind fun m => m.byName[d.name]?.bind m.body? | continue
+    for (h, size, expr) in (bigSubterms minSize self body).2 do
+      let s := shared.getD h { size, expr }
+      shared := shared.insert h { s with examined := s.examined.push i }
+  for h : i in [0:decls.size] do
+    for h in decls[i].2.terms do
+      if shared.contains h then
+        shared := shared.modify h fun s => { s with occurrences := s.occurrences.push i }
+  -- For each pair, the largest subterm shared by few enough declarations.
+  let mut best : Std.HashMap (Nat × Nat) (Nat × Expr) := {}
+  for (_, s) in shared do
+    if s.occurrences.size < 2 || s.occurrences.size > maxShared then continue
+    for a in s.examined do
+      for b in s.occurrences do
+        if a == b || (examined[b]! && b < a) then continue
+        if related decls[a]!.2 decls[b]!.2 then continue
+        if s.size > ((best[(a, b)]?).map (·.1)).getD 0 then
+          best := best.insert (a, b) (s.size, s.expr)
+  let pairs := best.toArray.qsort fun ((a, b), (s, _)) ((a', b'), (s', _)) =>
+    s > s' || (s == s' && (a < a' || (a == a' && b < b')))
+  for ((a, b), (size, expr)) in pairs do
+    let (ea, da) := decls[a]!
+    let (eb, db) := decls[b]!
+    let constants := expr.getUsedConstants.filter (· != `_self)
+    printRow [("pair", toJson size), ("a", nameJson da.name), ("am", toJson ea.name.toString),
+      ("al", toJson da.line), ("b", nameJson db.name), ("bm", toJson eb.name.toString),
+      ("bl", toJson db.line), ("bp", toJson (isPrivateName db.name)), ("bx", toJson examined[b]!),
+      ("as", toJson da.size), ("bs", toJson db.size),
+      ("c", toJson (constants.map (·.toString)))]
+  printRow [("examined", toJson (examined.countP id)), ("modules", toJson entries.size),
+    ("missing", toJson (missing.map (·.toString)))]
+
+unsafe def compareTheorems (req : Requests) (index : Index) (entries : Array Entry)
+    (missing : Array Name) : IO Unit := do
+  let thms := entries.flatMap fun e => e.record.thms.map fun t => (e, t)
+  let examined := thms.map fun (e, t) => req.wanted.contains (privateToUserName t.name) ||
+    inLines req.lineRequests[e.name]? (e.module.bind (·.ranges.find? t.name))
   -- Only the groups with an examined theorem are reported.
-  groups := groups.filter fun _ is => is.any (thms[·]!.examined)
-  let found ← IO.mkRef ({} : Std.HashMap Expr (Array External))
+  let mut groups : Std.HashMap Hash (Array Nat) := {}
+  for h : i in [0:thms.size] do
+    if examined[i]! then groups := groups.insert thms[i].2.key #[]
+  for h : i in [0:thms.size] do
+    groups := groups.modify thms[i].2.key (·.push i)
+  let mut external : Std.HashMap Hash (Array (Name × ThmRecord)) := {}
   let mut externalCount := 0
-  let mut externalRegions : Array CompactedRegion := #[]
-  if req.external && !fingerprints.isEmpty then
-    let listed := req.modules.foldl (fun s m => s.insert m.toName) {}
-    let (count, rs) ← scanImports roots listed fingerprints fun name module type => do
-      let key := Statement.key type
-      if groups.contains key then
-        found.modify fun m => m.insert key
-          ((m.getD key #[]).push { name, module, exact := Statement.exactKey type })
-    externalCount := count
-    externalRegions := rs
-  let externals ← found.get
-  let mut rows : Array (Nat × String × Json) := #[]
+  if req.external && !groups.isEmpty then
+    let listed : NameSet := req.modules.foldl (·.insert ·) {}
+    let mut queue := entries.flatMap (·.record.imports)
+    let records ← dependencyRecords index queue listed
+    let mut seen := listed
+    repeat
+      let some name := queue.back? | break
+      queue := queue.pop
+      if seen.contains name then continue
+      seen := seen.insert name
+      let some record := records[name]? | continue
+      externalCount := externalCount + 1
+      queue := queue ++ record.imports
+      for t in record.thms do
+        if groups.contains t.key then
+          external := external.insert t.key ((external.getD t.key #[]).push (name, t))
+  let mut rows : Array (Nat × String × List (String × Json)) := #[]
   for (key, is) in groups do
-    let ext := externals.getD key #[]
+    let ext := external.getD key #[]
     if is.size + ext.size < 2 then continue
-    let exact0 := exact[is[0]!]!
-    let isExact := is.all (exact[·]! == exact0) && ext.all (·.exact == exact0)
-    let size : Nat := (Statement.treeSize key).run' {}
+    let first := thms[is[0]!]!.2
+    let exact := is.all (thms[·]!.2.exact == first.exact) && ext.all (·.2.exact == first.exact)
     let members := is.map fun i =>
-      let t := thms[i]!
-      Json.mkObj [("n", nameJson t.name), ("m", toJson t.module), ("l", toJson t.line),
-        ("p", toJson (isPrivateName t.name)), ("x", toJson t.examined),
-        ("al", match aliasTarget? t.proof with | some a => nameJson a | none => Json.null)]
-    let ext := (ext.extract 0 5).map fun x =>
-      Json.mkObj [("n", nameJson x.name), ("m", toJson x.module.toString)]
-    rows := rows.push (size, (privateToUserName thms[is[0]!]!.name).toString,
-      Json.mkObj [("group", toJson size), ("exact", toJson isExact), ("thms", toJson members),
+      let (e, t) := thms[i]!
+      Json.mkObj [("n", nameJson t.name), ("m", toJson e.name.toString), ("l", toJson t.line),
+        ("p", toJson (isPrivateName t.name)), ("x", toJson examined[i]!),
+        ("al", (t.aliasOf.map nameJson).getD Json.null)]
+    let ext := (ext.extract 0 5).map fun (m, t) =>
+      Json.mkObj [("n", nameJson t.name), ("m", toJson m.toString)]
+    rows := rows.push (first.size, (privateToUserName first.name).toString,
+      [("group", toJson first.size), ("exact", toJson exact), ("thms", toJson members),
         ("ext", toJson ext)])
-  let sorted := rows.qsort fun (s, n, _) (s', n', _) => s > s' || (s == s' && n < n')
-  for (_, _, row) in sorted do
-    stdout.putStrLn row.compress
-  stdout.putStrLn <| Json.compress <| Json.mkObj [("examined", toJson (thms.countP (·.examined))),
-    ("theorems", toJson thmCount), ("modules", toJson modCount),
-    ("external", toJson externalCount), ("missing", toJson missing)]
-  -- Keep the external regions reachable until every expression has been used.
-  if externalRegions.isEmpty then stdout.flush
-
-/-! ### Selecting candidates while reading the comparison environment -/
-
-/-- The eligible declarations of a single module. Its imports can matter even when neither
-comparison has a candidate here. -/
-private structure ModuleCandidates where
-  defs : Array Decl
-  thms : Array Thm
-  imports : Array Import
-
-private def candidates (req : Requests) (m : Module) (defs thms : Bool) : ModuleCandidates :=
-  { defs := if defs then collectDefs req #[m] else #[]
-    thms := if thms then collectTheorems req #[m] else #[]
-    imports := if thms && req.external then m.data.imports else #[] }
-
-/-- Emit the zero-examined stats line for definitions mode. -/
-def emitEmptyDefsStats (stdout : IO.FS.Stream) (modCount : Nat) (missing : Array String) :
-    IO Unit :=
-  stdout.putStrLn <| Json.compress <| Json.mkObj [("examined", toJson (0 : Nat)),
-    ("modules", toJson modCount), ("missing", toJson missing)]
-
-/-- Emit the zero-examined stats line for theorems mode. -/
-def emitEmptyTheoremsStats (stdout : IO.FS.Stream) (modCount : Nat) (missing : Array String) :
-    IO Unit :=
-  stdout.putStrLn <| Json.compress <| Json.mkObj [("examined", toJson (0 : Nat)),
-    ("theorems", toJson (0 : Nat)), ("modules", toJson modCount),
-    ("external", toJson (0 : Nat)), ("missing", toJson missing)]
+  for (_, _, row) in rows.qsort fun (s, n, _) (s', n', _) => s > s' || (s == s' && n < n') do
+    printRow row
+  printRow [("examined", toJson (examined.countP id)), ("theorems", toJson thms.size),
+    ("modules", toJson entries.size), ("external", toJson externalCount),
+    ("missing", toJson (missing.map (·.toString)))]
 
 unsafe def run (libDir : System.FilePath) (minSize maxShared : Nat) : IO Unit := do
   let req ← readRequests
-  let stdout ← IO.getStdout
-  let wantDefs := !req.theorems || req.both
-  let wantThms := req.theorems || req.both
-  -- A named declaration can occur anywhere, so only line requests have env-only modules.
-  let isRequested := fun m => !req.wanted.isEmpty || req.lineRequests.contains m
-  let requested := req.modules.filter isRequested
-  let (loaded, reqMissing, reqRegions) ← readModules libDir requested
-  let blocks := loaded.map fun m => candidates req m wantDefs wantThms
-  let needDefs := wantDefs && (!req.wanted.isEmpty || blocks.any (·.defs.any (·.examined)))
-  let needThms := wantThms && (!req.wanted.isEmpty || blocks.any (·.thms.any (·.examined)))
-  if !needDefs && !needThms then
-    let envMissing ← missingModules libDir (req.modules.filter (!req.lineRequests.contains ·))
-    let missingSet := (reqMissing ++ envMissing).foldl (·.insert ·) ({} : Std.HashSet String)
-    let missing := req.modules.filter (missingSet.contains ·)
-    let modCount := req.modules.size - missing.size
-    if wantDefs then emitEmptyDefsStats stdout modCount missing
-    if wantThms then emitEmptyTheoremsStats stdout modCount missing
+  let index ← match req.index with
+    | some path => pure (← CompactedRegion.read (α := Index) path #[]).1
+    | none => pure {}
+  let (entries, missing) ← readEntries libDir minSize req index
+  if let some path := req.save then
+    let listed : NameSet := req.modules.foldl (·.insert ·) {}
+    let index : Index := {
+      library := .ofList (entries.toList.map fun e => (e.name, e.record))
+      dependencies := ← dependencyRecords index (entries.flatMap (·.record.imports)) listed }
+    let _ ← CompactedRegion.save path `CslibFrontierScripts.ParallelDefs.index index #[] none
     return
-  let hasEnv := requested.size != req.modules.size
-  let keepDef := if needDefs && hasEnv then defFilter (blocks.flatMap (·.defs)) minSize else {}
-  let fingerprints : Std.HashSet UInt64 :=
-    blocks.foldl (fun s b => (b.thms.filter (·.examined)).foldl (·.insert ·.fingerprint) s) {}
-  let mut byName : Std.HashMap String ModuleCandidates := {}
-  for m in loaded, b in blocks do byName := byName.insert m.name b
-  let mut regions := reqRegions
-  let mut missing := #[]
-  let mut defs := #[]
-  let mut thms := #[]
-  let mut thmCount := 0
-  let mut roots := #[]
-  let mut seen : NameSet := req.modules.foldl (fun s m => s.insert m.toName) {}
-  -- `scanImports` pops from the back. Keep only the last occurrence of each external root,
-  -- restoring input order for the reports (including the five external examples).
-  for name in req.modules.reverse do
-    let (block?, regs) ← if isRequested name then pure (byName[name]?, #[]) else do
-      let (mods, _, regs) ← readModules libDir #[name]
-      pure (mods[0]?.map (fun m => candidates req m needDefs needThms), regs)
-    let some block := block? |
-      missing := missing.push name
-      continue
-    let mut keep := false
-    if needThms then
-      thmCount := thmCount + block.thms.size
-      let ts := block.thms.filter fun t => fingerprints.contains t.fingerprint
-      unless ts.isEmpty do
-        thms := thms.push ts
-        keep := true
-      for imp in block.imports.reverse do
-        unless seen.contains imp.module do
-          seen := seen.insert imp.module
-          roots := roots.push imp
-          keep := true
-    if needDefs then
-      let ds := if isRequested name then block.defs else block.defs.filter keepDef.accepts
-      unless ds.isEmpty do
-        defs := defs.push ds
-        keep := true
-    -- Only candidates and new import roots can refer into an env-only module's mappings.
-    if keep then regions := regions ++ regs
-    else for reg in regs.reverse do reg.free
-  missing := missing.reverse
-  let count := req.modules.size - missing.size
-  if wantDefs then runDefsOn defs.reverse.flatten count missing minSize maxShared
-  if wantThms then
-    runTheoremsOn req thms.reverse.flatten thmCount count fingerprints roots.reverse missing
-  if regions.isEmpty then stdout.flush
+  if !req.theorems || req.both then compareDefs req entries missing minSize maxShared
+  if req.theorems || req.both then compareTheorems req index entries missing
 
 end CslibFrontierScripts.ParallelDefs
 

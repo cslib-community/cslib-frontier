@@ -121,7 +121,7 @@ class MainTests(unittest.TestCase):
         self.scan_file.write_text(SAMPLE_OUTPUT + "\n", encoding="utf-8")
         for patcher in (
             mock.patch.object(csp.cer, "touched_modules", return_value={FOO_PATH}),
-            mock.patch.object(sem, "_checker_changed", return_value=False),
+            mock.patch.object(sem, "checker_changed", return_value=False),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -143,6 +143,24 @@ class MainTests(unittest.TestCase):
         self.assertIn("2 semantic notice(s) in 1 changed module(s); advisory", out)
         self.assertIn("1 more notice(s) in untouched modules", out)
         self.assertNotIn("::notice", out)
+
+    def test_scoped_scan_must_cover_the_changed_modules(self) -> None:
+        rows = SAMPLE_OUTPUT.splitlines()
+        scoped = self.tmp / "scoped.jsonl"
+
+        def write(modules: list[str]) -> None:
+            summary = json.loads(rows[-1]) | {"scoped": True, "scope_modules": modules}
+            scoped.write_text("\n".join([*rows[:-1], json.dumps(summary)]), encoding="utf-8")
+
+        write([FOO_PATH.removesuffix(".lean").replace("/", ".")])
+        code, _, err = self.run_main("--advisory", scan_file=scoped)
+        self.assertEqual((code, err), (0, ""))
+        for args in (("--report",), ("--list",), ("--all",)):
+            with self.assertRaisesRegex(SystemExit, "whole-library"):
+                self.run_main(*args, scan_file=scoped)
+        write([])
+        with self.assertRaisesRegex(SystemExit, "omits 1 changed module"):
+            self.run_main("--advisory", scan_file=scoped)
 
     def test_github_flag_and_actions_env_emit_notices(self) -> None:
         code, out, err = self.run_main("--advisory", "--github")
@@ -238,7 +256,7 @@ class MainTests(unittest.TestCase):
         self.assertIn("cannot read scan output", str(raised.exception.code))
 
     def test_checker_changed_scopes_to_every_module(self) -> None:
-        with mock.patch.object(sem, "_checker_changed", return_value=True):
+        with mock.patch.object(sem, "checker_changed", return_value=True):
             code, out, _ = self.run_main("--advisory")
         self.assertEqual(code, 0)
         self.assertIn("every module is reported", out)

@@ -5,6 +5,7 @@ whose statement the library or its dependencies already prove.
 Usage: python3 scripts/parallel_defs.py [--base REF | --decl NAME... | --all]
            [--theorems | --both] [--no-external] [--tiers SIZE:SHARE,...] [--max-shared N]
            [--same-module] [--limit N] [--github] [--summary-file PATH] [--no-build-check]
+       python3 scripts/parallel_defs.py --write-index [--tiers SIZE:SHARE,...]
 
 AGENTS.md asks for reuse of existing definitions rather than parallel notions: the same concept
 defined again for another carrier type, or a copied verifier or game. This tool points authors and
@@ -43,6 +44,11 @@ project declarations at the checked revision, and as notice annotations on exami
 Skipped checks and missing-module coverage are included in the summary. It needs `lake build`
 (the `CslibFrontier` library); CI runs it after the build with `--no-build-check`.
 
+`--write-index` stores what the comparison needs of every library and dependency module in
+`.lake/duplicate-index/`. Later runs take unchanged modules from that index and read only the build
+outputs of the others. The name of the index depends on the reader, the toolchain, the dependency
+pins and the least tier size, so an index written for others is never read.
+
 Duplicate statements (`--theorems`)
 -----------------------------------
 
@@ -69,6 +75,7 @@ description why the copies are needed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -233,15 +240,32 @@ def requests(modules: list[str], changed: dict[str, list[tuple[int, int]] | None
 
 # --- Running the reader and choosing what to report ---------------------------------------------
 
-def run_reader(build_dir: Path, stdin: str, min_size: int, max_shared: int) -> list[dict]:
-    """The reader's JSON rows. Other lines on its standard output, such as an elaboration message
-    about `scripts/ParallelDefs.lean` itself after a toolchain update, are ignored."""
-    out = subprocess.run(["lake", "env", "lean", "--run", str(READER), str(build_dir),
+def index_path(root: Path, min_size: int) -> Path:
+    """The index that this reader, toolchain, dependency pins and least subterm size can use."""
+    digest = hashlib.sha256(str(min_size).encode())
+    for path in (READER, ROOT / "lean-toolchain", ROOT / "lake-manifest.json"):
+        digest.update(path.read_bytes())
+    return root / ".lake/duplicate-index" / digest.hexdigest()[:16]
+
+
+def run_reader(build_dir: Path, stdin: str, min_size: int, max_shared: int,
+               root: Path = ROOT) -> list[dict]:
+    """The reader's JSON rows. An index is checked against the library sources under `root`."""
+    out = subprocess.run(["lake", "--dir", str(ROOT), "exe", "parallel_defs", str(build_dir),
                           str(min_size), str(max_shared)],
-                         cwd=ROOT, input=stdin, capture_output=True, text=True)
+                         cwd=root, input=stdin, capture_output=True, text=True)
     if out.returncode:
         raise RuntimeError(f"scripts/ParallelDefs.lean failed: {out.stderr.strip()[-2000:]}")
-    return [json.loads(line) for line in out.stdout.splitlines() if line.startswith("{")]
+    return [json.loads(line) for line in out.stdout.splitlines()]
+
+
+def write_index(root: Path, build_dir: Path, min_size: int) -> Path:
+    """Index the built library and its dependencies for later runs."""
+    path = index_path(root, min_size)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    run_reader(build_dir, f"save {path}\n" + requests(library_modules(root), {}, []), min_size, 0,
+               root)
+    return path
 
 
 def parse_tiers(spec: str) -> list[tuple[int, float]]:
@@ -452,7 +476,10 @@ def run(args: argparse.Namespace, root: Path, build_dir: Path) -> int:
     tiers = parse_tiers(args.tiers)
     min_size = min(size for size, _ in tiers)
     stdin = requests(modules, changed, args.decl, args.theorems, not args.no_external, both=both)
-    rows = run_reader(build_dir, stdin, min_size, args.max_shared)
+    index = index_path(root, min_size)
+    if index.is_file():
+        stdin = f"index {index}\n" + stdin
+    rows = run_reader(build_dir, stdin, min_size, args.max_shared, root)
 
     if both:
         defs_stats = next((r for r in rows if "examined" in r and "theorems" not in r), None)
@@ -508,7 +535,14 @@ def main(argv: list[str] | None = None, root: Path = ROOT, build_dir: Path = BUI
                         help="append the Markdown report (without workflow commands) to PATH")
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
+    parser.add_argument("--write-index", action="store_true",
+                        help="index the built library for later runs instead of comparing")
     args = parser.parse_args(argv)
+    if args.write_index:
+        if not args.no_build_check and not outputs_current():
+            parser.error("the build outputs are stale; run `lake build` first")
+        print(write_index(root, build_dir, min(size for size, _ in parse_tiers(args.tiers))))
+        return 0
     try:
         return run(args, root, build_dir)
     except (Exception, SystemExit) as error:  # advisory: never fail the caller

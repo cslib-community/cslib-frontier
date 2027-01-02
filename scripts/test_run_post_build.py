@@ -395,7 +395,8 @@ class IncrementalAxiomGatingTests(unittest.TestCase):
         self.assertIn("check_axioms", names)
 
         tasks = runner._plan_tasks(
-            selected, root=self.root, tmp_dir=self.tmp_dir, axiom_modules=mods
+            selected, root=self.root, tmp_dir=self.tmp_dir,
+            module_scopes={"check_axioms": mods, "Tidy statement ratchet": ()},
         )
         task_ids = {t.task_id for t in tasks}
         self.assertIn(runner.SECURITY_BUNDLE_KEY, task_ids)
@@ -403,6 +404,23 @@ class IncrementalAxiomGatingTests(unittest.TestCase):
         self.assertIn("--modules-file", ax_task.command)
         mods_file = Path(ax_task.command[ax_task.command.index("--modules-file") + 1])
         self.assertEqual(mods_file.read_text(encoding="utf-8").splitlines(), list(mods))
+        tidy_task = next(t for t in tasks if t.name == "Tidy statement ratchet")
+        mods_file = Path(tidy_task.command[tidy_task.command.index("--modules-file") + 1])
+        self.assertEqual(mods_file.read_text(encoding="utf-8"), "")
+
+    def test_rebuilt_importers_join_the_changed_modules(self) -> None:
+        for name, text in {
+            "Base": "module\n@[expose] public section\n",
+            "Client": "module\npublic import CslibFrontier.Base\n",
+            "Indirect": "module\nimport CslibFrontier.Client\n",
+            "Other": "module\n",
+        }.items():
+            (self.root / f"CslibFrontier/{name}.lean").write_text(text, encoding="utf-8")
+        self.assertEqual(
+            runner.with_rebuilt_importers(self.root, ("CslibFrontier.Base",)),
+            ("CslibFrontier.Base", "CslibFrontier.Client", "CslibFrontier.Indirect"),
+        )
+        self.assertEqual(runner.with_rebuilt_importers(self.root, ()), ())
 
     def test_docs_only_pr_skips_only_check_axioms(self) -> None:
         changed = ("README.md",)
@@ -425,7 +443,7 @@ class IncrementalAxiomGatingTests(unittest.TestCase):
         stdin_lines = (bundle.stdin_text or "").splitlines()
         self.assertIn("scope_mode\t1", stdin_lines)
         self.assertIn("scope\tCslibFrontier.Complexity.Sample", stdin_lines)
-        self.assertEqual(bundle.est_seconds, 220)
+        self.assertEqual(bundle.est_seconds, 130)
 
         non_sem_selected = [item for item in selected if item[0].security_scan_kind != "semantic"]
         non_sem_scoped = runner._plan_tasks(
@@ -437,7 +455,7 @@ class IncrementalAxiomGatingTests(unittest.TestCase):
         non_sem_bundle = next(
             t for t in non_sem_scoped if t.task_id == runner.SECURITY_BUNDLE_KEY
         )
-        self.assertEqual(non_sem_bundle.est_seconds, 150)
+        self.assertEqual(non_sem_bundle.est_seconds, 120)
 
         empty_scope_tasks = runner._plan_tasks(
             selected,
@@ -460,6 +478,7 @@ class IncrementalAxiomGatingTests(unittest.TestCase):
 
         with patch.object(runner.csp, "checker_changed", return_value=False), \
                 patch.object(runner.crw, "checker_changed", return_value=False), \
+                patch.object(runner.ces, "checker_changed", return_value=False), \
                 patch.object(
                     runner.cer,
                     "touched_modules",
@@ -485,6 +504,14 @@ class IncrementalAxiomGatingTests(unittest.TestCase):
             self.assertIsNone(
                 runner.security_scope_for_pr(
                     self.root, "abc1234", ("scripts/reduction_witnesses_baseline.json",)
+                )
+            )
+        with patch.object(runner.csp, "checker_changed", return_value=False), \
+                patch.object(runner.crw, "checker_changed", return_value=False), \
+                patch.object(runner.ces, "checker_changed", return_value=True):
+            self.assertIsNone(
+                runner.security_scope_for_pr(
+                    self.root, "abc1234", ("scripts/check_elaborated_semantics.py",)
                 )
             )
         self.assertIsNone(runner.security_scope_for_pr(self.root, "", ("README.md",)))
@@ -1102,7 +1129,7 @@ class SchedulerTests(unittest.TestCase):
             (runner.Check("independent", (), runner.ALL_EVENTS), ()),
         )
 
-        def plan_ok(_selected, *, root, tmp_dir, use_shared_scans):
+        def plan_ok(_selected, *, tmp_dir, **_):
             shared = tmp_dir / "export.json"
             return [
                 runner._Task(
@@ -1165,7 +1192,7 @@ class SchedulerTests(unittest.TestCase):
         self.assertIn("3 ok, 0 failed.", out.getvalue())
 
         # When the shared producer fails, dependents fail cleanly while independent checks run.
-        def plan_fail(_selected, *, root, tmp_dir, use_shared_scans):
+        def plan_fail(_selected, *, tmp_dir, **_):
             return [
                 runner._Task(
                     task_id=runner.SECURITY_BUNDLE_KEY,

@@ -71,6 +71,26 @@ def discoverFrontierModules (libDir : System.FilePath) : IO (Array Name) := do
     modsRef.modify (·.push (root ++ mod))
   return (← modsRef.get).qsort Name.lt
 
+/-- The imports of `roots` and of every module that they import, directly or not. Reading them from
+the build outputs takes seconds, where importing the library takes minutes. -/
+unsafe def readImports (roots : Array Name) : IO (Array (Name × Array Import)) := do
+  let mut modules := #[]
+  let mut seen : NameSet := {}
+  let mut pending := roots
+  while !pending.isEmpty do
+    let mut tasks := #[]
+    for name in pending do
+      unless seen.contains name do
+        seen := seen.insert name
+        tasks := tasks.push (name, ← IO.asTask do
+          return (← readModuleData (← findOLean name)).1.imports)
+    pending := #[]
+    for (name, task) in tasks do
+      let imports ← IO.ofExcept (← IO.wait task)
+      modules := modules.push (name, imports)
+      pending := pending ++ imports.map (·.module)
+  return modules
+
 /-- Parse optional `--src-dir DIR` CLI arguments. -/
 private def parseArgs (args : List String) : IO System.FilePath := do
   let rec go (srcDir : System.FilePath) : List String → IO System.FilePath
@@ -89,8 +109,4 @@ unsafe def main (args : List String) : IO UInt32 := do
   if mods.isEmpty then
     IO.eprintln s!"error: no Lean modules found under {libDir}"
     return 1
-  let imports := mods.map fun m => ({ module := m } : Import)
-  withImportModules imports {} (trustLevel := 1024) fun env => do
-    let modules := env.header.moduleNames.zip env.header.moduleData
-      |>.map fun (name, data) => (name, data.imports)
-    checkModules modules
+  checkModules (← readImports mods)

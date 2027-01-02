@@ -243,14 +243,15 @@ loaded first and premises are written from that exact environment before context
 using the same inputs as the standalone checks. All listed library modules are read in full,
 including proof-only imports and the private parts of split modules.
 
-**Changed-module scope directives.** In default, `--reductions`, and `--bundle` modes, standard
-input may also include `scope_mode\t1` (enabling scoped mode even when no modules are in scope; any
-other `scope_mode` line is rejected) and zero or more `scope\t<module>` lines. When scoped mode is
-enabled, the full module environment is still loaded, premise scanning restricts to the scoped
-modules, reduction scanning restricts to modules reachable for those modules and active `via`
-requests (emitting `"skipped": true` marker rows for untouched `via` requests whose declarations
-all exist), `--assumptions` and `--semantic` remain whole-library, and scoped summary rows add
-`"scoped": true` and `"scope_modules": [...]`.
+**Changed-module scope directives.** In every mode but `--assumptions`, standard input may also
+include `scope_mode\t1` (enabling scoped mode even when no modules are in scope; any other
+`scope_mode` line is rejected) and zero or more `scope\t<module>` lines. When scoped mode is
+enabled, the full module environment is still loaded, premises and semantic notices restrict to the
+scoped modules (a structure field counts as read if any module reads it, so the modules that import
+a scoped one are still searched for reads), reduction scanning restricts to modules reachable for
+those modules and active `via` requests (emitting `"skipped": true` marker rows for untouched `via`
+requests whose declarations all exist), and scoped summary rows add `"scoped": true` and
+`"scope_modules": [...]`. `--assumptions` covers every listed module.
 
 **Elaborated semantic faithfulness notices.** With `--semantic` (`security_premises <lib-dir>
 --semantic`) or as the fourth output of `--bundle`, for `scripts/check_elaborated_semantics.py`, it
@@ -380,6 +381,10 @@ structure ModuleSpec where
   mod : String
   scan : Bool
 
+/-- The module's `.olean` file. -/
+def ModuleSpec.olean (spec : ModuleSpec) : System.FilePath :=
+  (spec.dir / System.FilePath.mk (spec.mod.replace "." "/")).addExtension "olean"
+
 /-- Detached per-module scan payload kept after unmapping the module's `.olean` regions. -/
 structure ScannedMod where
   name : Name
@@ -388,8 +393,7 @@ structure ScannedMod where
   scopeConsts : Array Name := #[]
 
 /-- Optional changed-module scope filter supplied via `scope_mode\t1` / `scope\t<module>` lines on
-standard input for pull-request bundle scans (`premises` and `reductions` only; `assumptions` and
-`semantic` remain whole-library). -/
+standard input for pull-request scans (`assumptions` remains whole-library). -/
 structure ScopeFilter where
   modules : NameSet := {}
   moduleNames : Array Name := #[]
@@ -996,7 +1000,7 @@ private def collectRequestNames (requests : Array (Array String)) : Std.HashSet 
 /-- Open and validate the `.olean` (and split `.server`/`.private`) parts for `spec`. -/
 private unsafe def readModulePartsFor (spec : ModuleSpec) :
     IO (Option (Array (ModuleData × CompactedRegion))) := do
-  let base := (spec.dir / System.FilePath.mk (spec.mod.replace "." "/")).addExtension "olean"
+  let base := spec.olean
   unless ← base.pathExists do
     return none
   let split ← (base.addExtension "private").pathExists
@@ -2363,8 +2367,9 @@ private unsafe def walkExprReads (selfStruct? : Option Name) (c : ConstantInfo)
   walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
     recMinArgs recArgUsed
 
-/-- Collect structure fields, projections, and kernel field reads for one module before `reg.free`. -/
-private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
+/-- Collect structure fields, projections, and kernel field reads for one module before `reg.free`.
+Without `report`, collect only the field reads. -/
+private unsafe def ingestSemanticModule (spec : ModuleSpec) (report : Bool) (m : Name)
     (data : ModuleData) (parts : Array (ModuleData × CompactedRegion))
     (modSkip : @& Std.HashSet Name) (det : Detacher) (sem : SemanticState) :
     Detacher × SemanticState := Id.run do
@@ -2387,7 +2392,7 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
   let mut modLines : Std.HashMap Name Nat := {}
   -- Detect whether this module declares any structures before building structure/class tables.
   let mut hasStructEntries : Bool := false
-  if spec.scan && inLib then
+  if report && inLib then
     for (part, _) in parts do
       for (ext, es) in part.entries do
         if !es.isEmpty && privateToUserName ext == `Lean.structureExt then
@@ -2507,7 +2512,7 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
       cur := cur.getPrefix
     return none
   -- Walk every constant once:
-  -- (a) Rules 1, 4, 5 intra-module on scanned modules;
+  -- (a) Rules 1, 4, 5 intra-module on reported modules;
   -- (b) Rule 6 kernel read collection (all 3 forms) in a single pointer-DAG pass sharing
   --     `sharedVisited` and `sharedSeenConsts` across the `CompactedRegion`.
   let emptyExpr : Expr := .bvar 0
@@ -2518,8 +2523,8 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
   for c in data.constants do
     let cName := c.name
     let selfStruct? := selfStructOf cName
-    -- Intra-module checks (Rules 1, 4, 5) on scanned modules.
-    if spec.scan then
+    -- Intra-module checks (Rules 1, 4, 5) on reported modules.
+    if report then
       let u := privateToUserName cName
       let isPriv := isPrivateName cName
       let isGen := isGenerated cName || numbered "congr_eq_" (last u)
@@ -2659,11 +2664,16 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
     recArgUsed
   })
 
+/-- The modules that `data` imports, with their names detached. -/
+@[noinline] private unsafe def detachImportsAux (data : ModuleData) :
+    StateM Detacher (Array Name) :=
+  data.imports.mapM (internNameAux ·.module)
+
 /-- Extract all needed detached metadata from `parts`, consuming `parts` by value so every
 `ModuleData` reference into the mapped buffers is dropped before the caller frees the regions. -/
 @[noinline] private unsafe def ingestModuleParts (spec : ModuleSpec) (env : Env) (det : Detacher)
     (sem : SemanticState) (requestNames : @& Std.HashSet Name) (needDocs needSemantic : Bool)
-    (scopeSet : @& NameSet)
+    (scope? : @& Option ScopeFilter)
     (parts : Array (ModuleData × CompactedRegion)) :
     Env × Option ScannedMod × Detacher × SemanticState × Array CompactedRegion := Id.run do
   let mut det : Detacher := { namePool := det.namePool }
@@ -2677,12 +2687,10 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
   env := { env with specsByMod := env.specsByMod.insert m spec }
   let mut imports : Array Name := #[]
   if spec.scan then
-    imports := Array.mkEmpty exportedData.imports.size
-    for imp in exportedData.imports do
-      let (im, det') := (internNameAux imp.module).run det
-      det := det'
-      imports := imports.push im
-  let recordScopeConsts := spec.scan && scopeSet.contains m
+    let (names, det') := (detachImportsAux exportedData).run det
+    det := det'
+    imports := names
+  let recordScopeConsts := spec.scan && scope?.any (·.modules.contains m)
   let mut scopeConsts : Array Name := if recordScopeConsts then Array.mkEmpty data.constants.size else #[]
   let mut inScopeTheorems : Array TheoremVal := #[]
   for c in data.constants do
@@ -2738,7 +2746,8 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
             det := det'
             env := { env with lines := env.lines.insert dn (detachNat r.selectionRange.pos.line) }
   if needSemantic && spec.scan then
-    let (det', sem') := ingestSemanticModule spec m data parts modSkip det sem
+    let report := scope?.all (·.modules.contains m)
+    let (det', sem') := ingestSemanticModule spec report m data parts modSkip det sem
     det := det'
     sem := sem'
   let scannedMod := if spec.scan then
@@ -2747,12 +2756,58 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
     none
   return (env, scannedMod, { namePool := det.namePool }, sem, regs)
 
+/-- Append `v` to `m[k]` in place, preserving linear ownership of the bucket array. -/
+private def pushBucket {α : Type} (m : Std.HashMap Name (Array α)) (k : Name) (v : α) :
+    Std.HashMap Name (Array α) :=
+  m.alter k fun
+    | some arr => some (arr.push v)
+    | none => some #[v]
+
+/-- Direct reverse-import map: each module mapped to the scanned modules that directly import it. -/
+def directImportersOf (mods : Array ScannedMod) : Std.HashMap Name (Array Name) := Id.run do
+  let mut rev : Std.HashMap Name (Array Name) := {}
+  for mod in mods do
+    for imp in mod.imports do
+      rev := pushBucket rev imp mod.name
+  return rev
+
+/-- The scanned modules that import `m`, directly or through other modules, and `m` itself: the
+only modules whose declarations can mention a declaration of `m`. -/
+def importersOf (directImporters : Std.HashMap Name (Array Name)) (m : Name) :
+    Std.HashSet Name := Id.run do
+  let mut found : Std.HashSet Name := ({} : Std.HashSet Name).insert m
+  let mut stack := #[m]
+  while let some cur := stack.back? do
+    stack := stack.pop
+    for n in directImporters.getD cur #[] do
+      unless found.contains n do
+        found := found.insert n
+        stack := stack.push n
+  return found
+
+/-- The scanned modules of `specs` that import a module of `sc`, directly or through other modules,
+and the modules of `sc` themselves. Reads only the import lists of the `.olean`s. -/
+private unsafe def scopeReaders (specs : Array ModuleSpec) (sc : ScopeFilter) : IO NameSet := do
+  let mut mods : Array ScannedMod := #[]
+  for spec in specs do
+    unless spec.scan do continue
+    let path := spec.olean
+    unless ← path.pathExists do continue
+    let (data, reg) ← readModuleData path
+    let (imports, _) := (detachImportsAux data).run {}
+    reg.free
+    mods := mods.push { name := spec.mod.toName, imports, inScopeTheorems := #[] }
+  let directImporters := directImportersOf mods
+  return sc.moduleNames.foldl (init := {}) fun found m =>
+    (importersOf directImporters m).fold (·.insert ·) found
+
 /-- Read the `.olean` parts for every module in `specs`, detaching needed metadata onto the heap
 and immediately releasing each module's `CompactedRegion` mappings so RSS does not accumulate
-across thousands of `.olean.private` files. -/
+across thousands of `.olean.private` files. With `scope?`, the semantic scan skips every module that
+cannot read a declaration of a scoped one. -/
 unsafe def loadSpecs (specs : Array ModuleSpec)
     (requestNames : Std.HashSet Name := {}) (needDocs : Bool := true)
-    (detInit : Detacher := {}) (scopeSet : NameSet := {})
+    (detInit : Detacher := {}) (scope? : Option ScopeFilter := none)
     (needSemantic : Bool := false) (semInit : SemanticState := {}) :
     IO (Env × Array ScannedMod × Detacher × SemanticState × Array (Nat × String)) := do
   let mut missing : Array (Nat × String) := #[]
@@ -2760,12 +2815,14 @@ unsafe def loadSpecs (specs : Array ModuleSpec)
   let mut mods : Array ScannedMod := #[]
   let mut det : Detacher := detInit
   let mut sem : SemanticState := semInit
+  let readers? ← if needSemantic then scope?.mapM (scopeReaders specs) else pure none
   for spec in specs do
     let some parts ← readModulePartsFor spec | do
       missing := missing.push (spec.index, spec.mod)
       continue
     let (env', mod?, det', sem', regs) :=
-      ingestModuleParts spec env det sem requestNames needDocs needSemantic scopeSet parts
+      ingestModuleParts spec env det sem requestNames needDocs
+        (needSemantic && readers?.all (·.contains spec.mod.toName)) scope? parts
     for reg in regs.reverse do
       reg.free
     env := env'
@@ -2829,12 +2886,15 @@ unsafe def load (libDir : System.FilePath) (needDocs : Bool := true)
         Array (Array String) × Option ScopeFilter) := do
   let (specs, requests, scope?) ← readInput libDir
   let reqNames := collectRequestNames requests
-  let scopeSet : NameSet := match scope? with
-    | some sc => sc.modules
-    | none => {}
   let (env, mods, det, sem, missingIndexed) ←
-    loadSpecs specs reqNames needDocs (scopeSet := scopeSet) (needSemantic := needSemantic)
+    loadSpecs specs reqNames needDocs (scope? := scope?) (needSemantic := needSemantic)
   return (env, mods, det, sem, missingIndexed.map (·.2), requests, scope?)
+
+/-- The summary fields that record a changed-module scope. -/
+private def scopeFields (scope? : Option ScopeFilter) : List (String × Json) :=
+  match scope? with
+  | some sc => [("scoped", toJson true), ("scope_modules", toJson sc.rawNames)]
+  | none => []
 
 /-- Write the default security-premises scan rows and summary line to `out`. When `scope?` is
 `some sc`, only theorems of modules in `sc.modules` are scanned (against the same loaded
@@ -2893,9 +2953,7 @@ unsafe def writePremises (out : IO.FS.Stream) (env : Env) (mods : Array ScannedM
           ("m", toJson m.toString), ("l", toJson line), ("h", Json.arr hyps)]
   let summaryFields : List (String × Json) :=
     [("theorems", toJson scanned), ("modules", toJson scannedMods), ("missing", toJson missing)] ++
-      match scope? with
-      | some sc => [("scoped", toJson true), ("scope_modules", toJson sc.rawNames)]
-      | none => []
+      scopeFields scope?
   out.putStrLn <| Json.compress <| Json.mkObj summaryFields
 
 unsafe def run (libDir : System.FilePath) : IO Unit := do
@@ -3283,41 +3341,12 @@ structure RefIndex where
   ownedInMod : Std.HashMap Name (Array (Name × Name)) := {}
   usedBy : Std.HashMap Name (Array (Name × Name)) := {}
 
-/-- Append `v` to `m[k]` in place, preserving linear ownership of the bucket array. -/
-private def pushBucket {α : Type} (m : Std.HashMap Name (Array α)) (k : Name) (v : α) :
-    Std.HashMap Name (Array α) :=
-  m.alter k fun
-    | some arr => some (arr.push v)
-    | none => some #[v]
-
 /-- Append `v` to `m[k]` unless it matches the last element already stored in that bucket. -/
 private def pushPairDedup (m : Std.HashMap Name (Array (Name × Name))) (k : Name)
     (v : Name × Name) : Std.HashMap Name (Array (Name × Name)) :=
   m.alter k fun
     | some arr => some (if arr.back? == some v then arr else arr.push v)
     | none => some #[v]
-
-/-- Direct reverse-import map: each module mapped to the scanned modules that directly import it. -/
-def directImportersOf (mods : Array ScannedMod) : Std.HashMap Name (Array Name) := Id.run do
-  let mut rev : Std.HashMap Name (Array Name) := {}
-  for mod in mods do
-    for imp in mod.imports do
-      rev := pushBucket rev imp mod.name
-  return rev
-
-/-- The scanned modules that import `m`, directly or through other modules, and `m` itself: the
-only modules whose declarations can mention a declaration of `m`. -/
-def importersOf (directImporters : Std.HashMap Name (Array Name)) (m : Name) :
-    Std.HashSet Name := Id.run do
-  let mut found : Std.HashSet Name := ({} : Std.HashSet Name).insert m
-  let mut stack := #[m]
-  while let some cur := stack.back? do
-    stack := stack.pop
-    for n in directImporters.getD cur #[] do
-      unless found.contains n do
-        found := found.insert n
-        stack := stack.push n
-  return found
 
 /-- Build reverse-use and generated-owner indices once across `relevantModules`. Only uses of
 constants in `roots`, generated constants owned by a root, or private declarations of
@@ -3962,10 +3991,7 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array Scanne
       ("skipped", toJson true)]
   let summaryFields : List (String × Json) :=
     [("theorems", toJson scanned), ("modules", toJson scannedModCount),
-     ("missing", toJson missing)] ++
-      match scope? with
-      | some sc => [("scoped", toJson true), ("scope_modules", toJson sc.rawNames)]
-      | none => []
+     ("missing", toJson missing)] ++ scopeFields scope?
   out.putStrLn <| Json.compress <| Json.mkObj summaryFields
 
 /-- The `--reductions` mode (see the module docstring): every reduction that a public theorem
@@ -4255,9 +4281,11 @@ private def resolveFrozenDomainPpt (env : Env) (sem : SemanticState) : Array Sem
   return out
 
 /-- Write all `--semantic` findings (intra-module + post-load cross-module rules) and summary line
-to `out`. -/
+to `out`, for the modules of `scope?` when it is given. -/
 unsafe def writeSemantic (out : IO.FS.Stream) (env : Env) (mods : Array ScannedMod)
-    (missing : Array String) (sem : SemanticState) : IO Unit := do
+    (missing : Array String) (sem : SemanticState) (scope? : Option ScopeFilter := none) :
+    IO Unit := do
+  let mods := mods.filter fun mod => scope?.all (·.modules.contains mod.name)
   let mut hits := sem.hits ++ resolveFrozenDomainPpt env sem
   let scannedMods : Std.HashSet Name := mods.foldl (fun s mod => s.insert mod.name) {}
   -- Rules 2, 3, 7 over public Crypto theorems in `mods`.
@@ -4323,17 +4351,17 @@ unsafe def writeSemantic (out : IO.FS.Stream) (env : Env) (mods : Array ScannedM
       ("l", toJson h.line),
       ("d", toJson h.detail)
     ]
-  out.putStrLn <| Json.compress <| Json.mkObj [
+  out.putStrLn <| Json.compress <| Json.mkObj <| [
     ("theorems", toJson sem.scanned),
     ("modules", toJson mods.size),
     ("missing", toJson missing)
-  ]
+  ] ++ scopeFields scope?
 
 /-- Standalone `--semantic` mode: run all seven elaborated-type semantic faithfulness checks. -/
 unsafe def runSemantic (libDir : System.FilePath) : IO Unit := do
   let stdout ← IO.getStdout
-  let (env, mods, _, sem, missing, _, _) ← load libDir (needDocs := false) (needSemantic := true)
-  writeSemantic stdout env mods missing sem
+  let (env, mods, _, sem, missing, _, scope?) ← load libDir (needDocs := false) (needSemantic := true)
+  writeSemantic stdout env mods missing sem scope?
   stdout.flush
 
 /-- Open `path` for writing, pass its stream to `action`, and flush before closing. -/
@@ -4347,8 +4375,7 @@ private def writeToPath (path : String) (action : IO.FS.Stream → IO Unit) : IO
 assumptions, reductions, and semantic notices have non-`"-"` output paths. Scanned library modules
 are loaded before context modules when premises are requested so `writePremises` sees the exact
 same environment as standalone `run`. When `scope_mode\t1` / `scope\t<module>` lines are supplied
-on stdin, `premises` and `reductions` are scoped to those changed modules while `assumptions` and
-`semantic` stay whole-library. -/
+on stdin, every scan but `assumptions` is scoped to those changed modules. -/
 unsafe def runBundle (libDir : System.FilePath)
     (premisesPath assumptionsPath reductionsPath : String)
     (semanticPath : String := "-") : IO Unit := do
@@ -4359,15 +4386,12 @@ unsafe def runBundle (libDir : System.FilePath)
   unless wantPremises || wantAssumptions || wantReductions || wantSemantic do return
   let (specs, requests, scope?) ← readInput libDir
   let reqNames := if wantReductions then collectRequestNames requests else {}
-  let scopeSet : NameSet := match scope? with
-    | some sc => sc.modules
-    | none => {}
   let skipPremisesScan := match scope? with
     | some sc => sc.modules.isEmpty
     | none => false
   if !wantPremises || skipPremisesScan then
     let (env, mods, det, sem, missingIndexed) ←
-      loadSpecs specs reqNames (needDocs := wantAssumptions) (scopeSet := scopeSet)
+      loadSpecs specs reqNames (needDocs := wantAssumptions) (scope? := scope?)
         (needSemantic := wantSemantic)
     let missing := missingIndexed.map (·.2)
     if wantPremises then
@@ -4379,12 +4403,12 @@ unsafe def runBundle (libDir : System.FilePath)
     if wantReductions then
       writeToPath reductionsPath (writeReductions · env mods missing requests det scope?)
     if wantSemantic then
-      writeToPath semanticPath (writeSemantic · env mods missing sem)
+      writeToPath semanticPath (writeSemantic · env mods missing sem scope?)
   else
     let scanSpecs := specs.filter (·.scan)
     let ctxSpecs := specs.filter (!·.scan)
     let (envScan, mods, detScan, semScan, missingScanIndexed) ←
-      loadSpecs scanSpecs reqNames (needDocs := wantAssumptions) (scopeSet := scopeSet)
+      loadSpecs scanSpecs reqNames (needDocs := wantAssumptions) (scope? := scope?)
         (needSemantic := wantSemantic)
     writeToPath premisesPath (writePremises · envScan mods (missingScanIndexed.map (·.2)) scope?)
     if wantAssumptions || wantReductions || wantSemantic then
@@ -4399,7 +4423,7 @@ unsafe def runBundle (libDir : System.FilePath)
       if wantReductions then
         writeToPath reductionsPath (writeReductions · env mods missing requests detAll scope?)
       if wantSemantic then
-        writeToPath semanticPath (writeSemantic · env mods missing semScan)
+        writeToPath semanticPath (writeSemantic · env mods missing semScan scope?)
 
 end CslibFrontierScripts.SecurityPremises
 

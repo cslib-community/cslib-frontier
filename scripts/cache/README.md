@@ -387,7 +387,9 @@ requests and merge groups) makes those jobs try the handoff first and restore th
 when the handoff installed no build. Jobs without a usable handoff, pushes to `main`, manual runs
 and pull requests from forks keep the default order.
 
-The Guide and daily-lint workflows restore both entries and save neither. The [cold-cache gate](#cold-cache-gate)
+The Guide and daily-lint workflows restore both entries and save neither. The daily-lint workflow
+also saves `duplicate-index-…`, a small summary of every compiled statement and proof, which pull
+requests restore to scan for duplicates (`scripts/parallel_defs.py`). The [cold-cache gate](#cold-cache-gate)
 uses the packages entry to time the wait for publication. `DISABLE_CACHE_RESTORE` disables all of these steps, and
 `CACHE_RECOVERY_GENERATION` is part of both keys.
 

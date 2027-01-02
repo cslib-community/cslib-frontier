@@ -80,7 +80,25 @@ jobs:
       # lean_action_ci.yml, so this build does not pass `--wfail`.
       - name: "lake build"
         id: build
-        run: lake build @cslib-frontier CslibFrontierResults @/security_premises
+        run: lake build @cslib-frontier CslibFrontierResults @/parallel_defs @/security_premises
+      # Pull requests restore this index to scan for duplicates without reading every build output.
+      # It holds a record per module, which a changed source file invalidates, so a day-old index
+      # still covers nearly the whole library.
+      - name: "Write the duplicate-scan index"
+        id: duplicate-index
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python3 -B scripts/parallel_defs.py --write-index --no-build-check
+      - name: "Save the duplicate-scan index"
+        if: steps.duplicate-index.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/duplicate-index
+          key: duplicate-index-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/ParallelDefs.lean', 'lean-toolchain', 'lake-manifest.json') }}-${{ github.run_id }}
       - name: "lake lint"
         run: |
           set -e

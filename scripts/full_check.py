@@ -93,7 +93,8 @@ STEPS = (
          ("python3 -B -m unittest scripts.test_cache_publish.RealLakePublicationTests",)),
     Step("lake build",
          ("lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests "
-          "@/checkInitImports @/check_axioms @/frontier_lint @/security_premises @mathlib/lint-style",)),
+          "@/checkInitImports @/check_axioms @/frontier_lint @/parallel_defs @/security_premises "
+          "@mathlib/lint-style",)),
     Step("lake lint", ("python3 -B scripts/run_linter.py",)),
     Step("Test post-build Python tooling",
          ("command -v lake",
@@ -130,6 +131,8 @@ PREFLIGHT = {
 }
 
 CI_ONLY = {
+    "Restore the duplicate-scan index":
+        "CI cache; only the time of the advisory duplicate scan depends on it",
     "Restore build outputs published by bump/next":
         "pin-changing main PRs/merge groups and the first main push on new pins only; CI cache. "
         "check.sh runs scripts/cache/ensure.sh",
@@ -258,7 +261,7 @@ class AdvisoryStep:
     name: str
     ci_step: str
     commands: tuple[str, ...]
-    requires: str = "source"  # "source", "lean_build", "frontier_lint", or "pr_body"
+    requires: str = "source"  # "source", "pr_body", or a tool in `COMPILED_TOOLS`
     pr_commands: tuple[str, ...] = ()
 
 
@@ -287,13 +290,13 @@ ADVISORY_STEPS = (
         "Parallel-definition notice",
         "Parallel-definition and duplicate-statement notices (advisory)",
         ('python3 -B scripts/parallel_defs.py --base "$BASE" --no-build-check',),
-        requires="lean_build",
+        requires="parallel_defs",
     ),
     AdvisoryStep(
         "Duplicate-statement notice",
         "Parallel-definition and duplicate-statement notices (advisory)",
         ('python3 -B scripts/parallel_defs.py --theorems --base "$BASE" --no-build-check',),
-        requires="lean_build",
+        requires="parallel_defs",
     ),
     AdvisoryStep(
         "Tactic adoption and hygiene notice",
@@ -340,13 +343,21 @@ def _resolve_merge_base(root: Path, base: str) -> str:
     return merged if result.returncode == 0 and merged else base
 
 
-def _has_fresh_frontier_lint(root: Path) -> bool:
-    """Return True when `.lake/build/bin/frontier_lint` exists, is executable, and is not older
-    than `scripts/FrontierLint.lean`, matching `scripts/frontier_lint.py:resolve_binary`."""
-    binary = root / ".lake/build/bin/frontier_lint"
+# Lean tools that advisory steps run over compiled outputs: each tool's source, the library roots
+# whose changed modules must be built, and whether it reads their `.ilean` files.
+COMPILED_TOOLS = {
+    "parallel_defs": ("scripts/ParallelDefs.lean", ("CslibFrontier",), False),
+    "frontier_lint": ("scripts/FrontierLint.lean", ("CslibFrontier", "CslibFrontierTests"), True),
+}
+
+
+def _has_fresh_tool(root: Path, tool: str) -> bool:
+    """Return True when the executable of `tool` exists and is not older than its source, as
+    `scripts/frontier_lint.py:resolve_binary` requires. Running another one would build it."""
+    binary = root / ".lake/build/bin" / tool
     if not (binary.is_file() and os.access(binary, os.X_OK)):
         return False
-    source = root / "scripts/FrontierLint.lean"
+    source = root / COMPILED_TOOLS[tool][0]
     return not source.is_file() or binary.stat().st_mtime_ns >= source.stat().st_mtime_ns
 
 
@@ -397,22 +408,16 @@ def _advisory_skip_reason(
 ) -> str | None:
     if step.requires == "source":
         return None
-    if step.requires == "lean_build":
-        if not (root / ".lake/packages").is_dir() or not (root / ".lake/build/lib/lean").is_dir():
-            return "no .lake/packages or .lake/build/lib/lean; build changed modules first"
-        if fresh_build:
-            return None
-        return _changed_outputs_skip_reason(root, base, ("CslibFrontier",), need_ilean=False)
-    if step.requires == "frontier_lint":
+    if step.requires in COMPILED_TOOLS:
         if not (root / ".lake/build/lib/lean").is_dir():
             return "no .lake/build/lib/lean; build changed modules first"
-        if not _has_fresh_frontier_lint(root):
-            return "no current .lake/build/bin/frontier_lint; run `lake build @/frontier_lint`"
+        if not _has_fresh_tool(root, step.requires):
+            return (f"no current .lake/build/bin/{step.requires}; "
+                    f"run `lake build @/{step.requires}`")
         if fresh_build:
             return None
-        return _changed_outputs_skip_reason(
-            root, base, ("CslibFrontier", "CslibFrontierTests"), need_ilean=True
-        )
+        _, roots, need_ilean = COMPILED_TOOLS[step.requires]
+        return _changed_outputs_skip_reason(root, base, roots, need_ilean=need_ilean)
     if step.requires == "pr_body":
         if pr_body is None and pr_number is None:
             return "pass --pr-body FILE or --pr N"

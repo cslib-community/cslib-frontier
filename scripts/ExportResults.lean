@@ -17,8 +17,8 @@ and declaring registry file/line positions.
 Because `CslibFrontierResults` is built from a Lake `.submodules` glob without a checked-in
 aggregator barrel, this exporter discovers every `.lean` module under `CslibFrontierResults/`
 relative to the workspace root (or `--src-dir DIR`) via `Lean.forEachModuleInDir` (matching
-`Lake.Glob.submodules`) in deterministic sorted order and imports their compiled `.olean`
-outputs directly.
+`Lake.Glob.submodules`) in deterministic sorted order and reads the records from their compiled
+`.olean` outputs, without importing the library that they describe.
 -/
 
 open Lean CslibFrontierResults
@@ -41,17 +41,26 @@ private def parseArgs (args : List String) : IO (Bool × System.FilePath) := do
     | arg :: _ => throw <| IO.userError s!"unknown argument: {arg}"
   go false "." args
 
+/-- Append the records of a registry module after those of the registry modules that it imports, as
+importing it would. -/
+private unsafe def readEntries (mod : Name) : StateT (NameSet × Array Entry) IO Unit := do
+  if (← get).1.contains mod then return
+  modify fun (seen, records) => (seen.insert mod, records)
+  let (data, _) ← readModuleData (← findOLean mod)
+  for imp in data.imports do
+    if imp.module.getRoot == `CslibFrontierResults then readEntries imp.module
+  for (ext, values) in data.entries do
+    if ext == PersistentEnvExtension.name entries then
+      modify fun (seen, records) => (seen, records ++ (unsafeCast values : Array Entry))
+
 unsafe def main (args : List String) : IO Unit := do
   let (pretty, srcDir) ← parseArgs args
   initSearchPath (← findSysroot)
-  enableInitializersExecution
   let resultsDir := srcDir / "CslibFrontierResults"
   let mods ← discoverLeanModules resultsDir
   if mods.isEmpty then
     throw <| IO.userError s!"no Lean modules found under {resultsDir}"
-  let imports := mods.map fun m => ({ module := m } : Import)
-  let env ← importModules imports {} (loadExts := true)
-  let records := entries.getState env
+  let (_, records) ← (mods.forM readEntries).run ({}, #[])
   let payload := Json.mkObj [
     ("schema_version", toJson (1 : Nat)),
     ("results", Json.arr (records.map Entry.json))]

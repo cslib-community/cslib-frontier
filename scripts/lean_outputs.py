@@ -17,6 +17,7 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -237,7 +238,8 @@ def _slim_definition_references(ilean: dict) -> dict:
 
 def iter_ileans(build_dir: Path, glob=None,
                 roots: tuple[str, ...] = ROOTS,
-                *, definitions_only: bool = False):
+                *, definitions_only: bool = False,
+                modules: Sequence[str] | None = None):
     """Stream `(module, ilean_dict)` pairs reachable from `roots` without retaining all dicts.
 
     A long-lived build directory keeps the outputs of modules that were since deleted or moved,
@@ -247,11 +249,12 @@ def iter_ileans(build_dir: Path, glob=None,
     module they import must have one; a missing file means the build is incomplete. The aggregator
     roots themselves are left out. When `definitions_only` is true, each module's `references`
     payload is trimmed to definition entries before yielding to avoid retaining multi-gigabyte
-    usage spans.
+    usage spans. When `modules` is given, exactly those modules are read, without their imports.
     """
     seen: set[str] = set()
     skip_roots = {root for root in roots if root not in GLOB_ROOTS}
-    todo = [(module, None) for module in root_modules(glob, roots)]
+    todo = [(module, None)
+            for module in (root_modules(glob, roots) if modules is None else modules)]
     while todo:
         module, importer = todo.pop()
         if module in seen:
@@ -262,18 +265,20 @@ def iter_ileans(build_dir: Path, glob=None,
             sys.exit(f"{path} is missing ({'imported by ' + importer if importer else 'a root'}); "
                      "run `lake build " + " ".join(roots) + "` first")
         data = json.loads(path.read_text())
-        todo.extend((i[0], module) for i in data["directImports"]
-                    if i[0].split(".")[0] in roots)
+        if modules is None:
+            todo.extend((i[0], module) for i in data["directImports"]
+                        if i[0].split(".")[0] in roots)
         if module not in skip_roots:
             yield module, (_slim_definition_references(data) if definitions_only else data)
 
 
 def load_ileans(build_dir: Path, glob=None,
                 roots: tuple[str, ...] = ROOTS,
-                *, definitions_only: bool = False) -> dict[str, dict]:
-    """The `.ilean` data of the modules the requested `roots` import, by module name."""
+                *, definitions_only: bool = False,
+                modules: Sequence[str] | None = None) -> dict[str, dict]:
+    """The `.ilean` data of `modules`, or of the modules the requested `roots` import, by name."""
     return dict(iter_ileans(build_dir, glob=glob, roots=roots,
-                            definitions_only=definitions_only))
+                            definitions_only=definitions_only, modules=modules))
 
 
 def load_constants(build_dir: Path, modules: list[str],
@@ -319,17 +324,19 @@ class Source:
 
 
 class Library:
-    """Build outputs and sources of `roots`, loaded lazily where possible.
+    """Build outputs and sources of `roots`, or of just `modules`, loaded lazily where possible.
 
     Unless explicitly overridden, `definitions_only` follows `exported_only`.
     """
 
     def __init__(self, build_dir: Path, roots: tuple[str, ...] = ROOTS,
                  exported_only: bool = False,
-                 definitions_only: bool | None = None):
+                 definitions_only: bool | None = None,
+                 modules: Sequence[str] | None = None):
         self.build_dir = build_dir
         self.definitions_only = exported_only if definitions_only is None else definitions_only
-        self.ileans = load_ileans(build_dir, roots=roots, definitions_only=self.definitions_only)
+        self.ileans = load_ileans(build_dir, roots=roots, definitions_only=self.definitions_only,
+                                  modules=modules)
         self.modules = sorted(m for m in self.ileans if m.startswith("CslibFrontier."))
         self.constants, self.duplicate_rows = load_constants(
             build_dir, self.modules, exported_only=exported_only)

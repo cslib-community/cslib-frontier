@@ -867,7 +867,7 @@ jobs:
         if: >-
           github.event_name != 'merge_group' &&
           steps.sig-fastlane-certify.outputs.certified != 'true'
-        run: lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests @/checkInitImports @/check_axioms @/frontier_lint @/security_premises @mathlib/lint-style
+        run: lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests @/checkInitImports @/check_axioms @/frontier_lint @/parallel_defs @/security_premises @mathlib/lint-style
       # A merge group builds the same targets with `--fail-fast`: after the first failed module
       # (an error, or a warning under `--wfail`), Lake lets running jobs finish but schedules no
       # new ones, and the step fails. Any failure ejects the group's entry, so building the rest
@@ -877,27 +877,6 @@ jobs:
         id: build-fail-fast
         if: github.event_name == 'merge_group'
         run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierResults CslibFrontierTests @/checkInitImports @/check_axioms @/frontier_lint @/security_premises @mathlib/lint-style
-      # On pull requests, lint only the affected library modules and their local importing clients
-      # (#5163), falling back to whole-library `lake lint` on deletions/renames, config/linter edits,
-      # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups and pushes
-      # to `main` do not lint: in November 2026 whole-library `lake lint` ran in about 5,000
-      # merge-group jobs, about 90 seconds each, and never failed. The non-local linters (`simpNF`,
-      # `simpComm`) check the combined `CslibFrontier` environment of `main` in the daily
-      # `Daily lint` workflow (daily-lint.yml), which opens an issue on failure. Manual runs of
-      # this workflow still run whole-library `lake lint`.
-      - name: "lake lint (affected modules)"
-        if: github.event_name == 'pull_request'
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-          SIG_FASTLANE_CERTIFIED: ${{ steps.sig-fastlane-certify.outputs.certified }}
-        run: |
-          set -e
-          if [ "$SIG_FASTLANE_CERTIFIED" = "true" ]; then
-            python3 -B scripts/ci/sig_fastlane.py lint --modules-file "$RUNNER_TEMP/sig-modules.txt"
-          else
-            BASE=$(bash scripts/ci/comparison_base.sh)
-            python3 -B scripts/quick_check.py --lint-only --base "$BASE"
-          fi
       - name: "lake lint"
         id: bump-lint
         if: github.event_name == 'workflow_dispatch'
@@ -934,14 +913,26 @@ jobs:
           compression-level: 0
           retention-days: 2
           if-no-files-found: error
+      # The index that the daily workflow (daily-lint.yml) writes on `main` lets the next step read
+      # only what changed since. Without it, that step reads every build output.
+      - name: Restore the duplicate-scan index
+        if: >-
+          github.event_name == 'pull_request' &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/duplicate-index
+          key: duplicate-index-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/ParallelDefs.lean', 'lean-toolchain', 'lake-manifest.json') }}-
       # Advisory only: public definitions that a pull request adds or changes and that share a
       # large anonymized subterm with an existing definition, or only rename one (AGENTS.md, "New
       # statements and definitions"), and theorems it adds or changes whose statement the library
-      # or a dependency already proves (#949). Run right after build and lint, and also upload a
-      # small summary artifact (`lean-advisory-notices`), so reviewers can inspect these notices
-      # before the remaining whole-library post-build checks finish and hand off to
-      # `queue_pr.py --wait`. Candidates also go to the job summary and appear as notices; the step
-      # never fails the job. See scripts/parallel_defs.py.
+      # or a dependency already proves (#949). The advisory steps run right after the build and
+      # upload a small summary artifact (`lean-advisory-notices`), so that reviewers read these
+      # notices first, while the lint and the post-build audits still run. Candidates also go to
+      # the job summary and appear as notices; the step never fails the job. See
+      # scripts/parallel_defs.py.
       - name: "Parallel-definition and duplicate-statement notices (advisory)"
         id: parallel-defs-advisory
         if: github.event_name == 'pull_request'
@@ -967,35 +958,23 @@ jobs:
             fi
             printf '%s\n' "$1"
           }
-          status=0
           fetch_status=0
           BASE=$(bash scripts/ci/comparison_base.sh) || fetch_status=$?
           if [ "$fetch_status" -ne 0 ]; then
             record_incomplete "$(printf '### Parallel-definition and duplicate-statement notices (incomplete)\n\n**Incomplete advisory check:** resolution of comparison base `%s` failed (exit %s); neither duplication scan ran.\n' "$BASE" "$fetch_status")"
             exit "$fetch_status"
           fi
-          if [ "${SIG_FASTLANE_CERTIFIED:-}" = "true" ]; then
-            thms_status=0
-            timeout -k 30 "$SCAN_TIMEOUT_SEC" python3 -B scripts/parallel_defs.py --theorems --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || thms_status=$?
-            if [ "$thms_status" -ne 0 ]; then
-              status=$thms_status
-              if [ "$thms_status" -eq 124 ] || [ "$thms_status" -eq 137 ]; then
-                record_incomplete "$(printf '\n### Parallel-definition and duplicate-statement notices (incomplete)\n\n**Incomplete advisory check:** `parallel_defs.py --theorems` exceeded its %ss time budget (exit %s); duplication scan did not finish.\n' "$SCAN_TIMEOUT_SEC" "$thms_status")"
-              else
-                record_incomplete "$(printf '\n### Parallel-definition and duplicate-statement notices (incomplete)\n\n**Incomplete advisory check:** `parallel_defs.py --theorems` exited with status %s.\n' "$thms_status")"
-              fi
+          # Certified public signatures leave only private theorems to compare.
+          mode=--both
+          if [ "${SIG_FASTLANE_CERTIFIED:-}" = "true" ]; then mode=--theorems; fi
+          status=0
+          timeout -k 30 "$SCAN_TIMEOUT_SEC" python3 -B scripts/parallel_defs.py "$mode" --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || status=$?
+          if [ "$status" -ne 0 ]; then
+            reason="exited with status $status"
+            if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+              reason="exceeded its ${SCAN_TIMEOUT_SEC}s time budget (exit $status)"
             fi
-          else
-            both_status=0
-            timeout -k 30 "$SCAN_TIMEOUT_SEC" python3 -B scripts/parallel_defs.py --both --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || both_status=$?
-            if [ "$both_status" -ne 0 ]; then
-              status=$both_status
-              if [ "$both_status" -eq 124 ] || [ "$both_status" -eq 137 ]; then
-                record_incomplete "$(printf '\n### Parallel-definition and duplicate-statement notices (incomplete)\n\n**Incomplete advisory check:** `parallel_defs.py --both` exceeded its %ss time budget (exit %s); duplication scan did not finish.\n' "$SCAN_TIMEOUT_SEC" "$both_status")"
-              else
-                record_incomplete "$(printf '\n### Parallel-definition and duplicate-statement notices (incomplete)\n\n**Incomplete advisory check:** `parallel_defs.py --both` exited with status %s.\n' "$both_status")"
-              fi
-            fi
+            record_incomplete "$(printf '\n### Parallel-definition and duplicate-statement notices (incomplete)\n\n**Incomplete advisory check:** `parallel_defs.py %s` %s.\n' "$mode" "$reason")"
           fi
           exit "$status"
       - name: "Record interrupted duplication advisory"
@@ -1083,6 +1062,27 @@ jobs:
           path: ${{ runner.temp }}/lean-advisory-notices.md
           if-no-files-found: ignore
           retention-days: 2
+      # On pull requests, lint only the affected library modules and their local importing clients
+      # (#5163), falling back to whole-library `lake lint` on deletions/renames, config/linter edits,
+      # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups and pushes
+      # to `main` do not lint: in November 2026 whole-library `lake lint` ran in about 5,000
+      # merge-group jobs, about 90 seconds each, and never failed. The non-local linters (`simpNF`,
+      # `simpComm`) check the combined `CslibFrontier` environment of `main` in the daily
+      # `Daily lint` workflow (daily-lint.yml), which opens an issue on failure. Manual runs of
+      # this workflow still run whole-library `lake lint`.
+      - name: "lake lint (affected modules)"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+          SIG_FASTLANE_CERTIFIED: ${{ steps.sig-fastlane-certify.outputs.certified }}
+        run: |
+          set -e
+          if [ "$SIG_FASTLANE_CERTIFIED" = "true" ]; then
+            python3 -B scripts/ci/sig_fastlane.py lint --modules-file "$RUNNER_TEMP/sig-modules.txt"
+          else
+            BASE=$(bash scripts/ci/comparison_base.sh)
+            python3 -B scripts/quick_check.py --lint-only --base "$BASE"
+          fi
       # Compiled-fixture unit tests for the post-build Python checkers. `source-checks` already runs
       # every non-Lean unit test on every event; this step runs the Lean-dependent fixture suites on
       # pushes, manual runs, and PR/queue diffs that can affect tooling or build configuration.

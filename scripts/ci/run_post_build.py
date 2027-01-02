@@ -41,15 +41,17 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Sequence, TextIO
+from typing import Mapping, Sequence, TextIO
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import check_elaborated_semantics as ces  # noqa: E402
 import check_encoding_readability as cer  # noqa: E402
 import check_hardness_assumptions as cha  # noqa: E402
+import check_hub_impact as chi  # noqa: E402
 import check_reduction_witnesses as crw  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
@@ -83,6 +85,14 @@ FULL_AXIOM_SCAN_TRIGGERS = frozenset({
     "lean-toolchain",
 })
 FULL_AXIOM_SCAN_PREFIXES = ("CslibFrontier/Tactic/",)
+# Inputs of the tidy ratchet beside the library; changing one means recounting every module.
+FULL_TIDY_SCAN_TRIGGERS = frozenset({
+    "scripts/LeanOutputs.lean",
+    "scripts/check_tidy_surface.py",
+    "scripts/lean_outputs.py",
+    "scripts/tidy_allowlist.txt",
+    "scripts/tidy_surface_baseline.json",
+})
 
 # Conservative pattern for Lean metaprograms, syntax/macro/notation commands, simprocs, and
 # attribute-registered elaborators whose edits can affect axioms in unmodified downstream
@@ -475,6 +485,14 @@ def changed_axiom_modules(changed_files: Sequence[str], root: Path = ROOT) -> tu
     return tuple(sorted(modules))
 
 
+def with_rebuilt_importers(root: Path, modules: Sequence[str]) -> tuple[str, ...]:
+    """`modules` and the library modules whose outputs can change with them, such as an importer
+    whose `@[simps]` statements unfold a changed definition."""
+    graph, _ = chi.build_reverse_graph(root)
+    rebuilt = set(modules).union(*(chi.rebuilt_importers(graph, module) for module in modules))
+    return tuple(sorted(m for m in rebuilt if m.startswith("CslibFrontier.")))
+
+
 def needs_crypto_runners(changed: Sequence[str] | None, root: Path) -> bool:
     """Skip only a known library diff disjoint from the standalone runners' imports."""
     if changed is None or force_full_ci():
@@ -548,13 +566,13 @@ def build_outputs_current(targets: tuple[str, ...], root: Path = ROOT) -> bool:
 def security_scope_for_pr(
     root: Path, base: str, changed: Sequence[str] | None,
 ) -> tuple[str, ...] | None:
-    """Return the changed `CslibFrontier.*` modules to scope PR `premises` and `reductions`
-    bundle scans, or `None` to fall back (fail closed) to a whole-library scan whenever the
+    """Return the changed `CslibFrontier.*` modules to scope the PR bundle scans other than
+    `assumptions`, or `None` to fall back (fail closed) to a whole-library scan whenever the
     change touches a checker/baseline or comparison-base resolution fails."""
     if changed is None or not base:
         return None
     try:
-        if csp.checker_changed(root, base) or crw.checker_changed(root, base):
+        if any(check.checker_changed(root, base) for check in (csp, crw, ces)):
             return None
         touched = cer.touched_modules(root, base)
     except (SystemExit, OSError, subprocess.CalledProcessError):
@@ -574,18 +592,15 @@ def _plan_tasks(
     root: Path,
     tmp_dir: Path,
     use_shared_scans: bool = True,
-    axiom_modules: Sequence[str] | None = None,
+    module_scopes: Mapping[str, Sequence[str]] | None = None,
     security_scope_modules: Sequence[str] | None = None,
 ) -> list[_Task]:
-    """Build the DAG of optional shared producers and individual checks."""
+    """Build the DAG of optional shared producers and individual checks. `module_scopes` maps the
+    name of a check that takes `--modules-file` to the modules that it is limited to."""
     producers: list[_Task] = []
     scan_paths: dict[int, Path] = {}
     results_export_path: Path | None = None
     results_consumers: set[int] = set()
-    axiom_modules_file: Path | None = None
-    if axiom_modules:
-        axiom_modules_file = tmp_dir / "check_axioms_modules.txt"
-        axiom_modules_file.write_text("\n".join(axiom_modules) + "\n", encoding="utf-8")
 
     if use_shared_scans:
         security_by_kind: dict[str, int] = {}
@@ -635,10 +650,10 @@ def _plan_tasks(
                     )
                 )
                 bundle_args = ["--bundle", premises_arg, assumptions_arg, reductions_arg]
-                bundle_est_seconds = 150 if security_scope_modules is not None else 300
+                bundle_est_seconds = 120 if security_scope_modules is not None else 300
                 if "semantic" in bundled_kinds:
                     bundle_args.append(semantic_arg)
-                    bundle_est_seconds = 220 if security_scope_modules is not None else 360
+                    bundle_est_seconds = 130 if security_scope_modules is not None else 360
                 producers.append(
                     _Task(
                         task_id=SECURITY_BUNDLE_KEY,
@@ -701,8 +716,11 @@ def _plan_tasks(
                 # `results_registry.py --compiled` still runs `LeanOutputs.lean` on registered
                 # modules, just without `ExportResults.lean` and `lake build --no-build`.
                 est = min(est, 20)
-        if check.name == "check_axioms" and axiom_modules_file is not None:
-            cmd.extend(["--modules-file", str(axiom_modules_file)])
+        scope = (module_scopes or {}).get(check.name)
+        if scope is not None:
+            modules_file = tmp_dir / f"modules_{idx}.txt"
+            modules_file.write_text("".join(f"{module}\n" for module in scope), encoding="utf-8")
+            cmd.extend(["--modules-file", str(modules_file)])
             mem = min(mem, 2)
             est = min(est, 15)
         check_tasks.append(
@@ -838,7 +856,7 @@ def run_checks(
     github_actions: bool | None = None,
     check_build: bool = True,
     use_shared_scans: bool = True,
-    axiom_modules: Sequence[str] | None = None,
+    module_scopes: Mapping[str, Sequence[str]] | None = None,
     security_scope_modules: Sequence[str] | None = None,
     out: TextIO = sys.stdout,
     err: TextIO = sys.stderr,
@@ -866,16 +884,14 @@ def run_checks(
 
     with tempfile.TemporaryDirectory(prefix="cslib-post-build-") as tmp_str:
         tmp_dir = Path(tmp_str)
-        plan_kwargs: dict[str, object] = {
-            "root": root,
-            "tmp_dir": tmp_dir,
-            "use_shared_scans": use_shared_scans,
-        }
-        if axiom_modules is not None:
-            plan_kwargs["axiom_modules"] = axiom_modules
-        if security_scope_modules is not None:
-            plan_kwargs["security_scope_modules"] = security_scope_modules
-        tasks = _plan_tasks(selected, **plan_kwargs)
+        tasks = _plan_tasks(
+            selected,
+            root=root,
+            tmp_dir=tmp_dir,
+            use_shared_scans=use_shared_scans,
+            module_scopes=module_scopes,
+            security_scope_modules=security_scope_modules,
+        )
         max_workers = max(1, min(workers if workers is not None else default_workers(), len(tasks)))
         max_lean = max(
             1,
@@ -1144,7 +1160,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--memory-budget-gib must be at least 1")
     resolved_root = args.root.resolve()
     mode = normalize_event(args.event)
-    axiom_modules: tuple[str, ...] | None = None
+    module_scopes: dict[str, tuple[str, ...]] = {}
     security_scope_modules: tuple[str, ...] | None = None
     skip_check_axioms = False
     changed = None
@@ -1154,8 +1170,11 @@ def main(argv: list[str] | None = None) -> int:
         if not needs_full_axiom_scan(changed, root=resolved_root):
             assert changed is not None
             mods = changed_axiom_modules(changed, root=resolved_root)
+            if FULL_TIDY_SCAN_TRIGGERS.isdisjoint(changed):
+                module_scopes["Tidy statement ratchet"] = with_rebuilt_importers(
+                    resolved_root, mods)
             if mods:
-                axiom_modules = mods
+                module_scopes["check_axioms"] = mods
             else:
                 skip_check_axioms = True
                 print(
@@ -1186,7 +1205,7 @@ def main(argv: list[str] | None = None) -> int:
         memory_budget_gib=budget,
         root=resolved_root,
         check_build=not args.no_build_check,
-        axiom_modules=axiom_modules,
+        module_scopes=module_scopes,
         security_scope_modules=security_scope_modules,
     )
 

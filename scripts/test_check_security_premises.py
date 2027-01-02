@@ -1226,8 +1226,8 @@ end Cslib.Crypto.SemFixture
             )
             self.assertEqual(s_only.read_text(encoding="utf-8"), solo_s)
 
-            # Scoped 4-arg bundle (non-empty and empty scope) keeps assumptions and semantic
-            # whole-library and byte-identical while scoping premises and reductions.
+            # Scoped 4-arg bundle (non-empty and empty scope) keeps assumptions whole-library and
+            # byte-identical while scoping the other outputs.
             ps, as_, rs, ss = (
                 root / "ps.jsonl", root / "as.jsonl", root / "rs.jsonl", root / "ss.jsonl"
             )
@@ -1240,7 +1240,9 @@ end Cslib.Crypto.SemFixture
                 capture_output=True, text=True, check=True,
             )
             self.assertEqual(as_.read_text(encoding="utf-8"), solo_a)
-            self.assertEqual(ss.read_text(encoding="utf-8"), solo_s)
+            ss_hits, ss_summary = sem_cli.parse(ss.read_text(encoding="utf-8"))
+            self.assertEqual(ss_hits, sem_cli.parse(solo_s)[0])
+            self.assertEqual(ss_summary.get("scope_modules"), [mod])
             _, ps_summary = c.parse(ps.read_text(encoding="utf-8"))
             self.assertTrue(ps_summary.get("scoped"))
             self.assertEqual(ps_summary.get("scope_modules"), [mod])
@@ -1260,7 +1262,11 @@ end Cslib.Crypto.SemFixture
                 capture_output=True, text=True, check=True,
             )
             self.assertEqual(ae.read_text(encoding="utf-8"), solo_a)
-            self.assertEqual(se.read_text(encoding="utf-8"), solo_s)
+            self.assertEqual(
+                sem_cli.parse(se.read_text(encoding="utf-8")),
+                ([], {"theorems": 0, "modules": 0, "missing": [], "scoped": True,
+                      "scope_modules": []}),
+            )
             pe_hits, pe_summary = c.parse(pe.read_text(encoding="utf-8"))
             self.assertEqual(pe_hits, {})
             self.assertEqual(
@@ -1371,6 +1377,55 @@ end Cslib.Crypto.SemFixture
             self.assertIn("lonely_claim_ideal", by_rule.get("ideal-headline-standin", set()))
             for safe in ("paired_claim_ideal", "eval_helper_ideal", "bridge_of_ideal"):
                 self.assertNotIn(safe, by_rule.get("ideal-headline-standin", set()))
+
+    def test_scoped_semantic_scan_counts_the_reads_of_importing_modules(self) -> None:
+        import check_elaborated_semantics as sem_cli
+
+        record = "CslibFrontier.Algorithms.ScopedRecord"
+        reader = "CslibFrontier.Algorithms.ScopedReader"
+        sources = {
+            record: """module
+@[expose] public section
+structure Cslib.ScopedRecord where
+  used : Nat
+  unused : Nat
+""",
+            reader: f"""module
+public import {record}
+@[expose] public section
+structure Cslib.ScopedReader where
+  own : Nat
+theorem Cslib.ScopedRecord.used_eq (r : Cslib.ScopedRecord) : r.used = r.used := rfl
+""",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            build = root / "build"
+            for mod, text in sources.items():
+                src = root / "src" / c.module_path(mod)
+                olean = (build / c.module_path(mod)).with_suffix(".olean")
+                src.parent.mkdir(parents=True, exist_ok=True)
+                olean.parent.mkdir(parents=True, exist_ok=True)
+                src.write_text(text, encoding="utf-8")
+                subprocess.run(
+                    ["lake", "env", "sh", "-c", 'LEAN_PATH="$0:$LEAN_PATH" exec lean "$@"',
+                     str(build), f"--root={root / 'src'}", "-o", str(olean), str(src)],
+                    cwd=c.ROOT, check=True, capture_output=True, text=True,
+                )
+
+            def unread(*directives: str) -> set[str]:
+                output = subprocess.run(
+                    c.security_premises_command(c.ROOT, str(build), "--semantic"),
+                    cwd=c.ROOT, input="\n".join([*sources, *directives]) + "\n",
+                    capture_output=True, text=True, check=True,
+                ).stdout
+                return {h.name.removeprefix("Cslib.") for h in sem_cli.parse(output)[0]}
+
+            own = {"ScopedReader.own"}
+            unused = {"ScopedRecord.unused"}
+            self.assertEqual(unread(), unused | own)
+            self.assertEqual(unread(f"scope\t{record}"), unused)
+            self.assertEqual(unread(f"scope\t{reader}"), own)
 
 
 class CommittedFilesTests(unittest.TestCase):

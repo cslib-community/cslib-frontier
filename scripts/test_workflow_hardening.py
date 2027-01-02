@@ -729,18 +729,14 @@ class WorkflowHardeningTests(unittest.TestCase):
         self.assertIn("id: parallel-defs-advisory", ci)
         self.assertIn('SCAN_TIMEOUT_SEC="${PARALLEL_DEFS_TIMEOUT_SEC:-480}"', ci)
         self.assertIn(
-            'timeout -k 30 "$SCAN_TIMEOUT_SEC" python3 -B scripts/parallel_defs.py --theorems',
-            ci,
-        )
-        self.assertIn(
-            'timeout -k 30 "$SCAN_TIMEOUT_SEC" python3 -B scripts/parallel_defs.py --both',
+            'timeout -k 30 "$SCAN_TIMEOUT_SEC" python3 -B scripts/parallel_defs.py "$mode"',
             ci,
         )
         self.assertIn(
             "steps.parallel-defs-advisory.outcome == 'failure'",
             ci,
         )
-        self.assertGreaterEqual(ci.count(marker), 4)
+        self.assertGreaterEqual(ci.count(marker), 3)
         if yaml is not None:
             data = yaml.safe_load(ci)
             steps = data["jobs"]["lean-checks"]["steps"]

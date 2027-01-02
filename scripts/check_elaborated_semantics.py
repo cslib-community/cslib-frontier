@@ -334,7 +334,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _checker_changed(root: Path, ref: str) -> bool:
+def checker_changed(root: Path, ref: str) -> bool:
     return csp.checker_changed(root, ref, CHECKER_FILES)
 
 
@@ -349,12 +349,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.scan_output is not None
         else scan(ROOT, lo.DEFAULT_BUILD_DIR)
     )
+    scan_source = str(args.scan_output) if args.scan_output is not None else csp.TOOL
     rules_set = set(args.rules) if args.rules else None
     all_filtered = filter_hits(all_hits, rules=rules_set)
     stdout_json = args.json == "-" or args.summary_json
     in_gha = args.github or (args.advisory and os.environ.get("GITHUB_ACTIONS") == "true")
 
     if args.list is not None:
+        csp.validate_scoped_scan(scan_summary, None, whole_mode=True, source=scan_source)
         chosen = filter_hits(all_filtered, prefix=args.list)
         scope_text = args.list or "all"
         if not csp.emit_json_outputs(
@@ -374,7 +376,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     paths, scope_text = csp.resolve_scoped_paths(
-        args, ROOT, _checker_changed, "elaborated-semantic", stdout_json
+        args, ROOT, checker_changed, "elaborated-semantic", stdout_json
+    )
+    csp.validate_scoped_scan(
+        scan_summary, paths, whole_mode=args.report or paths is None, source=scan_source
     )
     scoped_hits = filter_hits(all_filtered, paths=paths)
     mode_name = "report" if args.report else ("advisory" if args.advisory else "enforce")

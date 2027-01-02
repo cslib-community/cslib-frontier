@@ -190,7 +190,8 @@ class MainTests(unittest.TestCase):
         self.modules = {m: module_fixture(m, m.rsplit(".", 1)[-1])
                         for m in ("CslibFrontier.Classes.A", "CslibFrontier.Machines.Raw")}
 
-    def run_main(self, baseline: dict[str, int] | None, *flags: str) -> tuple[int, str, str]:
+    def run_main(self, baseline: dict[str, int] | None, *flags: str,
+                 modules: list[str] | None = None) -> tuple[int, str, str]:
         if baseline is not None:
             self.baseline.write_text(json.dumps(baseline))
         out, err = io.StringIO(), io.StringIO()
@@ -201,7 +202,7 @@ class MainTests(unittest.TestCase):
                            "--baseline", str(self.baseline), *flags])
         check_mock.assert_called_once_with(lo.DEFAULT_BUILD_DIR, True, roots=("CslibFrontier",))
         lib_mock.assert_called_once_with(lo.DEFAULT_BUILD_DIR, roots=("CslibFrontier",),
-                                         exported_only=True)
+                                         exported_only=True, modules=modules)
         return code, out.getvalue(), err.getvalue()
 
     def test_at_the_baseline_passes(self) -> None:
@@ -235,6 +236,29 @@ class MainTests(unittest.TestCase):
         self.assertIn(c.UPDATE, err)
         self.assertIn("CslibFrontier/Classes/A.lean: 3 (baseline 5)", err)
         self.assertIn("CslibFrontier/Gone.lean: 0 (baseline 1)", err)
+
+    def test_listed_modules_are_checked_alone(self) -> None:
+        listed = self.baseline.with_name("modules.txt")
+        listed.write_text("CslibFrontier.Classes.A\n")
+        flags = ("--modules-file", str(listed))
+        self.allowlist.write_text("")
+        self.modules = {"CslibFrontier.Classes.A": self.modules["CslibFrontier.Classes.A"]}
+        # An entry of another module counts only when its source file is gone.
+        other = c.ROOT / "CslibFrontier/Other.lean"
+        is_file = pathlib.Path.is_file
+        with mock.patch.object(pathlib.Path, "is_file", lambda p: p == other or is_file(p)):
+            baseline = {"CslibFrontier/Classes/A.lean": 3, "CslibFrontier/Other.lean": 4}
+            code, out, err = self.run_main(baseline, *flags, modules=["CslibFrontier.Classes.A"])
+            self.assertEqual(code, 0, err)
+            code, _, err = self.run_main(
+                {**baseline, "CslibFrontier/Classes/A.lean": 2, "CslibFrontier/Gone.lean": 1},
+                *flags, modules=["CslibFrontier.Classes.A"])
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontier/Classes/A.lean: 3 tidy statement(s), baseline 2", err)
+        self.assertIn("CslibFrontier/Gone.lean: 0 (baseline 1)", err)
+        self.assertNotIn("Other", err)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            c.main(["--no-build-check", "--update", *flags])
 
     def test_removed_statement_cannot_come_back(self) -> None:
         # Review 5636914097: removing a tidy statement must not leave reusable allowance.
