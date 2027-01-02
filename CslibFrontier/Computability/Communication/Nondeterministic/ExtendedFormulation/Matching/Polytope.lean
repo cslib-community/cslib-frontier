@@ -34,8 +34,9 @@ Extension Complexity*, J. ACM 64(6):1-19, 2017; `arXiv:1311.2369v4`, Sections 1-
   `δ(U)` and internal edge set `E(U)`.
 * `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.IsMatching`,
   `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.IsPerfectMatching`,
-  `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.incidentVertices`: matchings,
-  perfect matchings, and incident vertex sets `V(M)` in `K_V`.
+  `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.incidentVertices`,
+  `IsMatching.incidentVerticesEquivSigma`: matchings, perfect matchings, incident vertex sets
+  `V(M)`, and the vertex-to-edge-endpoint bijection on `V(M)` in `K_V`.
 * `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.matchingVertex`,
   `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.perfectMatchingPolytope`,
   `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.matchingPolytope`: edge
@@ -419,6 +420,51 @@ theorem IsMatching.card_incidentVertices [DecidableEq V] {M : Finset (CompleteEd
     (hM : IsMatching M) : (incidentVertices M).card = 2 * M.card := by
   rw [incidentVertices, Finset.card_biUnion hM.pairwiseDisjoint_toFinset]
   simp [mul_comm]
+
+/-- For a matching `M`, each incident vertex lies on a unique edge of `M`, yielding a bijection
+between `{v : V // v ∈ incidentVertices M}` and edge-endpoint pairs
+`Σ e : {e // e ∈ M}, {v : V // v ∈ e.val.val}`. -/
+noncomputable def IsMatching.incidentVerticesEquivSigma [DecidableEq V]
+    {M : Finset (CompleteEdge V)} (hM : IsMatching M) :
+    {v : V // v ∈ incidentVertices M} ≃ Σ e : {e // e ∈ M}, {v : V // v ∈ e.val.val} where
+  toFun v :=
+    let hex := mem_incidentVertices_iff.1 v.prop
+    ⟨⟨Classical.choose hex, (Classical.choose_spec hex).1⟩,
+      ⟨v.val, (Classical.choose_spec hex).2⟩⟩
+  invFun p := ⟨p.2.val, mem_incidentVertices_iff.2 ⟨p.1.val, p.1.prop, p.2.prop⟩⟩
+  left_inv _ := rfl
+  right_inv p := by
+    rcases p with ⟨⟨e, he⟩, ⟨v, hv⟩⟩
+    have hex := mem_incidentVertices_iff.1 (mem_incidentVertices_iff.2 ⟨e, he, hv⟩)
+    have heq : Classical.choose hex = e :=
+      hM.eq_of_mem (Classical.choose_spec hex).1 he (Classical.choose_spec hex).2 hv
+    refine Sigma.ext (Subtype.ext heq) ?_
+    dsimp only
+    exact (Subtype.heq_iff_coe_eq fun _ => by rw [heq]).2 rfl
+
+/-- The inverse of `IsMatching.incidentVerticesEquivSigma` projects an edge-endpoint pair to its
+vertex. -/
+@[simp, scoped grind =]
+theorem IsMatching.incidentVerticesEquivSigma_symm_apply_val [DecidableEq V]
+    {M : Finset (CompleteEdge V)} (hM : IsMatching M)
+    (p : Σ e : {e // e ∈ M}, {v : V // v ∈ e.val.val}) :
+    (hM.incidentVerticesEquivSigma.symm p).val = p.2.val := by rfl
+
+/-- `IsMatching.incidentVerticesEquivSigma` preserves the underlying vertex in its second
+component. -/
+@[simp, scoped grind =]
+theorem IsMatching.incidentVerticesEquivSigma_apply_snd_val [DecidableEq V]
+    {M : Finset (CompleteEdge V)} (hM : IsMatching M)
+    (v : {v : V // v ∈ incidentVertices M}) :
+    (hM.incidentVerticesEquivSigma v).2.val = v.val := by rfl
+
+/-- On a vertex `v` lying on `e ∈ M`, `IsMatching.incidentVerticesEquivSigma` returns
+`⟨e, ⟨v, hv⟩⟩`. -/
+theorem IsMatching.incidentVerticesEquivSigma_apply_of_mem [DecidableEq V]
+    {M : Finset (CompleteEdge V)} (hM : IsMatching M)
+    {e : {e // e ∈ M}} {v : V} (hv : v ∈ e.val.val) (hv' : v ∈ incidentVertices M) :
+    hM.incidentVerticesEquivSigma ⟨v, hv'⟩ = ⟨e, ⟨v, hv⟩⟩ := by
+  exact hM.incidentVerticesEquivSigma.eq_symm_apply.1 rfl
 
 /-- Any matching on a finite vertex set `V` satisfies `2 * M.card ≤ |V|`. -/
 theorem IsMatching.two_mul_card_le [Fintype V] {M : Finset (CompleteEdge V)} (hM : IsMatching M) :

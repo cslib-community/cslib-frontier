@@ -344,26 +344,6 @@ private theorem map_mem_compatiblePartitions (σ : Equiv.Perm (Fin P.n))
     ← mapEdges_bipartiteEdges, ← mapEdges_inter, incidentVertices_mapEdges, ← Finset.map_inter,
     (Finset.map_injective σ.toEmbedding).eq_iff, (mapEdges_injective σ).eq_iff] using hT
 
-private noncomputable def matchingSigma {V : Type*} [DecidableEq V]
-    {M : Finset (CompleteEdge V)} {S : Finset V} (hM : IsPerfectMatching M) (hS : Closed M S) :
-    {v : V // v ∈ S} ≃ Σ e : {e // e ∈ M ∩ internalEdges S}, {v : V // v ∈ e.val.val.toFinset} where
-  toFun v :=
-    have hex : ∃ e ∈ M ∩ internalEdges S, v.val ∈ e.val :=
-      let ⟨e, heM, hve⟩ := (isPerfectMatching_iff.1 hM).2 v.val
-      ⟨e, Finset.mem_inter.2 ⟨heM, hS e heM v.val hve v.prop⟩, hve⟩
-    ⟨⟨hex.choose, hex.choose_spec.1⟩, ⟨v.val, Sym2.mem_toFinset.2 hex.choose_spec.2⟩⟩
-  invFun p := ⟨p.2.val, mem_internalEdges_iff.1 (Finset.mem_inter.1 p.1.prop).2 p.2.val
-    (Sym2.mem_toFinset.1 p.2.prop)⟩
-  left_inv _ := rfl
-  right_inv := fun ⟨⟨e, he⟩, ⟨v, hv⟩⟩ => by
-    have hex : ∃ e' ∈ M ∩ internalEdges S, v ∈ e'.val := ⟨e, he, Sym2.mem_toFinset.1 hv⟩
-    have heq : hex.choose = e := hM.isMatching.eq_of_mem
-      (Finset.mem_inter.1 hex.choose_spec.1).1 (Finset.mem_inter.1 he).1
-      hex.choose_spec.2 (Sym2.mem_toFinset.1 hv)
-    refine Sigma.ext (Subtype.ext heq) ?_
-    dsimp only
-    exact (Subtype.heq_iff_coe_eq fun _ => by rw [heq]).2 rfl
-
 private theorem card_inter_internalEdges_eq {V : Type*} [DecidableEq V]
     {M : Finset (CompleteEdge V)} (hM : IsPerfectMatching M) {S₁ S₂ : Finset V}
     (hc : S₁.card = S₂.card) (h1 : Closed M S₁) (h2 : Closed M S₂) :
@@ -378,12 +358,18 @@ private theorem exists_swapBlocks {V : Type*} [DecidableEq V] {M : Finset (Compl
     (h1 : Closed M S₁) (h2 : Closed M S₂) :
     ∃ σ : Equiv.Perm V, (∀ v, σ (σ v) = v) ∧ S₁.map σ.toEmbedding = S₂ ∧
       (∀ v, v ∉ S₁ → v ∉ S₂ → σ v = v) ∧ mapEdges σ M = M := by
+  have c1 := mem_perfectMatchingsOn_iff.1 (inter_internalEdges_mem_perfectMatchingsOn hM h1)
+  have c2 := mem_perfectMatchingsOn_iff.1 (inter_internalEdges_mem_perfectMatchingsOn hM h2)
+  let e1 := (Equiv.subtypeEquivRight fun _ => by rw [c1.2.2]).trans c1.1.incidentVerticesEquivSigma
+  let e2 := (Equiv.subtypeEquivRight fun _ => by rw [c2.2.2]).trans c2.1.incidentVerticesEquivSigma
   let f : {e // e ∈ M ∩ internalEdges S₁} ≃ {e // e ∈ M ∩ internalEdges S₂} :=
     Fintype.equivOfCardEq (by simp [card_inter_internalEdges_eq hM hc h1 h2])
   let φ (e : {e // e ∈ M ∩ internalEdges S₁}) :
-      {v : V // v ∈ e.val.val.toFinset} ≃ {v : V // v ∈ (f e).val.val.toFinset} :=
-    Fintype.equivOfCardEq (by simp)
-  let eV := (matchingSigma hM h1).trans ((Equiv.sigmaCongr f φ).trans (matchingSigma hM h2).symm)
+      {v : V // v ∈ e.val.val} ≃ {v : V // v ∈ (f e).val.val} :=
+    (Equiv.subtypeEquivRight fun _ => Sym2.mem_toFinset.symm).trans <|
+      (Fintype.equivOfCardEq (by simp)).trans <|
+      Equiv.subtypeEquivRight fun _ => Sym2.mem_toFinset
+  let eV := e1.trans ((Equiv.sigmaCongr f φ).trans e2.symm)
   let fwd (v : V) : V :=
     if h₁ : v ∈ S₁ then (eV ⟨v, h₁⟩).val else if h₂ : v ∈ S₂ then (eV.symm ⟨v, h₂⟩).val else v
   have hinv (v : V) : fwd (fwd v) = v := by
@@ -396,11 +382,9 @@ private theorem exists_swapBlocks {V : Type*} [DecidableEq V] {M : Finset (Compl
   have he1 (e₁ : {e // e ∈ M ∩ internalEdges S₁}) : Sym2.map σ e₁.val.val = (f e₁).val.val := by
     have hmem (w : V) (hw : w ∈ e₁.val.val) : σ w ∈ (f e₁).val.val := by
       have hw1 := mem_internalEdges_iff.1 (Finset.mem_inter.1 e₁.prop).2 w hw
-      have hms : matchingSigma hM h1 ⟨w, hw1⟩ = ⟨e₁, ⟨w, Sym2.mem_toFinset.2 hw⟩⟩ :=
-        (Equiv.eq_symm_apply _).1 rfl
-      exact (show σ w = (φ e₁ ⟨w, Sym2.mem_toFinset.2 hw⟩).val by
-        simp only [σ, Equiv.coe_fn_mk, fwd, hw1, ↓reduceDIte, eV, Equiv.trans_apply, hms]
-        rfl) ▸ Sym2.mem_toFinset.1 (φ e₁ ⟨w, Sym2.mem_toFinset.2 hw⟩).prop
+      have hms : e1 ⟨w, hw1⟩ = ⟨e₁, ⟨w, hw⟩⟩ := c1.1.incidentVerticesEquivSigma_apply_of_mem hw _
+      simp only [σ, Equiv.coe_fn_mk, fwd, hw1, ↓reduceDIte, eV, Equiv.trans_apply, hms]
+      exact (c2.1.incidentVerticesEquivSigma_symm_apply_val _).symm ▸ (φ e₁ ⟨w, hw⟩).prop
     rcases e₁ with ⟨e₁, he₁⟩
     induction e₁ using CompleteEdge.ind with
     | h a b hab =>
@@ -422,8 +406,7 @@ private theorem exists_swapBlocks {V : Type*} [DecidableEq V] {M : Finset (Compl
       exact (Subtype.ext (hmap.symm.trans (he1 ⟨_, he1'⟩)) : e = (f ⟨_, he1'⟩).val) ▸
         (Finset.mem_inter.1 (f ⟨_, he1'⟩).prop).1
     · by_cases ha2 : a ∈ S₂
-      · have he2' := Finset.mem_inter.2
-          ⟨he'M, h2 _ he'M a ((mem_mkEdge_iff hab).2 (.inl rfl)) ha2⟩
+      · have he2' := Finset.mem_inter.2 ⟨he'M, h2 _ he'M a ((mem_mkEdge_iff hab).2 (.inl rfl)) ha2⟩
         have h2eq : Sym2.map σ (mkEdge hab).val = (f.symm ⟨mkEdge hab, he2'⟩).val.val := by
           rw [congrArg (fun x => x.val.val) (f.apply_symm_apply ⟨mkEdge hab, he2'⟩).symm,
             ← he1, hσ2]
