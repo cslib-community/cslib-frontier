@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyEdgeLabels
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Parity
 
 /-!
 # Internal auxiliary parity in a copied gadget

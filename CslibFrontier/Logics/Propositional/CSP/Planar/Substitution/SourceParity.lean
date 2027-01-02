@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.MarkerParity
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateColors
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Parity
 import Mathlib.Data.List.OfFn
 
 /-!

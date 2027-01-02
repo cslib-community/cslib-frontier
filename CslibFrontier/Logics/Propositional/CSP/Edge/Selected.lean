@@ -11,6 +11,8 @@ public import CslibFrontier.Logics.Propositional.CSP.Edge.Defects
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Size
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+import Mathlib.Algebra.Group.Action.Defs
 
 /-!
 # Counting true endpoints in edge labelings

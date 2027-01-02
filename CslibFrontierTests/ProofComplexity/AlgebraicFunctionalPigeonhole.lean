@@ -6,6 +6,7 @@ Authors: Vincent Palma, Samuel Schlesinger
 
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!

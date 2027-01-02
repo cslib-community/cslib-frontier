@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 import Mathlib.Data.Fintype.WithTopBot
 import Mathlib.LinearAlgebra.Dimension.OrzechProperty
 import Mathlib.RingTheory.FiniteType

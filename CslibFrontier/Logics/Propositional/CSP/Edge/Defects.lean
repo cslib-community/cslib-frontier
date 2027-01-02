@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence
 public import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Basic
-public import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Operations
+import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
 
 /-!
