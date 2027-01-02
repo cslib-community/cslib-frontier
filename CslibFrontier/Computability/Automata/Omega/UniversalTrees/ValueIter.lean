@@ -191,7 +191,7 @@ private theorem winEven_of_treeProgressMeasure {V : Type*} [Finite V] (G : Parit
   let π := G.playOf (PosStrategy.toHist σ) τ v₀
   have hplay := G.treeProgressMeasure_play_fin hμ hσ_adj hσ_prog hτ hv₀
   let tup (k : ℕ) : Fin h → ℕ := T.leaves[(μ (π k)).val]'(hplay k).1
-  refine G.evenWinsPlay_of_bounded_progStep tup fun k => ?_
+  refine G.evenWinsPlay_of_progStep tup fun k => ?_
   have hs := (hplay k).2
   have hdk : T.decodeVal (μ (π k)) = some (tup k) := decodeVal_of_lt T (hplay k).1
   have hdn : T.decodeVal (μ (π (k + 1))) = some (tup (k + 1)) := decodeVal_of_lt T (hplay (k + 1)).1

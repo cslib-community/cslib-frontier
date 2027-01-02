@@ -36,9 +36,13 @@ register_result "moore-dfa-minimization" where
     Cslib.Automata.DA.FinAcc.isMinimalAutomaton_mooreMinimize_reachableDerivDA
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author automated AI review on PR #24175 (2026-12-29, commit \
-    036c5b07ec89; not human review): verified library-original computable statements, \
-    precomputed quotient tables, Myhill-Nerode minimality, and boundary tests."
+  reviewNote := "Independent non-author automated AI review by cslib-frontier-auto-reviewer[bot] \
+    (not human review): PR #24231 (2026-12-29, commit ac468d513d9c) reviewed the partition-\
+    refinement and stabilization layer (mooreRoundVec_eq_iff, mooreStrictRefinements_le_sub, \
+    mooreRoundVec_stabilizes_at_sub_two); PR #24175 (2026-12-29, commit 036c5b07ec89) reviewed \
+    the precomputed quotient DFA and Myhill-Nerode minimality layer (language_mooreMinimize, \
+    isMinimalAutomaton_mooreMinimize, isMinimalAutomaton_mooreMinimize_reachableDerivDA) and \
+    verified original-formulation scope."
   scope := "Library-original formulation over complete finite deterministic automata \
     M : Cslib.Automata.DA.FinAcc State α with [Fintype State] [DecidableEq State] [FinEnum α] \
     [DecidablePred (· ∈ M.accept)] (requiring no [FinEnum State], so \
@@ -74,9 +78,13 @@ register_result "moore-dfa-distinguishing-words" where
     Cslib.Automata.DA.FinAcc.length_distinguishingWord_le_rounds
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author automated AI review on PR #24175 (2026-12-29, commit \
-    036c5b07ec89; not human review): verified library-original computable statements, \
-    precomputed quotient tables, Myhill-Nerode minimality, and boundary tests."
+  reviewNote := "Independent non-author automated AI review by cslib-frontier-auto-reviewer[bot] \
+    (not human review): PR #24231 (2026-12-29, commit ac468d513d9c) reviewed the shortest \
+    distinguishing-word extractor and its theorems (distinguishingWord_eq_none_iff, \
+    distinguishingWord_spec, distinguishingWord_eq_some_nil_iff, \
+    length_distinguishingWord_le_rounds) and boundary tests; PR #24175 (2026-12-29, commit \
+    036c5b07ec89) reviewed distinguishingWord_eq_none_iff_mooreBlock_eq and verified \
+    original-formulation scope."
   scope := "Library-original computable distinguishingWord extractor for any pair of reachable \
     states p, q of a complete finite DFA M : Cslib.Automata.DA.FinAcc State α with [Fintype State] \
     [DecidableEq State] [FinEnum α] [DecidablePred (· ∈ M.accept)]. Backtracks through \
