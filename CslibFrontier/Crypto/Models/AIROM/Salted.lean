@@ -914,6 +914,28 @@ private example
   rw [hcardR, h2pow] at hbound
   linarith [show (4 : ℝ) * ((1 + 2 : ℕ) : ℝ) / ((2 ^ 10 : ℕ) : ℝ) + 1 / 4 < 1 / 2 by norm_num]
 
+/-- Negative witness for `saltedRoPreimageGame`: even a zero-query constant adversary on
+`K = D = Unit`, `R = BitString 1`, `S = 0` wins with positive probability. -/
+private example :
+    let A : AIROMAdversary (Unit × Unit) (BitString 1) 0 (Unit × BitString 1) Unit :=
+      { preprocess := fun _ _ => false, online := fun _ _ => pure () }
+    A.IsQueryBounded 0 ∧ 0 < (Game.succProbability (saltedRoPreimageGame A) : ℝ) := by
+  refine ⟨AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0, ?_⟩
+  rw [Game.coe_succProbability]
+  unfold saltedRoPreimageGame airomGame saltedRoPreimageExp
+  simp only [uniformOracle, run_bind, run_sample, run_query, run_pure, pure_bind,
+    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
+    PMF.pure_apply]
+  have hinv_pos (α : Type) [Fintype α] [Nonempty α] : (0 : ℝ) < (Fintype.card α : ℝ)⁻¹ :=
+    inv_pos.mpr (by exact_mod_cast Fintype.card_pos (α := α))
+  refine Finset.sum_pos' (fun _ _ => by positivity)
+    ⟨fun _ => fun _ => false, Finset.mem_univ _, ?_⟩
+  refine mul_pos (hinv_pos _)
+    (Finset.sum_pos' (fun _ _ => by positivity) ⟨(), Finset.mem_univ _, ?_⟩)
+  exact mul_pos (hinv_pos _) (Finset.sum_pos' (fun _ _ => by positivity)
+    ⟨fun _ => false, Finset.mem_univ _, by simp⟩)
+
 /-- Concrete trivial-salt witness at `K = Unit`, `D = R = BitString 2`, `S = 8`, `T = 0`: lifting
 `fullTableAdversary` recovers inversion probability `1`. -/
 private example :
