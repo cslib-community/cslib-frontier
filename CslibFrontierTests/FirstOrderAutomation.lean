@@ -475,16 +475,17 @@ def twoVertices (edge inSize : Prop) : sizedGraph.Structure (Fin 2) where
     | .adj, x => edge ∧ x 0 ≠ x 1
     | .size, _ => inSize
 
-private theorem eq_univ_of_ncard_eq {s : Set (Fin 2)}
-    (h : s.ncard = (Set.univ : Set (Fin 2)).ncard) : s = Set.univ :=
-  Set.eq_of_subset_of_ncard_le (Set.subset_univ s) h.ge
+private theorem eq_univ_of_encard_eq {s : Set (Fin 2)}
+    (h : s.encard = (Set.univ : Set (Fin 2)).encard) : s = Set.univ := by
+  rw [← (Set.toFinite s).cast_ncard_eq, ← (Set.toFinite Set.univ).cast_ncard_eq, Nat.cast_inj] at h
+  exact Set.eq_of_subset_of_ncard_le (Set.subset_univ s) h.ge
 
 /-- Without the edge, both vertices form an independent set but not a clique. -/
 example : Bundled.mk (Fin 2) (twoVertices False True) ∈ IndependentSet.{0} ∧
     Bundled.mk (Fin 2) (twoVertices False True) ∉ Clique.{0} := by
   let _ := twoVertices False True
   refine ⟨⟨Set.univ, rfl, fun _ _ _ _ _ h => h.1⟩, fun ⟨s, hs, hcl⟩ => ?_⟩
-  rw [eq_univ_of_ncard_eq hs] at hcl
+  rw [eq_univ_of_encard_eq hs] at hcl
   exact (hcl (Set.mem_univ 0) (Set.mem_univ 1) (by decide)).1
 
 /-- With the edge, both vertices form a clique but not an independent set. -/
@@ -492,14 +493,14 @@ example : Bundled.mk (Fin 2) (twoVertices True True) ∈ Clique.{0} ∧
     Bundled.mk (Fin 2) (twoVertices True True) ∉ IndependentSet.{0} := by
   let _ := twoVertices True True
   refine ⟨⟨Set.univ, rfl, fun _ _ _ _ h => ⟨trivial, by simpa using h⟩⟩, fun ⟨s, hs, hind⟩ => ?_⟩
-  rw [eq_univ_of_ncard_eq hs] at hind
+  rw [eq_univ_of_encard_eq hs] at hind
   exact hind (Set.mem_univ 0) (Set.mem_univ 1) (by decide) ⟨trivial, by decide⟩
 
 /-- With an empty size relation, the empty set covers the graph without edges but not the edge. -/
 example : Bundled.mk (Fin 2) (twoVertices False False) ∈ VertexCover.{0} ∧
     Bundled.mk (Fin 2) (twoVertices True False) ∉ VertexCover.{0} := by
   refine ⟨⟨∅, rfl, fun _ _ _ h => h.1.elim⟩, fun ⟨s, hs, hcov⟩ => ?_⟩
-  rw [(Set.ncard_eq_zero (Set.toFinite s)).1 (hs.trans (Set.ncard_empty _))] at hcov
+  rw [Set.encard_eq_zero.1 (hs.trans (Set.encard_empty _))] at hcov
   simpa using hcov 0 1 (by decide) ⟨trivial, by decide⟩
 
 /-! ### Axioms -/

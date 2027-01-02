@@ -88,6 +88,10 @@ theorem mem_IndependentSet_of_subsingleton [Subsingleton M] :
   rw [mem_IndependentSet]
   exact ⟨_, rfl, fun x _ y _ hxy => absurd (Subsingleton.elim (α := M) x y) hxy⟩
 
+private theorem encard_eq_iff_ncard_eq {α : Type*} [Finite α] {s t : Set α} :
+    s.encard = t.encard ↔ s.ncard = t.ncard := by
+  rw [← (Set.toFinite s).cast_ncard_eq, ← (Set.toFinite t).cast_ncard_eq, Nat.cast_inj]
+
 /-- **Independent set is invariant under copies**: the largest independent sets of `J` disjoint
 copies of a graph are unions of largest independent sets of the copies. -/
 theorem independentSet_copies_iff [Finite J] [Finite M] [Nonempty J] :
@@ -99,7 +103,7 @@ theorem independentSet_copies_iff [Finite J] [Finite M] [Nonempty J] :
     congr 1
     ext x
     exact Copies.relMap_copies_one _ x
-  simp only [mem_IndependentSet, ← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj]
+  simp only [mem_IndependentSet, encard_eq_iff_ncard_eq]
   have := Fintype.ofFinite J
   constructor
   · rintro ⟨S, hS, hind⟩
@@ -322,7 +326,7 @@ theorem mem_independentSet_iff_satisfiable [Finite M] [Nontrivial M] :
     (Bundled.of (independentSetInterpretation.Model M) : Bundled.{w} sizedGraph.Structure) ∈
       sizedGraph.IndependentSet ↔ Satisfiable M := by
   rw [sizedGraph.mem_IndependentSet]
-  simp only [← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj]
+  simp only [sizedGraph.encard_eq_iff_ncard_eq]
   change (∃ s : Set (independentSetInterpretation.Model M), _ ∧ _) ↔ _
   constructor
   · rintro ⟨s, hs, hind⟩

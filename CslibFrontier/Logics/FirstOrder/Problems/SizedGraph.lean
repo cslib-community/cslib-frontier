@@ -157,13 +157,14 @@ section IsoClosed
 variable {M N : Type*} [sizedGraph.Structure M] [sizedGraph.Structure N]
 
 private theorem encard_size_eq (e : M ≃[sizedGraph] N) :
-    {y : N | RelMap sizedGraph.size ![y]}.encard = {x : M | RelMap sizedGraph.size ![x]}.encard := by
+    {y : N | RelMap sizedGraph.size ![y]}.encard =
+      {x : M | RelMap sizedGraph.size ![x]}.encard := by
   refine (Set.encard_congr (e.toEquiv.subtypeEquiv fun x => ?_)).symm
   rw [Set.mem_ofPred_eq, Set.mem_ofPred_eq]
   exact (relMap_single_equiv e _ x).symm
 
 private theorem encard_image (e : M ≃[sizedGraph] N) (s : Set M) : (e '' s).encard = s.encard :=
-  Set.encard_image_of_injective s e.injective
+  e.injective.encard_image s
 
 /-- Independent set is closed under isomorphism. -/
 @[aesop safe apply (rule_sets := [FirstOrder])]
@@ -289,10 +290,11 @@ private example :
         | 1, .size => False }⟩ : Bundled.{0} sizedGraph.Structure) ∉ VertexCover.{0} := by
   rintro ⟨s, hs, hcov⟩
   have hzero : s.encard = 0 := by
-    simpa only [Set.setOf_false, Set.encard_empty] using hs
+    change s.encard = ({x : ℕ | False} : Set ℕ).encard at hs
+    simpa only [Set.ofPred_false, Set.encard_empty] using hs
   have hne : s = ∅ := Set.encard_eq_zero.1 hzero
   subst hne
-  rcases hcov 0 1 (by decide) (by decide) with h | h <;> exact h
+  rcases hcov 0 1 (by decide) (show (0 : ℕ) ≠ 1 from by decide) with h | h <;> exact h
 
 /-- On the complete graph `K_ℕ` with `size = Set.univ`, there is no infinite independent set
 (every independent set has at most one vertex). -/
@@ -305,9 +307,9 @@ private example :
   have hsub : s.Subsingleton := fun x hx y hy => by
     by_contra hxy
     exact hind hx hy hxy hxy
-  have hle : s.encard ≤ 1 := hsub.encard_le_one
-  have huniv : ({x : ℕ | True} : Set ℕ).encard = ⊤ := Set.Infinite.encard_eq Set.infinite_univ
-  rw [huniv] at hs
+  have hle : s.encard ≤ 1 := Set.encard_le_one_iff_subsingleton.2 hsub
+  change s.encard = (Set.univ : Set ℕ).encard at hs
+  rw [Set.Infinite.encard_eq Set.infinite_univ] at hs
   rw [hs] at hle
   exact absurd (top_le_iff.1 hle) (by decide)
 
@@ -322,9 +324,9 @@ private example :
   have hsub : s.Subsingleton := fun x hx y hy => by
     by_contra hxy
     exact hcl hx hy hxy
-  have hle : s.encard ≤ 1 := hsub.encard_le_one
-  have huniv : ({x : ℕ | True} : Set ℕ).encard = ⊤ := Set.Infinite.encard_eq Set.infinite_univ
-  rw [huniv] at hs
+  have hle : s.encard ≤ 1 := Set.encard_le_one_iff_subsingleton.2 hsub
+  change s.encard = (Set.univ : Set ℕ).encard at hs
+  rw [Set.Infinite.encard_eq Set.infinite_univ] at hs
   rw [hs] at hle
   exact absurd (top_le_iff.1 hle) (by decide)
 
