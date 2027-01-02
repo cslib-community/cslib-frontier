@@ -1969,7 +1969,7 @@ class RepositoryLayoutTests(unittest.TestCase):
     def test_repository_libraries_are_in_quick_scope(self):
         # A layout regression silently forced the full check in #1729.
         self.assertEqual(self.aggregates, set())
-        self.assertEqual(self.roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"})
+        self.assertEqual(self.roots, {"CslibFrontier", "CslibFrontierCheck", "CslibFrontierResults", "CslibFrontierTests"})
         for name in ("CslibFrontierResults.Registry", "CslibFrontierTests.Axioms",
                      "CslibFrontier.Languages.SQL.Query", "CslibFrontierTests.KiCad.NetlistSubckt"):
             self.assertIn(name, self.modules)
