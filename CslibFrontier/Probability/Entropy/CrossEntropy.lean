@@ -46,17 +46,24 @@ both laws contributes zero by the extended nonnegative convention `0 * ⊤ = 0`.
   refine tsum_congr fun a => ?_
   by_cases ha : p a = 0 <;> simp [ha]
 
-/-- If the model covers the support, the finite loss sum uses the ordinary information
-content even at outcomes of probability zero. -/
-theorem crossEntropy_eq_ofReal [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
-    crossEntropy p q = ENNReal.ofReal (∑ a, (p a).toReal * surprisal q a) := by
-  rw [crossEntropy, tsum_fintype, ENNReal.ofReal_sum_of_nonneg fun a _ =>
-    mul_nonneg ENNReal.toReal_nonneg (surprisal_nonneg q a)]
-  refine Finset.sum_congr rfl fun a _ => ?_
+/-- When the model covers the data and the weighted surprisals are summable,
+their sum computes the extended log loss. -/
+theorem crossEntropy_eq_of_hasSum {p q : PMF α} (h : p.support ⊆ q.support)
+    {L : ℝ} (hs : HasSum (fun a => (p a).toReal * surprisal q a) L) :
+    crossEntropy p q = ENNReal.ofReal L := by
+  rw [crossEntropy, ← hs.tsum_eq, ENNReal.ofReal_tsum_of_nonneg (fun a =>
+    mul_nonneg ENNReal.toReal_nonneg (surprisal_nonneg q a)) hs.summable]
+  refine tsum_congr fun a => ?_
   rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (p.apply_ne_top a)]
   by_cases ha : p a = 0
   · simp [ha]
   rw [ite_eq_right (show q a ≠ 0 from h ha)]
+
+/-- If the model covers the support, the finite loss sum uses the ordinary information
+content even at outcomes of probability zero. -/
+theorem crossEntropy_eq_ofReal [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
+    crossEntropy p q = ENNReal.ofReal (∑ a, (p a).toReal * surprisal q a) :=
+  crossEntropy_eq_of_hasSum h (hasSum_fintype _)
 
 private lemma strict_log_loss (p q : PMF α) (a : α) (hne : p a ≠ q a) :
     p a * ENNReal.ofReal (surprisal p a) + p a / ENNReal.ofReal (Real.log 2) <
