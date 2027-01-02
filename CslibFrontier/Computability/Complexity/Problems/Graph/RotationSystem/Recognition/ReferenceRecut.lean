@@ -113,8 +113,7 @@ theorem exists_subdivision_embedding_with_frozen_reference_routes
   let c : ℂ →ᵃ[ℝ] ℝ := Complex.reCLM.toLinearMap.toAffineMap
   let Q := referenceDrawing I
   let frozen (e : Fin (subdivisionGraph I).edges.length) :=
-    ((subdivide I)[e.val]'(by simpa only [subdivisionGraph, List.length_map] using e.isLt)).frozen =
-      true
+    ((subdivide I)[e.val]'(subdivision_edge_lt I e)).frozen = true
   have hparam (e : Fin (subdivisionGraph I).edges.length) (he : frozen e) :
       let a := (Q.route e).start
       let b := (Q.route e).finish

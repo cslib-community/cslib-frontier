@@ -18,7 +18,6 @@ import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
 import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
-import Mathlib.Data.List.GetD
 import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.FinCases
 
@@ -596,10 +595,7 @@ theorem query_eq_true_of_positioned_frozen_embedding {I : FixedRotationInput} (h
   let moves : Moves F := fun e v =>
     cycleRay u (D.route (index e)) (A.drawing.route (index e)) (ref.vertex v.val)
   have hfrozen : FrozenMoves F moves := fun e v he => by
-    have he' : ((subdivide I)[(index e).val]'(by
-        simpa only [G, subdivisionGraph, List.length_map] using (index e).isLt)).frozen = true := by
-      have hel : e.val < (subdivide I).length := e.isLt
-      simpa only [F, frame, List.getD_eq_getElem _ _ hel] using he
+    have he' := (frame_getD_frozen I (index e)).symm.trans he
     have hkeep : A.drawing.route (index e) = ref.route (index e) := by
       simpa only [he', ↓reduceIte] using A.route_eq (index e)
     change cycleRay u (D.route (index e)) (A.drawing.route (index e)) (ref.vertex v.val) = false
@@ -611,10 +607,8 @@ theorem query_eq_true_of_positioned_frozen_embedding {I : FixedRotationInput} (h
     have hap : EndsApart c d e f := reference_ends_apart hI e f hind
     have hrow := hswitch e f hap
     rw [pairParity_embedding hD c d hDs hDf e f hap, hAcount e f hind, zero_add] at hrow
-    have he : e.val < F.segments.length := by
-      simpa only [F, frame, G, subdivisionGraph, List.length_map] using e.isLt
-    have hf : f.val < F.segments.length := by
-      simpa only [F, frame, G, subdivisionGraph, List.length_map] using f.isLt
+    have he : e.val < F.segments.length := subdivision_edge_lt I e
+    have hf : f.val < F.segments.length := subdivision_edge_lt I f
     have hvertex (i : E) (b : Bool) : Dart.vertex (i, b) < F.vertexCount :=
       List.mem_range.mp (subdivision_end_declared hI i b)
     have index_id (i : E) (hi : i.val < F.segments.length) : index ⟨i.val, hi⟩ = i := Fin.ext rfl
@@ -638,7 +632,7 @@ theorem query_eq_true_of_unfrozen_embedding {I : FixedRotationInput} (hI : Valid
   refine query_eq_true_of_positioned_frozen_embedding hI E hE hV fun e he => False.elim ?_
   simp only [frozenGraph] at hF
   exact List.not_mem_nil (hF ▸ List.mem_map_of_mem (List.mem_filter.mpr
-    ⟨List.getElem_mem (by simpa only [subdivisionGraph, List.length_map] using e.isLt), he⟩))
+    ⟨List.getElem_mem (subdivision_edge_lt I e), he⟩))
 
 /-- An actual embedding of the original listed graph makes the query accept when no
 subdivision edge is frozen. The proof subdivides the indexed routes and places all

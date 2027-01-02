@@ -146,9 +146,11 @@ print(audits.summarize(rows))'
 | Roth (2006), *Introduction to Coding Theory*, Chapter 7 | Coding theory | [roth-2006-chapter-7.md](roth-2006-chapter-7.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 8 | Coding theory | [roth-2006-chapter-8.md](roth-2006-chapter-8.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 9 | Coding theory | [roth-2006-chapter-9.md](roth-2006-chapter-9.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 10 | Coding theory | [roth-2006-chapter-10.md](roth-2006-chapter-10.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 11 | Coding theory | [roth-2006-chapter-11.md](roth-2006-chapter-11.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 12 | Coding theory | [roth-2006-chapter-12.md](roth-2006-chapter-12.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 13 | Coding theory | [roth-2006-chapter-13.md](roth-2006-chapter-13.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 14 | Coding theory | [roth-2006-chapter-14.md](roth-2006-chapter-14.md) |
 | O'Donnell (2014), *Analysis of Boolean Functions* | Boolean analysis | [odonnell-2014.md](odonnell-2014.md) |
 | Guruswami–Rudra–Sudan (2025 draft), *Essential Coding Theory* | Coding theory | [guruswami-rudra-sudan-2025.md](guruswami-rudra-sudan-2025.md) |
 | Boneh–Shoup (v0.6, 2023), *A Graduate Course in Applied Cryptography* | Cryptography | [boneh-shoup-2023.md](boneh-shoup-2023.md) |
