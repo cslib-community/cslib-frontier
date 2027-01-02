@@ -21,8 +21,8 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.Separation
 
 Umbrella module re-exporting the salted RingCT formalization (Pedersen-commitment balance
 preservation and hiding plus salted two-row MLSAG linkable ring signatures with key image
-`I = x • H_p(a, P)`) over a prime-order additive `ZMod q`-module `G` with bijection
-`e : G ≃ ZMod q`:
+`I = x * H_p(a, P)`) over a prime-order additive `ZMod q`-module `G` with bijection
+`e : G Equiv ZMod q`:
 
 * `CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.Defs`: Pedersen commitments, balance
   preservation and DLOG extraction, multi-input pseudo-commitment balance preservation, salted

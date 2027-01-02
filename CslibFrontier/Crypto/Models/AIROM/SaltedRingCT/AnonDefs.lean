@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceMemo
+public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceDefs
 
 /-!
 # Signer-Anonymity Interface, Signing Oracle, and Games for Salted RingCT
@@ -15,14 +15,14 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceMemo
 Defines the two-stage salted RingCT signer-anonymity request/challenge/adversary types, the
 oracle-querying honest MLSAG signer (`mlsagSignOracle`, `2 * n` queries), the signer-anonymity
 experiment and game (`ringCTAnonExp`, `ringCTAnonGame`), the zero-knowledge transcript simulator
-(`programRing`, `simCtx`, `runSimAnon`), and the trapdoor-free `BF-ROM` DDH target game
-(`ringCTDDHGame`, guarded to unfixed salts `a ∉ O.fixed.image Prod.fst`).
+(`Internal.programRing`, `Internal.simCtx`, `Internal.runSimAnon`), and the trapdoor-free `BF-ROM`
+DDH target game (`ringCTDDHGame`, guarded to unfixed salts `a not in O.fixed.image Prod.fst`).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedRingCT
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 /-! ### Anonymity Interface, Honest Signing Oracle, and Games -/
 
@@ -50,7 +50,7 @@ public structure RingCTAnonReq (G M : Type) (q n k : ℕ) where
 public structure RingCTAnonChallenge (Salt G : Type) (q n : ℕ) (State : Type) where
   /-- Public per-epoch salt. -/
   salt : Salt
-  /-- Ring public keys `pks i = x i • g`. -/
+  /-- Ring public keys `pks i = x i * g`. -/
   pks : Fin n → G
   /-- Saved state and challenge signature from stage 1, if any. -/
   reply : Option (State × RingCTSig Salt G q n)
@@ -84,7 +84,7 @@ balance equation with their supplied blinding scalars. -/
     req.comms req.i1 - totalOutComm g req.outs req.fee = req.z1 • h)
 
 /-- Helper walking `steps` positions from `start`, recording `c0` (at `(0 - start).val`) and
-`cPi` (at `(π - start).val`). -/
+`cPi` (at `(pi - start).val`). -/
 @[expose] public def mlsagSignWalk [NeZero n] (g h : G) (e : G ≃ ZMod q) (a : Salt)
     (tx : RingCTTx G M q n k) (I : G) (sK sB : Fin n → ZMod q) (start π : Fin n)
     (cStart : ZMod q) :
@@ -116,79 +116,6 @@ balance equation with their supplied blinding scalars. -/
   let rawStart ← ProbOracleComp.query (a, .inr ⟨tx, I, uK • g, uK • hpPi, uB • h⟩)
   let (_, c0, cPi) ← mlsagSignWalk g h e a tx I sK sB (π + 1) π (e rawStart) (n - 1)
   pure ⟨a, I, c0, Function.update sK π (uK - cPi * x), Function.update sB π (uB - cPi * z)⟩
-
-omit [Fintype G] [DecidableEq G] in
-private theorem run_mlsagSignWalk [NeZero n] (g h : G) (e : G ≃ ZMod q) (a : Salt)
-    (tx : RingCTTx G M q n k) (I : G) (sK sB : Fin n → ZMod q) (start π : Fin n)
-    (cStart : ZMod q) (H : RingCTDomain Salt G M q n k → G) :
-    ∀ j < n,
-      (mlsagSignWalk g h e a tx I sK sB start π cStart j).run (fun d => pure (H d)) =
-      pure
-        (mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart j,
-         if ((0 : Fin n) - start).val ≤ j then
-           mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart
-             ((0 : Fin n) - start).val
-         else 0,
-         if (π - start).val ≤ j then
-           mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart
-             (π - start).val
-         else 0)
-  | 0, _ => by
-    by_cases h0 : (0 : Fin n) = start <;> by_cases hπ : π = start
-    · subst h0; subst hπ; simp [mlsagSignWalk, mlsagWalk]
-    · subst h0; simp [mlsagSignWalk, mlsagWalk, hπ]
-    · subst hπ; simp [mlsagSignWalk, mlsagWalk, h0, Ne.symm h0]
-    · simp [mlsagSignWalk, mlsagWalk, h0, hπ, sub_eq_zero, Ne.symm h0]
-  | j + 1, hj => by
-    simp only [mlsagSignWalk, run_bind, run_mlsagSignWalk g h e a tx I sK sB start π cStart H j
-      (by omega), run_query, run_pure, pure_bind, mlsagWalk, mlsagStep, hashToPoint, hashToChal,
-      Fin.ofNat_eq_cast]
-    have hupd (m : ℕ) :
-        (if j + 1 = m then
-            e (H (a, .inr ⟨tx, I, sK (start + Fin.ofNat n j) • g +
-                mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart j •
-                  (tx.ring (start + Fin.ofNat n j)).pk,
-              sK (start + Fin.ofNat n j) • H (a, .inl (tx.ring (start + Fin.ofNat n j)).pk) +
-                mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart j • I,
-              sB (start + Fin.ofNat n j) • h +
-                mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart j •
-                  ((tx.ring (start + Fin.ofNat n j)).comm - totalOutComm g tx.outs tx.fee)⟩))
-          else if m ≤ j then
-            mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart m
-          else 0) =
-        if m ≤ j + 1 then
-          mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart m
-        else 0 := by
-      by_cases heq : j + 1 = m
-      · subst heq; simp [mlsagWalk, mlsagStep, hashToPoint, hashToChal]
-      · by_cases hle : m ≤ j
-        · simp [heq, hle, show m ≤ j + 1 by omega]
-        · simp [heq, hle, show ¬ m ≤ j + 1 by omega]
-    simp only [Fin.ofNat_eq_cast] at hupd
-    rw [hupd ((0 : Fin n) - start).val, hupd (π - start).val]
-
-namespace Internal
-
-omit [Fintype G] [DecidableEq G] in
-/-- Exact law of `mlsagSignOracle` under a fixed oracle `H`. -/
-public theorem eval_mlsagSignOracle_eq [NeZero n] (g h : G) (e : G ≃ ZMod q)
-    (a : Salt) (tx : RingCTTx G M q n k) (π : Fin n) (x z : ZMod q)
-    (H : RingCTDomain Salt G M q n k → G) :
-    ProbComp.eval ((mlsagSignOracle g h e a tx π x z).run (fun d => pure (H d))) =
-    (PMF.uniformOfFintype (ZMod q)).bind fun uK =>
-    (PMF.uniformOfFintype (ZMod q)).bind fun uB =>
-    (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun sK =>
-    (PMF.uniformOfFintype (Fin n → ZMod q)).map fun sB =>
-      mlsagSign g h (hashToPoint H) (hashToChal e H) a tx π x z uK uB sK sB := by
-  have hn : 0 < n := NeZero.pos n
-  simp only [mlsagSignOracle, run_bind, run_sample, run_query, run_pure, pure_bind,
-    run_mlsagSignWalk g h e a tx _ _ _ (π + 1) π _ H (n - 1) (by omega),
-    show ((0 : Fin n) - (π + 1)).val ≤ n - 1 by omega,
-    show (π - (π + 1)).val ≤ n - 1 by omega, ↓reduceIte,
-    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    mlsagSign, mlsagSignChal, hashToPoint, hashToChal, PMF.map, Function.comp_def]
-
-end Internal
 
 omit [Fintype G] [DecidableEq G] in
 private theorem isQueryBounded_mlsagSignWalk [NeZero n] (g h : G) (e : G ≃ ZMod q)
@@ -268,6 +195,8 @@ public theorem isQueryBounded_ringCTAnonExp [Fintype Salt] [Nonempty Salt] [NeZe
     · simp only [hv]
       exact OracleComp.IsCostBounded.pure false (T + 2 * n)
 
+namespace Internal
+
 /-- Cyclic challenge-oracle programming for zero-knowledge MLSAG simulation. -/
 @[expose] public def programRing [DecidableEq M] [NeZero n]
     (ctx : Fin n → RingCTChalInput G M q n k) (c : Fin n → ZMod q)
@@ -282,8 +211,6 @@ public theorem isQueryBounded_ringCTAnonExp [Fintype Salt] [Nonempty Salt] [NeZe
     (c sK sB : Fin n → ZMod q) (i : Fin n) : RingCTChalInput G M q n k :=
   ⟨tx, I, sK i • g + c i • (tx.ring i).pk, sK i • hp (tx.ring i).pk + c i • I,
     sB i • h + c i • balanceDiff g tx i⟩
-
-namespace Internal
 
 /-- Zero-knowledge cyclic MLSAG simulation of stage 2 on key image `I`. -/
 @[expose] public noncomputable def runSimAnon [DecidableEq M] [NeZero n]
@@ -302,8 +229,8 @@ namespace Internal
 end Internal
 
 /-- Trapdoor-free `BF-ROM` DDH target game for salted RingCT signer anonymity: returns `false` on
-fixed salts `a ∈ O.fixed.image Prod.fst`, and on unfixed salts embeds a DDH challenge
-`(x π* • g, bPt, C)` at a uniformly chosen ring slot `π*` (planting `H_p(a, pks π*) = bPt`) and
+fixed salts `a in O.fixed.image Prod.fst`, and on unfixed salts embeds a DDH challenge
+`(x pi* * g, bPt, C)` at a uniformly chosen ring slot `pi*` (planting `H_p(a, pks pi*) = bPt`) and
 runs the ZK-simulated anonymity experiment with key image `C`. -/
 @[expose] public noncomputable def ringCTDDHGame [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype M] [DecidableEq M] [NeZero n] {P : ℕ}

@@ -16,60 +16,26 @@ import CslibFrontier.Probability.PMF.Uniform
 /-!
 # Shared Salt-Slice Decoupling and Memo-Table Simulation for Salted RingCT
 
-Provides shared proof infrastructure reused by both the `BF-ROM` balance/spend forking reductions
-(`BalanceSlice.lean`, `BalanceFork.lean`) and the `BF-ROM` signer-anonymity DDH reduction
-(`Anon.lean`):
-* `combineSlice` and `bitFixing_bind_good_salt`: decoupling an unfixed salt slice of a
-  `BitFixingOracle` into independent uniform `(H_p, H_c)` slices.
-* `ringCTMemo_table_props`, `ringCTMemo_lookup_eq_getElem`, `eval_memo_countingUniform_eq_lazy`,
-  and `eval_memo_complete_eq`: exact invariants and lazy-completion law for `ringCTMemoHandler`.
+Provides internal proof infrastructure reused by both the `BF-ROM` balance/spend forking
+reductions (`BalanceSlice.lean`, `BalanceFork.lean`, `BalanceExtract.lean`) and the `BF-ROM`
+signer-anonymity DDH reduction (`AnonHybrids.lean`, `Anon.lean`):
+* `Internal.bitFixing_bind_good_salt`: decoupling an unfixed salt slice of a `BitFixingOracle`
+  into independent uniform `(H_p, H_c)` slices.
+* `Internal.ringCTMemo_table_props`, `Internal.ringCTMemo_lookup_eq_getElem`,
+  `Internal.memo_support_props`, and `Internal.eval_memo_complete_eq`: exact invariants and
+  lazy-completion law for `ringCTMemoHandler`.
 -/
 
-namespace Cslib.Crypto.AIROM.SaltedRingCT
+namespace Cslib.Crypto.AIROM.SaltedRingCT.Internal
 
-open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open Cslib.Probability
+open scoped ENNReal
 
 section SharedHelpers
 
 variable {q n k : ℕ} {Salt G M : Type} [AddCommGroup G] [Module (ZMod q) G]
 
-/-! ### Salt-Slice Combining and Decoupling -/
-
-/-- Unified oracle combining an off-slice table `H0` with fresh salt-`a` `H_p` and `H_c` slices. -/
-@[expose] public noncomputable def combineSlice (e : G ≃ ZMod q) (a : Salt)
-    (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
-    (hc : RingCTChalInput G M q n k → ZMod q) : RingCTDomain Salt G M q n k → G :=
-  Function.extend (fun u : G ⊕ RingCTChalInput G M q n k => (a, u))
-    (Sum.elim hp (fun ctx => e.symm (hc ctx))) H0
-
-omit [AddCommGroup G] [Module (ZMod q) G] in
-/-- Evaluation of `combineSlice` on a salt-`a` hash-to-point input. -/
-@[simp] public theorem combineSlice_inl (e : G ≃ ZMod q) (a : Salt)
-    (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
-    (hc : RingCTChalInput G M q n k → ZMod q) (pk : G) :
-    combineSlice e a H0 hp hc (a, .inl pk) = hp pk := by
-  simpa [combineSlice] using
-    (Prod.mk_right_injective a).extend_apply
-      (Sum.elim hp (fun ctx => e.symm (hc ctx))) H0 (.inl pk)
-
-omit [AddCommGroup G] [Module (ZMod q) G] in
-/-- Evaluation of `combineSlice` on a salt-`a` challenge-hash input. -/
-@[simp] public theorem combineSlice_inr (e : G ≃ ZMod q) (a : Salt)
-    (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
-    (hc : RingCTChalInput G M q n k → ZMod q) (ctx : RingCTChalInput G M q n k) :
-    combineSlice e a H0 hp hc (a, .inr ctx) = e.symm (hc ctx) := by
-  simpa [combineSlice] using
-    (Prod.mk_right_injective a).extend_apply
-      (Sum.elim hp (fun ctx => e.symm (hc ctx))) H0 (.inr ctx)
-
-omit [AddCommGroup G] [Module (ZMod q) G] in
-/-- Evaluation of `combineSlice` outside salt `a`. -/
-public theorem combineSlice_ne (e : G ≃ ZMod q) {a a' : Salt} (hne : a' ≠ a)
-    (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
-    (hc : RingCTChalInput G M q n k → ZMod q) (u : G ⊕ RingCTChalInput G M q n k) :
-    combineSlice e a H0 hp hc (a', u) = H0 (a', u) :=
-  Function.extend_apply' _ _ _ fun ⟨_, hu⟩ => hne (congrArg Prod.fst hu).symm
+/-! ### Salt-Slice Decoupling -/
 
 omit [AddCommGroup G] [Module (ZMod q) G] in
 /-- Decouple an unfixed salt `a` of a `P`-bit-fixing oracle into independent uniform `H_p` and
@@ -95,7 +61,9 @@ public theorem bitFixing_bind_good_salt [Fact q.Prime]
     { toFun := fun p => Sum.elim p.1 (fun ctx => e.symm (p.2 ctx))
       invFun := fun g => (fun pk => g (.inl pk), fun ctx => e (g (.inr ctx)))
       left_inv := fun ⟨_, _⟩ => by ext <;> simp
-      right_inv := fun g => by funext u; cases u <;> simp }
+      right_inv := fun g => by
+        funext u
+        cases u <;> simp }
   have hprod : (PMF.uniformOfFintype (G → G)).bind (fun hp =>
       (PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q)).map fun hc => (hp, hc)) =
       PMF.uniformOfFintype ((G → G) × (RingCTChalInput G M q n k → ZMod q)) := by
@@ -210,50 +178,37 @@ private theorem run_memoHandler_ne [DecidableEq Salt] [DecidableEq G] [Decidable
     (ringCTMemoHandler e a H0 hp (a', u)).run tbl = pure (H0 (a', u), tbl) := by
   simp [ringCTMemoHandler, StateT.run, hne]
 
-omit [AddCommGroup G] [Module (ZMod q) G] in
-private theorem memo_table_props_cons_none [DecidableEq Salt] [DecidableEq G] [DecidableEq M]
-    {β : Type} (e : G ≃ ZMod q) (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
-    (ctx : RingCTChalInput G M q n k)
-    (cont : G → OracleComp (fun _ : RingCTDomain Salt G M q n k => G) β)
-    (tbl₀ : List (RingCTChalInput G M q n k × ZMod q)) (ans : List (ZMod q))
-    (hlk : tbl₀.lookup ctx = none)
-    (ih : ∀ r, (r = OracleComp.runWithAnswers (0 : ZMod q)
-        ((OracleComp.interpret (ringCTMemoHandler e a H0 hp) (cont (e.symm (ans.headD 0)))).run
-          (tbl₀ ++ [(ctx, ans.headD 0)])) ans.tail) →
-      (r.1.2.map Prod.fst).Nodup ∧
-        (∀ i < (tbl₀ ++ [(ctx, ans.headD 0)]).length,
-          r.1.2[i]? = (tbl₀ ++ [(ctx, ans.headD 0)])[i]?) ∧
-        (∀ i (hi : i < r.2.length),
-          r.1.2[(tbl₀ ++ [(ctx, ans.headD 0)]).length + i]? = some (r.2[i], ans.tail.getD i 0)) ∧
-        r.1.2.length = (tbl₀ ++ [(ctx, ans.headD 0)]).length + r.2.length) :
-    let r := OracleComp.runWithAnswers (0 : ZMod q)
-      (((ringCTMemoHandler e a H0 hp (a, .inr ctx)).run tbl₀ >>=
-        fun x => (OracleComp.interpret (ringCTMemoHandler e a H0 hp) (cont x.1)).run x.2)) ans
-    (r.1.2.map Prod.fst).Nodup ∧
-      (∀ i < tbl₀.length, r.1.2[i]? = tbl₀[i]?) ∧
-      (∀ i (hi : i < r.2.length), r.1.2[tbl₀.length + i]? = some (r.2[i], ans.getD i 0)) ∧
-      r.1.2.length = tbl₀.length + r.2.length := by
-  let c0 := ans.headD 0
-  let tbl₁ := tbl₀ ++ [(ctx, c0)]
-  obtain ⟨hnd', hpre, hnew, hlen⟩ := ih _ rfl
-  rw [run_memoHandler_inr_none _ _ _ _ _ _ hlk, bind_assoc]
-  simp only [pure_bind, OracleComp.runWithAnswers_query_bind, List.length_cons]
-  have hlen1 : tbl₁.length = tbl₀.length + 1 := by simp [tbl₁]
-  refine ⟨hnd', fun i hi => ?_, fun i hi => ?_, ?_⟩
-  · rw [hpre i (by simp; omega)]; simp [List.getElem?_append_left hi]
+private def memoTableInv {α β : Type} (tbl₀ tbl : List (α × β)) (qs : List α)
+    (ans : List β) (dflt : β) : Prop :=
+  (tbl.map Prod.fst).Nodup ∧
+    (∀ i < tbl₀.length, tbl[i]? = tbl₀[i]?) ∧
+    (∀ i (hi : i < qs.length), tbl[tbl₀.length + i]? = some (qs[i], ans.getD i dflt)) ∧
+    tbl.length = tbl₀.length + qs.length
+
+private theorem memoTableInv_cons {α β : Type} {tbl₀ tbl : List (α × β)}
+    {qs : List α} {ans : List β} {dflt : β} {ctx : α}
+    (h : memoTableInv (tbl₀ ++ [(ctx, ans.headD dflt)]) tbl qs ans.tail dflt) :
+    memoTableInv tbl₀ tbl (ctx :: qs) ans dflt := by
+  obtain ⟨hnd, hpre, hnew, hlen⟩ := h
+  have hlen1 : (tbl₀ ++ [(ctx, ans.headD dflt)]).length = tbl₀.length + 1 := by simp
+  refine ⟨hnd, fun i hi => ?_, fun i hi => ?_, ?_⟩
+  · rw [hpre i (by omega)]
+    exact List.getElem?_append_left hi
   · cases i with
     | zero =>
-      have hp0 := hpre tbl₀.length (by simp)
-      have hc0 : ans.head?.getD 0 = ans[0]?.getD 0 := by cases ans <;> simp
+      have hp0 := hpre tbl₀.length (by omega)
+      have hc0 : ans.head?.getD dflt = ans[0]?.getD dflt := by cases ans <;> simp
       rw [List.getElem?_append_right le_rfl] at hp0
       simpa [hc0] using hp0
     | succ i' =>
-      have hstep' := hnew i' (by omega)
-      have hidx : tbl₁.length + i' = tbl₀.length + (i' + 1) := by omega
-      have htail : ans.tail.getD i' 0 = ans.getD (i' + 1) 0 := by cases ans <;> simp
-      rw [show (tbl₀ ++ [(ctx, ans.headD 0)]).length = tbl₁.length from rfl, hidx, htail] at hstep'
-      exact hstep'
-  · rw [show (tbl₀ ++ [(ctx, ans.headD 0)]).length = tbl₁.length from rfl] at hlen; omega
+      have hs := hnew i' (by simpa using hi)
+      have hidx : (tbl₀ ++ [(ctx, ans.headD dflt)]).length + i' = tbl₀.length + (i' + 1) := by
+        omega
+      have ht : ans.tail.getD i' dflt = ans.getD (i' + 1) dflt := by cases ans <;> simp
+      rw [hidx, ht] at hs
+      exact hs
+  · simp only [List.length_cons]
+    omega
 
 omit [AddCommGroup G] [Module (ZMod q) G] in
 /-- Invariants of the chronological memo table produced by `ringCTMemoHandler` under
@@ -282,7 +237,8 @@ public theorem ringCTMemo_table_props [DecidableEq Salt] [DecidableEq G] [Decida
     · subst ha
       cases d2 with
       | inl pk =>
-        rw [run_memoHandler_inl, pure_bind]; exact ih (hp pk) tbl₀ ans hnd
+        rw [run_memoHandler_inl, pure_bind]
+        exact ih (hp pk) tbl₀ ans hnd
       | inr ctx =>
         cases hlk : tbl₀.lookup ctx with
         | some c =>
@@ -298,9 +254,34 @@ public theorem ringCTMemo_table_props [DecidableEq Salt] [DecidableEq G] [Decida
               List.nodup_singleton, true_and, hnd]
             intro x hx y hy hxy
             exact hnotmem ((List.mem_singleton.mp hy) ▸ hxy ▸ hx)
-          exact memo_table_props_cons_none e d1 H0 hp ctx cont tbl₀ ans hlk fun _ hr =>
-            hr ▸ ih (e.symm (ans.headD 0)) (tbl₀ ++ [(ctx, ans.headD 0)]) ans.tail hnd₁
-    · rw [run_memoHandler_ne _ ha, pure_bind]; exact ih (H0 (d1, d2)) tbl₀ ans hnd
+          rw [run_memoHandler_inr_none _ _ _ _ _ _ hlk, bind_assoc]
+          simp only [pure_bind, OracleComp.runWithAnswers_query_bind]
+          exact memoTableInv_cons (ih (e.symm (ans.headD 0))
+            (tbl₀ ++ [(ctx, ans.headD 0)]) ans.tail hnd₁)
+    · rw [run_memoHandler_ne _ ha, pure_bind]
+      exact ih (H0 (d1, d2)) tbl₀ ans hnd
+
+omit [AddCommGroup G] [Module (ZMod q) G] in
+/-- On the support of a `T`-query memoized run under `countingUniform`, the memo table has unique
+keys, length equal to the recorded query count `cnt`, and `cnt <= T`. -/
+public theorem memo_support_props [Fact q.Prime]
+    [DecidableEq Salt] [DecidableEq G] [DecidableEq M] {β : Type} {T : ℕ}
+    (e : G ≃ ZMod q) (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (prog : OracleComp (fun _ : RingCTDomain Salt G M q n k => G) β)
+    (hprog : prog.IsQueryBounded T)
+    {p : (β × List (RingCTChalInput G M q n k × ZMod q)) × ℕ}
+    (hp_mem : p ∈ ((OracleComp.interpret OracleComp.countingUniform
+      (ringCTMemoRun e a H0 hp prog)).run 0).support) :
+    let ((_, tbl), cnt) := p
+    (tbl.map Prod.fst).Nodup ∧ tbl.length = cnt ∧ cnt ≤ T := by
+  have hqb := isQueryBounded_ringCTMemoRun e a H0 hp hprog
+  rw [OracleComp.run_interpret_countingUniform_eq (0 : ZMod q) _ hqb] at hp_mem
+  obtain ⟨ans, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp hp_mem
+  obtain ⟨hnd, _, _, hlen⟩ := ringCTMemo_table_props e a H0 hp prog [] (List.ofFn ans) (by simp)
+  have hqle := hqb.length_runWithAnswers_le (0 : ZMod q) (List.ofFn ans)
+  dsimp only [ringCTMemoRun] at hqle ⊢
+  exact ⟨hnd, by simpa only [List.length_nil, zero_add] using hlen,
+    by simpa only [zero_add] using hqle⟩
 
 omit [AddCommGroup G] [Module (ZMod q) G] in
 /-- Unique-key tables make `ringCTFindPos` agree with `List.lookup`. -/
@@ -312,16 +293,14 @@ public theorem ringCTMemo_lookup_eq_getElem [DecidableEq G] [DecidableEq M]
   exact ⟨y, hy, lookup_eq_of_getElem?_eq_some hnd hy⟩
 
 omit [AddCommGroup G] [Module (ZMod q) G] in
-/-- Exact simulation law: running `ringCTMemoHandler` under `countingUniform` yields the same
-`(result, ofList table)` law as running against a lazy `RandomOracle.answer` oracle. -/
-public theorem eval_memo_countingUniform_eq_lazy [Fact q.Prime]
+private theorem eval_memo_countingUniform_eq_lazy [Fact q.Prime]
     [DecidableEq Salt] [DecidableEq G] [DecidableEq M] {β : Type}
     (e : G ≃ ZMod q) (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
     (prog : OracleComp (fun _ : RingCTDomain Salt G M q n k => G) β)
     (tbl : List (RingCTChalInput G M q n k × ZMod q)) (c0 : ℕ) :
     ((OracleComp.interpret OracleComp.countingUniform
         ((OracleComp.interpret (ringCTMemoHandler e a H0 hp) prog).run tbl)).run c0).map
-      (fun p => let ((res, tbl'), _) := p; (res, RandomOracle.ofList tbl')) =
+      (fun p => match p with | ((res, tbl'), _) => (res, RandomOracle.ofList tbl')) =
     OracleComp.runWith (RandomOracle.answer fun _ => PMF.uniformOfFintype (ZMod q))
       (OracleComp.interpret (fun d =>
         if d.1 = a then
@@ -409,11 +388,12 @@ public theorem eval_memo_complete_eq [Fact q.Prime]
     congr 1 with d : 1
     rcases d with ⟨a', u⟩
     by_cases ha : a' = a
-    · subst ha; cases u <;> simp
+    · subst ha
+      cases u <;> simp
     · simp [ha, combineSlice_ne e ha]
   calc _ = (((OracleComp.interpret OracleComp.countingUniform
           ((OracleComp.interpret (ringCTMemoHandler e a H0 hp) prog).run tbl)).run 0).map
-          (fun p => (p.1.1, RandomOracle.ofList p.1.2))).bind fun (x, c) =>
+          (fun ((res, tbl'), _) => (res, RandomOracle.ofList tbl'))).bind fun (x, c) =>
         (RandomOracle.complete (fun _ => PMF.uniformOfFintype (ZMod q)) c).map (x, ·) := by
           simp [PMF.bind_map, Function.comp_def]
     _ = _ := by
@@ -422,4 +402,4 @@ public theorem eval_memo_complete_eq [Fact q.Prime]
 
 end SharedHelpers
 
-end Cslib.Crypto.AIROM.SaltedRingCT
+end Cslib.Crypto.AIROM.SaltedRingCT.Internal

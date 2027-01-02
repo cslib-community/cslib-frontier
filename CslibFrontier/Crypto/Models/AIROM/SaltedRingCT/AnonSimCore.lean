@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonDefs
+public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
@@ -17,8 +18,9 @@ import Mathlib.Tactic.Linarith
 /-!
 # Core Lemmas for Zero-Knowledge Cyclic Programming in Salted RingCT
 
-Helper lemmas for `AnonSim.lean`: sub-PMF advantage bounding, bad-event union bounds on simulated
-MLSAG challenge contexts (`prob_sim_bad_le`), `programRing` lookup rules, cyclic chain uniqueness
+Helper lemmas for `AnonSim.lean`, `AnonHybrids.lean`, and `Separation.lean`: signing oracle law
+(`eval_mlsagSignOracle_eq`), sub-PMF advantage bounding, bad-event union bounds on simulated MLSAG
+challenge contexts (`prob_sim_bad_le`), `programRing` lookup rules, cyclic chain uniqueness
 (`simCtx_chain_unique`), signing characterization (`mlsagSign_eq_iff`), and the completion sum
 identity (`sum_complete_programRing`).
 -/
@@ -26,14 +28,87 @@ identity (`sum_complete_programRing`).
 namespace Cslib.Crypto.AIROM.SaltedRingCT.Internal
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped ENNReal
 
 section AnonSimCoreHelpers
 
 variable {q n k : ℕ} {Salt G M : Type}
 
-/-- Bound the distinguishing advantage of `p.bind f` vs `r.bind f` by `1 - ∑' x, w x` for any
-common lower bound `w ≤ p, r`. -/
+private theorem run_mlsagSignWalk [Fact q.Prime] [AddCommGroup G] [Module (ZMod q) G] [NeZero n]
+    (g h : G) (e : G ≃ ZMod q) (a : Salt) (tx : RingCTTx G M q n k) (I : G)
+    (sK sB : Fin n → ZMod q) (start π : Fin n) (cStart : ZMod q)
+    (H : RingCTDomain Salt G M q n k → G) :
+    ∀ j < n,
+      (mlsagSignWalk g h e a tx I sK sB start π cStart j).run (fun d => pure (H d)) =
+      pure
+        (mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart j,
+         if ((0 : Fin n) - start).val ≤ j then
+           mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart
+             ((0 : Fin n) - start).val
+         else 0,
+         if (π - start).val ≤ j then
+           mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart
+             (π - start).val
+         else 0)
+  | 0, _ => by
+    by_cases h0 : (0 : Fin n) = start <;> by_cases hπ : π = start
+    · subst h0
+      subst hπ
+      simp [mlsagSignWalk, mlsagWalk]
+    · subst h0
+      simp [mlsagSignWalk, mlsagWalk, hπ]
+    · subst hπ
+      simp [mlsagSignWalk, mlsagWalk, h0, Ne.symm h0]
+    · simp [mlsagSignWalk, mlsagWalk, h0, hπ, sub_eq_zero, Ne.symm h0]
+  | j + 1, hj => by
+    simp only [mlsagSignWalk, run_bind, run_mlsagSignWalk g h e a tx I sK sB start π cStart H j
+      (by omega), run_query, run_pure, pure_bind, mlsagWalk, mlsagStep, hashToPoint, hashToChal,
+      Fin.ofNat_eq_cast]
+    have hupd (m : ℕ) :
+        (if j + 1 = m then
+            e (H (a, .inr ⟨tx, I, sK (start + Fin.ofNat n j) • g +
+                mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart j •
+                  (tx.ring (start + Fin.ofNat n j)).pk,
+              sK (start + Fin.ofNat n j) • H (a, .inl (tx.ring (start + Fin.ofNat n j)).pk) +
+                mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart j • I,
+              sB (start + Fin.ofNat n j) • h +
+                mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart j •
+                  ((tx.ring (start + Fin.ofNat n j)).comm - totalOutComm g tx.outs tx.fee)⟩))
+          else if m ≤ j then
+            mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart m
+          else 0) =
+        if m ≤ j + 1 then
+          mlsagWalk g h (hashToPoint H) (hashToChal e H) a tx I sK sB start cStart m
+        else 0 := by
+      by_cases heq : j + 1 = m
+      · subst heq
+        simp [mlsagWalk, mlsagStep, hashToPoint, hashToChal]
+      · by_cases hle : m ≤ j
+        · simp [heq, hle, show m ≤ j + 1 by omega]
+        · simp [heq, hle, show ¬ m ≤ j + 1 by omega]
+    simp only [Fin.ofNat_eq_cast] at hupd
+    rw [hupd ((0 : Fin n) - start).val, hupd (π - start).val]
+
+/-- Exact law of `mlsagSignOracle` under a fixed oracle `H`. -/
+public theorem eval_mlsagSignOracle_eq [Fact q.Prime] [AddCommGroup G] [Module (ZMod q) G]
+    [NeZero n] (g h : G) (e : G ≃ ZMod q) (a : Salt) (tx : RingCTTx G M q n k)
+    (π : Fin n) (x z : ZMod q) (H : RingCTDomain Salt G M q n k → G) :
+    ProbComp.eval ((mlsagSignOracle g h e a tx π x z).run (fun d => pure (H d))) =
+    (PMF.uniformOfFintype (ZMod q)).bind fun uK =>
+    (PMF.uniformOfFintype (ZMod q)).bind fun uB =>
+    (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun sK =>
+    (PMF.uniformOfFintype (Fin n → ZMod q)).map fun sB =>
+      mlsagSign g h (hashToPoint H) (hashToChal e H) a tx π x z uK uB sK sB := by
+  have hn : 0 < n := NeZero.pos n
+  simp only [mlsagSignOracle, run_bind, run_sample, run_query, run_pure, pure_bind,
+    run_mlsagSignWalk g h e a tx _ _ _ (π + 1) π _ H (n - 1) (by omega),
+    show ((0 : Fin n) - (π + 1)).val ≤ n - 1 by omega,
+    show (π - (π + 1)).val ≤ n - 1 by omega, ↓reduceIte,
+    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    mlsagSign, mlsagSignChal, hashToPoint, hashToChal, PMF.map, Function.comp_def]
+
+/-- Bound the distinguishing advantage of `p.bind f` vs `r.bind f` by `1 - sum' x, w x` for any
+common lower bound `w <= p, r`. -/
 public theorem advantage_le_of_sub_pmf {α : Type} (p r : PMF α) (w : α → ℝ≥0∞)
     (f : α → PMF Bool) {δ : ℝ} (hw_p : ∀ x, w x ≤ p x) (hw_r : ∀ x, w x ≤ r x)
     (hbad : (1 - ∑' x, w x).toReal ≤ δ) :
@@ -73,45 +148,45 @@ public theorem advantage_le_of_sub_pmf {α : Type} (p r : PMF α) (w : α → �
 
 private theorem card_lt_pairs (m : ℕ) :
     (Finset.univ.filter fun p : Fin m × Fin m => p.1 < p.2).card = m.choose 2 := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    let e1 : Fin m × Fin m ↪ Fin (m + 1) × Fin (m + 1) :=
-      ⟨fun p => (p.1.castSucc, p.2.castSucc), fun ⟨_, _⟩ ⟨_, _⟩ h => by
-        simp only [Prod.mk.injEq] at h
-        exact Prod.ext (Fin.castSucc_inj.mp h.1) (Fin.castSucc_inj.mp h.2)⟩
-    let e2 : Fin m ↪ Fin (m + 1) × Fin (m + 1) :=
-      ⟨fun i => (i.castSucc, Fin.last m), fun _ _ h => Fin.castSucc_inj.mp (Prod.mk.inj h).1⟩
-    let s1 := (Finset.univ.filter fun p : Fin m × Fin m => p.1 < p.2).map e1
-    let s2 := (Finset.univ : Finset (Fin m)).map e2
-    have hsplit :
-        (Finset.univ.filter fun p : Fin (m + 1) × Fin (m + 1) => p.1 < p.2) = s1 ∪ s2 := by
-      ext ⟨a, b⟩
-      refine Fin.lastCases ?_ (fun b' => ?_) b
-      · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union,
-          Finset.mem_map, s1, s2, e1, e2]
-        constructor
-        · intro h
-          exact Or.inr ⟨⟨a.val, Fin.val_lt_last (ne_of_lt h)⟩, rfl⟩
-        · rintro (⟨⟨_, _⟩, _, heq⟩ | ⟨i, heq⟩)
-          · exact absurd (Prod.mk.inj heq).2 (Fin.castSucc_ne_last _)
-          · rw [← (Prod.mk.inj heq).1]; exact Fin.castSucc_lt_last i
-      · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union,
-          Finset.mem_map, s1, s2, e1, e2]
-        constructor
-        · intro h
-          have hlt : a.val < b'.val := h
-          exact Or.inl ⟨(⟨a.val, lt_trans hlt b'.isLt⟩, b'), hlt, rfl⟩
-        · rintro (⟨⟨_, _⟩, hp, heq⟩ | ⟨_, heq⟩)
-          · have ⟨ha, hb⟩ := Prod.mk.inj heq
-            rw [← ha, ← Fin.castSucc_inj.mp hb]; exact Fin.castSucc_lt_castSucc_iff.mpr hp
-          · exact absurd (Prod.mk.inj heq).2.symm (Fin.castSucc_ne_last _)
-    have hdisj : Disjoint s1 s2 := Finset.disjoint_left.mpr fun _ h1 h2 => by
-      obtain ⟨_, _, rfl⟩ := Finset.mem_map.mp h1
-      obtain ⟨_, _, h⟩ := Finset.mem_map.mp h2
-      exact Fin.castSucc_ne_last _ (Prod.mk.inj h).2.symm
-    rw [hsplit, Finset.card_union_of_disjoint hdisj, Finset.card_map, Finset.card_map, ih,
-      Finset.card_univ, Fintype.card_fin, Nat.choose_succ_succ, Nat.choose_one_right, add_comm]
+  let sLt := Finset.univ.filter fun p : Fin m × Fin m => p.1 < p.2
+  let sGt := Finset.univ.filter fun p : Fin m × Fin m => p.2 < p.1
+  let sEq := Finset.univ.filter fun p : Fin m × Fin m => p.1 = p.2
+  have hgt : sGt.card = sLt.card := Finset.card_bij (fun p _ => p.swap)
+    (fun _ hp => by simpa [sLt, sGt] using hp) (fun _ _ _ _ h => Prod.swap_inj.mp h)
+    (fun p hp => ⟨p.swap, by simpa [sLt, sGt] using hp, Prod.swap_swap p⟩)
+  have heq : sEq.card = m := by
+    rw [show sEq = Finset.univ.image fun i : Fin m => (i, i) by
+        ext ⟨a, b⟩
+        simp [sEq],
+      Finset.card_image_of_injective _ (fun _ _ h => (Prod.mk.inj h).1),
+      Finset.card_univ, Fintype.card_fin]
+  have hd1 : Disjoint sLt sGt := Finset.disjoint_left.mpr fun _ h1 h2 =>
+    lt_asymm (Finset.mem_filter.mp h1).2 (Finset.mem_filter.mp h2).2
+  have hd2 : Disjoint (sLt ∪ sGt) sEq := Finset.disjoint_left.mpr fun _ h1 h2 => by
+    have he : _ = _ := (Finset.mem_filter.mp h2).2
+    rcases Finset.mem_union.mp h1 with h1 | h1
+    · exact ne_of_lt (Finset.mem_filter.mp h1).2 he
+    · exact ne_of_gt (Finset.mem_filter.mp h1).2 he
+  have hun : (sLt ∪ sGt) ∪ sEq = Finset.univ := by
+    ext ⟨a, b⟩
+    simp only [sLt, sGt, sEq, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
+      iff_true]
+    rcases lt_trichotomy a b with h | h | h
+    · exact Or.inl (Or.inl h)
+    · exact Or.inr h
+    · exact Or.inl (Or.inr h)
+  have htot : sLt.card + sGt.card + sEq.card = m * m := by
+    rw [← Finset.card_union_of_disjoint hd1, ← Finset.card_union_of_disjoint hd2, hun,
+      Finset.card_univ, Fintype.card_prod, Fintype.card_fin]
+  rw [Nat.choose_two_right]
+  have hmul : 2 * sLt.card = m * (m - 1) := by
+    cases m with
+    | zero => simp [sLt]
+    | succ k =>
+      have : (k + 1) * (k + 1) = (k + 1) * k + (k + 1) := by ring
+      change 2 * sLt.card = (k + 1) * k
+      omega
+  rw [← hmul, Nat.mul_div_cancel_left _ (by decide)]
 
 section AnonSimBad
 
@@ -133,15 +208,15 @@ private theorem prob_sim_hit_single (hCard : Fintype.card G = q) (g h : G) (hg :
     smul_injective_of_ne_zero hg (add_right_cancel (congrArg RingCTChalInput.lKey heq))
   have hcard : (Finset.univ.filter fun y : ZMod q =>
       simCtx g h hp tx I c (Function.update sK0 i y) sB i ∈ Q).card ≤ Q.card := by
-    have heq : Finset.univ.filter (fun y =>
+    rw [show Finset.univ.filter (fun y =>
         simCtx g h hp tx I c (Function.update sK0 i y) sB i ∈ Q) =
-        Finset.univ.filter fun y => f y ∈ Q := by ext y; simp [simCtx, f]
-    rw [heq]
-    calc (Finset.univ.filter fun y => f y ∈ Q).card
-        = ((Finset.univ.filter fun y => f y ∈ Q).image f).card :=
-          (Finset.card_image_of_injective _ hinj).symm
-      _ ≤ Q.card := Finset.card_le_card fun _ hx => by
-          obtain ⟨_, hy, rfl⟩ := Finset.mem_image.mp hx; exact (Finset.mem_filter.mp hy).2
+        Finset.univ.filter fun y => f y ∈ Q by
+      ext y
+      simp [simCtx, f]]
+    rw [← Finset.card_image_of_injective _ hinj]
+    exact Finset.card_le_card fun _ hx => by
+      obtain ⟨_, hy, rfl⟩ := Finset.mem_image.mp hx
+      exact (Finset.mem_filter.mp hy).2
   rw [ENNReal.div_eq_inv_mul, mul_comm]
   exact mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hcard) zero_le
 
@@ -164,9 +239,9 @@ private theorem prob_sim_coll_pair (hCard : Fintype.card G = q) (g h : G) (hg : 
       simp only [simCtx, Function.update_self, Function.update_of_ne hne.symm] at hl1 hl2
       exact smul_injective_of_ne_zero hg (add_right_cancel (hl1.trans hl2.symm))
   rw [one_div, mul_comm]
-  calc (Fintype.card G : ℝ≥0∞)⁻¹ * (Finset.univ.filter _).card
-      ≤ (Fintype.card G : ℝ≥0∞)⁻¹ * 1 := mul_le_mul_of_nonneg_left (by exact_mod_cast hle1) zero_le
-    _ = (Fintype.card G : ℝ≥0∞)⁻¹ := mul_one _
+  simpa only [mul_one] using
+    mul_le_mul_of_nonneg_left (show ((Finset.univ.filter _).card : ℝ≥0∞) ≤ 1 by
+      exact_mod_cast hle1) zero_le
 
 omit [NeZero n] in
 /-- Union bound on simulated MLSAG challenge contexts hitting `Q` or colliding internally. -/
@@ -187,50 +262,42 @@ public theorem prob_sim_bad_le (hCard : Fintype.card G = q) (g h : G) (hg : g �
     simp only [Set.mem_ofPred_eq, not_and_or, not_forall, not_not] at hs
     rcases hs with ⟨i, hi⟩ | hni
     · exact Or.inl (Set.mem_iUnion.mpr ⟨i, hi⟩)
-    · rw [Function.Injective] at hni; push Not at hni
+    · rw [Function.Injective] at hni
+      push Not at hni
       obtain ⟨i, j, heq, hne⟩ := hni
       rcases lt_or_gt_of_ne hne with hlt | hgt
       · exact Or.inr (Set.mem_iUnion₂.mpr
           ⟨(i, j), Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt⟩, heq⟩)
-      · exact Or.inr (Set.mem_iUnion₂.mpr ⟨(j, i), Finset.mem_filter.mpr ⟨Finset.mem_univ _, hgt⟩,
-          heq.symm⟩)
-  have hunion (s₁ s₂ : Set (Fin n → ZMod q)) :
-      μ.toOuterMeasure (s₁ ∪ s₂) ≤ μ.toOuterMeasure s₁ + μ.toOuterMeasure s₂ := by
-    simp only [PMF.toOuterMeasure_apply, ← tsum_add]
-    exact tsum_le_tsum fun x => by
-      by_cases h1 : x ∈ s₁ <;> by_cases h2 : x ∈ s₂ <;> simp [h1, h2]
+      · exact Or.inr (Set.mem_iUnion₂.mpr
+          ⟨(j, i), Finset.mem_filter.mpr ⟨Finset.mem_univ _, hgt⟩, heq.symm⟩)
   have hbd : μ.toOuterMeasure {sK | ¬ ((∀ i : Fin n, simCtx g h hp tx I c sK sB i ∉ Q) ∧
       Function.Injective (simCtx g h hp tx I c sK sB))} ≤
-      ∑ i : Fin n, (Q.card : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) +
+      ∑ _i : Fin n, (Q.card : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) +
       ∑ _p ∈ pairs, (1 : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) := by
-    calc _ ≤ μ.toOuterMeasure (⋃ i : Fin n, {sK | simCtx g h hp tx I c sK sB i ∈ Q}) +
-              μ.toOuterMeasure (⋃ p ∈ pairs,
-                {sK | simCtx g h hp tx I c sK sB p.1 = simCtx g h hp tx I c sK sB p.2}) :=
-            (μ.toOuterMeasure.mono hcov).trans (hunion _ _)
-      _ ≤ ∑ i : Fin n, μ.toOuterMeasure {sK | simCtx g h hp tx I c sK sB i ∈ Q} +
-            ∑ p ∈ pairs, μ.toOuterMeasure
-              {sK | simCtx g h hp tx I c sK sB p.1 = simCtx g h hp tx I c sK sB p.2} :=
-            add_le_add (MeasureTheory.measure_iUnion_fintype_le _ _)
-              (MeasureTheory.measure_biUnion_finset_le _ _)
-      _ ≤ _ := add_le_add
-            (Finset.sum_le_sum fun i _ => prob_sim_hit_single hCard g h hg hp tx I Q c sB i)
-            (Finset.sum_le_sum fun p hp' =>
-              prob_sim_coll_pair hCard g h hg hp tx I c sB (ne_of_lt (Finset.mem_filter.mp hp').2))
-  have hft : ∀ x : ℝ≥0∞, x ≠ ⊤ → x / (Fintype.card G : ℝ≥0∞) ≠ ⊤ := fun x hx =>
+    have hun := MeasureTheory.measure_union_le (μ := μ.toOuterMeasure)
+      (⋃ i : Fin n, {sK | simCtx g h hp tx I c sK sB i ∈ Q})
+      (⋃ p ∈ pairs, {sK | simCtx g h hp tx I c sK sB p.1 = simCtx g h hp tx I c sK sB p.2})
+    exact ((μ.toOuterMeasure.mono hcov).trans hun).trans
+      (add_le_add ((MeasureTheory.measure_iUnion_fintype_le _ _).trans
+          (Finset.sum_le_sum fun i _ => prob_sim_hit_single hCard g h hg hp tx I Q c sB i))
+        ((MeasureTheory.measure_biUnion_finset_le _ _).trans
+          (Finset.sum_le_sum fun p hp' =>
+            prob_sim_coll_pair hCard g h hg hp tx I c sB (ne_of_lt (Finset.mem_filter.mp hp').2))))
+  have hft (x : ℝ≥0∞) (hx : x ≠ ⊤) : x / (Fintype.card G : ℝ≥0∞) ≠ ⊤ :=
     ENNReal.div_ne_top hx (Nat.cast_ne_zero.mpr (hCard ▸ (Fact.out : q.Prime).ne_zero))
   have h1t : (∑ _i : Fin n, (Q.card : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.sum_ne_top.mpr fun _ _ => hft _ (ENNReal.natCast_ne_top _)
+    ENNReal.sum_ne_top.mpr fun _ _ => hft (Q.card : ℝ≥0∞) (ENNReal.natCast_ne_top _)
   have h2t : (∑ _p ∈ pairs, (1 : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.sum_ne_top.mpr fun _ _ => hft _ ENNReal.one_ne_top
+    ENNReal.sum_ne_top.mpr fun _ _ => hft 1 ENNReal.one_ne_top
   have hr := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨h1t, h2t⟩) hbd
-  rw [ENNReal.toReal_add h1t h2t,
-    ENNReal.toReal_sum (fun _ _ => hft _ (ENNReal.natCast_ne_top _)),
+  rw [ENNReal.toReal_add h1t h2t, ENNReal.toReal_sum (fun _ _ => hft _ (ENNReal.natCast_ne_top _)),
     ENNReal.toReal_sum (fun _ _ => hft _ ENNReal.one_ne_top)] at hr
   refine hr.trans_eq ?_
   simp only [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_one,
     Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
     show pairs.card = n.choose 2 from card_lt_pairs n]
-  push_cast; ring
+  push_cast
+  ring
 
 end AnonSimBad
 
@@ -274,22 +341,54 @@ public theorem simCtx_chain_unique (g h : G) (hp : G → G) (tx : RingCTTx G M q
     c₁ = c₂ := by
   have hind : ∀ m : ℕ, (hm : m < n) → c₁ ⟨m, hm⟩ = c₂ ⟨m, hm⟩ := fun m => by
     induction m with
-    | zero => intro _; exact h0₁.trans h0₂.symm
+    | zero =>
+      intro _
+      exact h0₁.trans h0₂.symm
     | succ m ih =>
       intro hm
       have heq : (⟨m, by omega⟩ : Fin n) + 1 = ⟨m + 1, hm⟩ := Fin.ext (by
         rw [Fin.val_add, Fin.val_one']
-        cases n with
-        | zero => omega
-        | succ n' =>
-          cases n' with
-          | zero => omega
-          | succ n'' => rw [Nat.mod_eq_of_lt (by omega : 1 < n'' + 2), Nat.mod_eq_of_lt hm])
+        rw [Nat.mod_eq_of_lt (by omega : 1 < n), Nat.mod_eq_of_lt hm])
       have hih := ih (by omega)
       rw [← heq, ← hs₁ ⟨m, by omega⟩, ← hs₂ ⟨m, by omega⟩]
       simp only [simCtx, hih]
   funext ⟨m, hm⟩
   exact hind m hm
+
+private theorem mlsagWalk_eq_of_simCtx (g h : G) (a : Salt) (hp : G → G)
+    (tx : RingCTTx G M q n k) (π : Fin n) (I : G) (hc : RingCTChalInput G M q n k → ZMod q)
+    (σ : RingCTSig Salt G q n) (c sK sB : Fin n → ZMod q) (uK uB : ZMod q)
+    (hsK : ∀ i ≠ π, sK i = σ.sKey i) (hsB : ∀ i ≠ π, sB i = σ.sBal i)
+    (hstep : ∀ i : Fin n, hc (simCtx g h hp tx I c σ.sKey σ.sBal i) = c (i + 1))
+    (hstart : hc ⟨tx, I, uK • g, uK • hp (tx.ring π).pk, uB • h⟩ = c (π + 1)) :
+    ∀ m < n,
+      mlsagWalk g h (fun p => hp p.2) (fun p => hc p.2) a tx I sK sB (π + 1)
+        (hc ⟨tx, I, uK • g, uK • hp (tx.ring π).pk, uB • h⟩) m = c (π + 1 + Fin.ofNat n m)
+  | 0, _ => by simp [mlsagWalk, hstart]
+  | m + 1, hm => by
+    have hne : π + 1 + Fin.ofNat n m ≠ π := fun heq => by
+      have hsub : Fin.ofNat n m = π - (π + 1) := by
+        calc Fin.ofNat n m = (π + 1 + Fin.ofNat n m) - (π + 1) := by abel
+          _ = π - (π + 1) := by rw [heq]
+      have hv : m = (π - (π + 1)).val := by
+        simpa [Nat.mod_eq_of_lt (by omega : m < n)] using congrArg Fin.val hsub
+      have hlast : (π - (π + 1)).val = n - 1 := by
+        obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 :=
+          ⟨n - 1, (Nat.succ_pred_eq_of_pos (NeZero.pos n)).symm⟩
+        rw [show π - (π + 1) = (-1 : Fin (n' + 1)) by abel]
+        simp
+      omega
+    have hadd1 : π + 1 + Fin.ofNat n m + 1 = π + 1 + Fin.ofNat n (m + 1) := by
+      rw [add_assoc]
+      refine congrArg (π + 1 + ·) (Fin.ext ?_)
+      simp only [Fin.val_add, Fin.val_ofNat, Fin.val_one']
+      rw [Nat.add_mod, Nat.mod_mod, Nat.mod_mod, ← Nat.add_mod]
+    have hstep_m := hadd1 ▸ hstep (π + 1 + Fin.ofNat n m)
+    rw [mlsagWalk, mlsagStep,
+      mlsagWalk_eq_of_simCtx g h a hp tx π I hc σ c sK sB uK uB hsK hsB hstep hstart m (by omega)]
+    simp only [Fin.ofNat_eq_cast] at hstep_m hne ⊢
+    rw [hsK _ hne, hsB _ hne]
+    simpa [simCtx, balanceDiff, add_assoc] using hstep_m
 
 /-- Exact preimage characterization of `mlsagSign` given a consistent cyclic challenge vector. -/
 public theorem mlsagSign_eq_iff (g h : G) (a : Salt) (hp : G → G) (tx : RingCTTx G M q n k)
@@ -304,41 +403,6 @@ public theorem mlsagSign_eq_iff (g h : G) (a : Salt) (hp : G → G) (tx : RingCT
       uK = σ.sKey π + c π * x ∧ uB = σ.sBal π + c π * z ∧
         (∀ i ≠ π, sK i = σ.sKey i) ∧ (∀ i ≠ π, sB i = σ.sBal i) := by
   let I := x • hp (tx.ring π).pk
-  have hwalk (hsK : ∀ i ≠ π, sK i = σ.sKey i) (hsB : ∀ i ≠ π, sB i = σ.sBal i)
-      (hstart : hc ⟨tx, I, uK • g, uK • hp (tx.ring π).pk, uB • h⟩ = c (π + 1)) :
-      ∀ m : ℕ, m < n →
-        mlsagWalk g h (fun p => hp p.2) (fun p => hc p.2) a tx I sK sB (π + 1)
-          (hc ⟨tx, I, uK • g, uK • hp (tx.ring π).pk, uB • h⟩) m =
-        c (π + 1 + Fin.ofNat n m) := by
-    intro m hm
-    induction m with
-    | zero => simp [mlsagWalk, hstart]
-    | succ m ih =>
-      have hm' : m < n := by omega
-      have hne : π + 1 + Fin.ofNat n m ≠ π := fun heq => by
-        have hsub : Fin.ofNat n m = π - (π + 1) := by
-          calc Fin.ofNat n m = (π + 1 + Fin.ofNat n m) - (π + 1) := by abel
-            _ = π - (π + 1) := by rw [heq]
-        have hv : m = (π - (π + 1)).val := by
-          simpa [Nat.mod_eq_of_lt hm'] using congrArg Fin.val hsub
-        have hlast : (π - (π + 1)).val = n - 1 := by
-          obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 :=
-            ⟨n - 1, (Nat.succ_pred_eq_of_pos (NeZero.pos n)).symm⟩
-          have : π - (π + 1) = (-1 : Fin (n' + 1)) := by abel
-          rw [this]; simp
-        omega
-      have hstep_m := hstep (π + 1 + Fin.ofNat n m)
-      have hadd1 : π + 1 + Fin.ofNat n m + 1 = π + 1 + Fin.ofNat n (m + 1) := by
-        rw [add_assoc]
-        apply congrArg (π + 1 + ·)
-        apply Fin.ext
-        simp only [Fin.val_add, Fin.val_ofNat, Fin.val_one']
-        rw [Nat.add_mod, Nat.mod_mod, Nat.mod_mod, ← Nat.add_mod]
-      rw [hadd1] at hstep_m
-      rw [mlsagWalk, mlsagStep, ih hm']
-      simp only [Fin.ofNat_eq_cast] at hstep_m hne ⊢
-      rw [hsK _ hne, hsB _ hne]
-      simpa [simCtx, balanceDiff, add_assoc] using hstep_m
   constructor
   · intro hsig
     have hsK : ∀ i ≠ π, sK i = σ.sKey i := fun i hi => by
@@ -351,17 +415,13 @@ public theorem mlsagSign_eq_iff (g h : G) (a : Salt) (hp : G → G) (tx : RingCT
         (fun i => by
           have h1 := (mlsagSignChal_add_one g h (fun p => hp p.2) (fun p => hc p.2) a tx hpk hbal
             uK uB sK sB i).symm
-          have hI_eq :
-              (mlsagSign g h (fun p => hp p.2) (fun p => hc p.2) a tx π x z uK uB sK sB).keyImage =
-                I := rfl
-          rw [hI_eq] at h1
-          rw [hsig] at h1
+          rw [show (mlsagSign g h (fun p => hp p.2) (fun p => hc p.2) a tx π x z
+              uK uB sK sB).keyImage = I from rfl, hsig] at h1
           simpa [mlsagStep, I, simCtx, balanceDiff] using h1) hstep
     have huK := congrArg (fun s => s.sKey π) hsig
     have huB := congrArg (fun s => s.sBal π) hsig
     dsimp only [I] at hc'
-    simp only [mlsagSign, Function.update_self] at huK huB
-    rw [hc'] at huK huB
+    simp only [mlsagSign, Function.update_self, hc'] at huK huB
     exact ⟨eq_add_of_sub_eq huK, eq_add_of_sub_eq huB, hsK, hsB⟩
   · rintro ⟨rfl, rfl, hsK, hsB⟩
     have hstart : hc ⟨tx, I, (σ.sKey π + c π * x) • g,
@@ -370,10 +430,12 @@ public theorem mlsagSign_eq_iff (g h : G) (a : Salt) (hp : G → G) (tx : RingCT
     have hcw (i : Fin n) :
         mlsagSignChal g h (fun p => hp p.2) (fun p => hc p.2) a tx I π
           (σ.sKey π + c π * x) (σ.sBal π + c π * z) sK sB i = c i := by
-      have := hwalk hsK hsB hstart (i - (π + 1)).val (i - (π + 1)).isLt
+      have hw := mlsagWalk_eq_of_simCtx g h a hp tx π I hc σ c sK sB
+        (σ.sKey π + c π * x) (σ.sBal π + c π * z) hsK hsB hstep hstart
+        (i - (π + 1)).val (i - (π + 1)).isLt
       have hof : Fin.ofNat n (i - (π + 1)).val = i - (π + 1) :=
         Fin.ext (Nat.mod_eq_of_lt (i - (π + 1)).isLt)
-      simpa [mlsagSignChal, hof, add_sub_cancel] using this
+      simpa [mlsagSignChal, hof, add_sub_cancel] using hw
     cases σ with
     | mk salt' keyImage' c0' sKey' sBal' =>
       simp only at hsalt hI hc0 hsK hsB
@@ -381,8 +443,10 @@ public theorem mlsagSign_eq_iff (g h : G) (a : Salt) (hp : G → G) (tx : RingCT
       rw [hI, ← hc0]
       simp only [mlsagSign, I, hcw, add_sub_cancel_right]
       congr 1
-      · funext i; by_cases hi : i = π <;> simp [hi, hsK]
-      · funext i; by_cases hi : i = π <;> simp [hi, hsB]
+      · funext i
+        by_cases hi : i = π <;> simp [hi, hsK]
+      · funext i
+        by_cases hi : i = π <;> simp [hi, hsB]
 
 end AnonSimChain
 
@@ -442,12 +506,10 @@ public theorem sum_complete_programRing [Fact q.Prime] [Fintype G] [DecidableEq 
         ∀ x, x ∉ S → hc0 x = hc x) = Finset.univ.map emb := by
       ext hc0
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map, emb]
-      constructor
-      · intro ha
-        exact ⟨fun x => hc0 x.val, funext fun x => by
-          by_cases hx : x ∈ S <;> simp [eS, hx, ha]⟩
-      · rintro ⟨_, hu⟩ x hx
-        rw [← hu]; simp [eS, hx]
+      refine ⟨fun ha => ⟨fun x => hc0 x.val, funext fun x => by
+        by_cases hx : x ∈ S <;> simp [eS, hx, ha]⟩, fun ⟨_, hu⟩ x hx => by
+        rw [← hu]
+        simp [eS, hx]⟩
     rw [hflt, Finset.card_map, Finset.card_univ, Fintype.card_fun, ZMod.card,
       Fintype.card_coe, hScard]
   rw [tsum_fintype]

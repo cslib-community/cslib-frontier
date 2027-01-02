@@ -37,25 +37,36 @@ to `ringCTBalanceDlogGame` and `ringCTSpendDlogGame`.
 namespace Cslib.Crypto.AIROM.SaltedRingCT
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped ENNReal
 
 section ForkReduction
 
 variable {q n k : ℕ} {Salt G M : Type} [AddCommGroup G] [Module (ZMod q) G]
 
+private noncomputable def ringCTForkRun [Fact q.Prime] [DecidableEq Salt]
+    [DecidableEq G] [DecidableEq M] [NeZero n] {t : ℕ} {β : Type}
+    (g h : G) (e : G ≃ ZMod q)
+    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n) (sideCond : β → Bool)
+    (i₀ : Fin n) (k₀ : Fin (t + 1)) (a : Salt)
+    (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (prog : OracleComp (fun _ : RingCTDomain Salt G M q n k => G) β) :=
+  Probability.Forking.fork (PMF.pure ())
+    (fun _ => OracleComp.forkingAlgorithm (0 : ZMod q) (t + 1)
+      (fun _ => ringCTForkProg g h e extractTx sideCond i₀ k₀.val a H0 hp prog) ())
+
 private theorem jensen_sqrt_pmf {α : Type} (m : ℕ) (ν : PMF α)
     (f : α → ℝ) (hf0 : ∀ x, 0 ≤ f x) (hf1 : ∀ x, f x ≤ 1) :
-    ∑' x, (ν x).toReal * √((m : ℝ) * f x) ≤
-      √((m : ℝ) * ∑' x, (ν x).toReal * f x) := by
+    ∑' x, (ν x).toReal * √((m : ℝ) * f x) ≤ √((m : ℝ) * ∑' x, (ν x).toReal * f x) := by
   have hsq := Probability.PMF.sq_tsum_le_tsum_sq ν
     (fun x => Real.sqrt_nonneg (f x)) (fun x => Real.sqrt_le_one.mpr (hf1 x))
   have hts2 : ∑' x, (ν x).toReal * (√(f x)) ^ 2 = ∑' x, (ν x).toReal * f x :=
     tsum_congr fun x => by rw [Real.sq_sqrt (hf0 x)]
   rw [hts2] at hsq
-  have h1 : ∑' x, (ν x).toReal * √((m : ℝ) * f x) =
-      √(m : ℝ) * ∑' x, (ν x).toReal * √(f x) := by
+  have h1 : ∑' x, (ν x).toReal * √((m : ℝ) * f x) = √(m : ℝ) * ∑' x, (ν x).toReal * √(f x) := by
     rw [← tsum_mul_left]
-    exact tsum_congr fun x => by rw [Real.sqrt_mul (Nat.cast_nonneg m)]; ring
+    exact tsum_congr fun x => by
+      rw [Real.sqrt_mul (Nat.cast_nonneg m)]
+      ring
   rw [h1, Real.sqrt_mul (Nat.cast_nonneg m)]
   exact mul_le_mul_of_nonneg_left
     (le_of_sq_le_sq
@@ -92,8 +103,7 @@ private theorem bind_toReal_le_const {α : Type} (ν : PMF α) (f : α → PMF B
       exact ENNReal.ofReal_le_ofReal (h x))
 
 private theorem bind_toReal_le_affine_enn {α : Type} (ν : PMF α) (f : α → PMF Bool)
-    (g : α → ℝ≥0∞) {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
-    (hg : ∀ x, g x ≤ 1)
+    (g : α → ℝ≥0∞) {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hg : ∀ x, g x ≤ 1)
     (h : ∀ x, (f x true).toReal ≤ a + b * (g x).toReal) :
     ((ν.bind f) true).toReal ≤ a + b * ∑' x, (ν x).toReal * (g x).toReal := by
   have hle : (ν.bind f) true ≤ ENNReal.ofReal a + ENNReal.ofReal b * ∑' x, ν x * g x := by
@@ -108,10 +118,10 @@ private theorem bind_toReal_le_affine_enn {α : Type} (ν : PMF α) (f : α → 
       ← ENNReal.ofReal_toReal hgf, ← ENNReal.ofReal_mul hb,
       ← ENNReal.ofReal_add ha (mul_nonneg hb ENNReal.toReal_nonneg)]
     exact ENNReal.ofReal_le_ofReal (h x)
-  have hsum_le : ∑' x, ν x * g x ≤ 1 :=
-    (tsum_le_tsum fun x => by
-      simpa only [mul_one] using mul_le_mul_of_nonneg_left (hg x) zero_le).trans_eq ν.tsum_coe
-  have hsum_fin : ∑' x, ν x * g x ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hsum_le
+  have hsum_fin : ∑' x, ν x * g x ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top
+      ((tsum_le_tsum fun x => by
+        simpa only [mul_one] using mul_le_mul_of_nonneg_left (hg x) zero_le).trans_eq ν.tsum_coe)
   have hr := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr
     ⟨ENNReal.ofReal_ne_top, ENNReal.mul_ne_top ENNReal.ofReal_ne_top hsum_fin⟩) hle
   rw [ENNReal.toReal_add ENNReal.ofReal_ne_top (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hsum_fin),
@@ -119,12 +129,6 @@ private theorem bind_toReal_le_affine_enn {α : Type} (ν : PMF α) (f : α → 
   refine hr.trans_eq (congrArg (fun s => a + b * s) ?_)
   rw [ENNReal.tsum_toReal_eq fun x =>
     ENNReal.mul_ne_top (PMF.apply_ne_top ν x) (ne_top_of_le_ne_top ENNReal.one_ne_top (hg x))]
-  exact tsum_congr fun x => ENNReal.toReal_mul
-
-private theorem pmf_bind_true_toReal {α : Type} (ν : PMF α) (f : α → PMF Bool) :
-    ((ν.bind f) true).toReal = ∑' x, (ν x).toReal * (f x true).toReal := by
-  rw [PMF.bind_apply, ENNReal.tsum_toReal_eq fun x =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top ν x) (PMF.apply_ne_top (f x) true)]
   exact tsum_congr fun x => ENNReal.toReal_mul
 
 private theorem bind_if_pure_eq_map {α : Type} (ν : PMF α) (p q : α → Bool) :
@@ -150,14 +154,20 @@ private theorem bind_toReal_le_affine_sqrt {α : Type} (m : ℕ) (ν : PMF α)
       rwa [ENNReal.toReal_ofReal (Real.sqrt_nonneg _)])
   have hj := jensen_sqrt_pmf m ν (fun x => (g x true).toReal)
     (fun _ => ENNReal.toReal_nonneg) (fun x => Probability.PMF.toReal_apply_le_one (g x) true)
-  rw [← pmf_bind_true_toReal] at hj
+  have hbind : ((ν.bind g) true).toReal = ∑' x, (ν x).toReal * (g x true).toReal := by
+    rw [PMF.bind_apply, ENNReal.tsum_toReal_eq fun x =>
+      ENNReal.mul_ne_top (PMF.apply_ne_top ν x) (PMF.apply_ne_top (g x) true)]
+    exact tsum_congr fun x => ENNReal.toReal_mul
+  rw [← hbind] at hj
   have hpull : b * √(m : ℝ) * ∑' x, (ν x).toReal * (ENNReal.ofReal (√(g x true).toReal)).toReal =
       b * ∑' x, (ν x).toReal * √((m : ℝ) * (g x true).toReal) := by
     rw [mul_assoc, ← tsum_mul_left]
     refine congrArg (b * ·) (tsum_congr fun x => ?_)
     rw [ENNReal.toReal_ofReal (Real.sqrt_nonneg _), Real.sqrt_mul (Nat.cast_nonneg m)]
     ring
-  exact h1.trans (by rw [hpull]; exact add_le_add le_rfl (mul_le_mul_of_nonneg_left hj hb))
+  exact h1.trans (by
+    rw [hpull]
+    exact add_le_add le_rfl (mul_le_mul_of_nonneg_left hj hb))
 
 private theorem bfrom_ringCT_generic_zero [Fact q.Prime]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -193,29 +203,14 @@ private theorem bfrom_ringCT_generic_zero [Fact q.Prime]
             (le_add_of_nonneg_right (by positivity))
         · simp only [ha, ↓reduceIte, zero_add]
           refine bind_toReal_le_const μ _ (by positivity) fun c => ?_
-          rw [bitFixing_bind_good_salt e O ha]
+          rw [Internal.bitFixing_bind_good_salt e O ha]
           refine bind_toReal_le_const O.toPMF _ (by positivity) fun H0 => ?_
           refine bind_toReal_le_const _ _ (by positivity) fun hp => ?_
           rw [table_bind_interpret_bind]
           refine bind_toReal_le_const _ _ (by positivity) fun ω => ?_
-          have hmap : ∀ hc,
-              ((OracleComp.interpret (fun d => PMF.pure (combineSlice e a H0 hp hc d))
-                (fixCoins (B a c) ω)).bind fun o =>
-                  if sideCond c o = true then
-                    PMF.pure (mlsagVerify g (hFn c) (hashToPoint (combineSlice e a H0 hp hc))
-                      (hashToChal e (combineSlice e a H0 hp hc)) a
-                      (extractTx o).1 (extractTx o).2)
-                  else PMF.pure false) =
-              (OracleComp.interpret (fun d => PMF.pure (combineSlice e a H0 hp hc d))
-                (fixCoins (B a c) ω)).map fun o =>
-                  decide (sideCond c o = true ∧
-                    mlsagVerify g (hFn c) (hashToPoint (combineSlice e a H0 hp hc))
-                      (hashToChal e (combineSlice e a H0 hp hc)) a
-                      (extractTx o).1 (extractTx o).2 = true) :=
-            fun hc => bind_if_pure_eq_map _ _ _
-          simp_rw [hmap]
-          exact bfrom_ringCT_slice_zero g (hFn c) e extractTx (sideCond c) (hpk c) a H0 hp
-            (fixCoins (B a c) ω) (isQueryBounded_fixCoins (hB a c) ω)
+          simp_rw [bind_if_pure_eq_map]
+          exact Internal.bfrom_ringCT_slice_zero g (hFn c) e extractTx (sideCond c) (hpk c)
+            a H0 hp (fixCoins (B a c) ω) (isQueryBounded_fixCoins (hB a c) ω)
     _ = ((badSalts.card : ℕ) : ℝ) / (Fintype.card Salt : ℝ) + ((n * n : ℕ) : ℝ) / (q : ℝ) := by
         rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, add_div,
           mul_div_cancel_left₀ _ (by exact_mod_cast Fintype.card_ne_zero)]
@@ -223,6 +218,71 @@ private theorem bfrom_ringCT_generic_zero [Fact q.Prime]
     _ ≤ (P : ℝ) / (Fintype.card Salt : ℝ) + ((n * n : ℕ) : ℝ) / (q : ℝ) :=
         add_le_add (div_le_div_of_nonneg_right (by exact_mod_cast hbad_card) (Nat.cast_nonneg _))
           le_rfl
+
+private theorem pmf_map_isSome_le {α : Type} (μ : PMF (Option α)) (p : Option α → Bool)
+    (hp : ∀ x ∈ μ.support, x.isSome = true → p x = true) :
+    (μ.map Option.isSome) true ≤ (μ.map p) true := by
+  simp only [PMF.map_apply]
+  refine tsum_le_tsum fun x => ?_
+  by_cases hx : x ∈ μ.support
+  · by_cases hs : x.isSome = true
+    · simp [hs, hp x hx hs]
+    · simp [hs]
+  · have h0 : μ x = 0 := not_not.mp fun hnz => hx ((PMF.mem_support_iff _ _).mpr hnz)
+    simp [h0]
+
+private theorem jensen_sqrt_uniform_avoid {α : Type} [Fintype α] [Nonempty α] [DecidableEq α]
+    (m : ℕ) (bad : Finset α) (d : α → Game) :
+    (Fintype.card α : ℝ)⁻¹ * ∑ a : α, (if a ∉ bad then √((m : ℝ) * (d a true).toReal) else 0) ≤
+      √((m : ℝ) * (((PMF.uniformOfFintype α).bind d) true).toReal) := by
+  have h1 := jensen_sqrt_pmf m (PMF.uniformOfFintype α) (fun a => (d a true).toReal)
+    (fun _ => ENNReal.toReal_nonneg) (fun a => Probability.PMF.toReal_apply_le_one (d a) true)
+  rw [show (((PMF.uniformOfFintype α).bind d) true).toReal =
+      ∑' a, (PMF.uniformOfFintype α a).toReal * (d a true).toReal by
+    rw [PMF.bind_apply_toReal]
+    exact (tsum_fintype _).symm] at *
+  refine le_trans ?_ h1
+  rw [tsum_fintype, Finset.mul_sum]
+  refine Finset.sum_le_sum fun a _ => ?_
+  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
+  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+  by_cases ha : a ∉ bad
+  · rw [ite_eq_left ha]
+  · rw [ite_eq_right ha]
+    positivity
+
+private theorem avg_avoid_sqrt_le {α : Type} [Fintype α] [Nonempty α]
+    {P m : ℕ} (bad : Finset α) (hbad : bad.card ≤ P) (c coeff : ℝ) (hc : 0 ≤ c)
+    (hcoeff : 0 ≤ coeff) (f : α → ℝ) (hf_le : ∀ a, f a ≤ 1) (d : α → Game)
+    (hbase : ∀ a ∉ bad, f a ≤ c + coeff * √((m : ℝ) * (d a true).toReal)) :
+    (∑ a : α, f a) / (Fintype.card α : ℝ) ≤
+      (P : ℝ) / (Fintype.card α : ℝ) + c +
+        coeff * √((m : ℝ) * (((PMF.uniformOfFintype α).bind d) true).toReal) := by
+  classical
+  have hjensen := jensen_sqrt_uniform_avoid m bad d
+  calc (∑ a : α, f a) / (Fintype.card α : ℝ)
+      ≤ (∑ a : α, ((if a ∈ bad then (1 : ℝ) else 0) + c +
+          coeff * (if a ∉ bad then √((m : ℝ) * (d a true).toReal) else 0))) /
+          (Fintype.card α : ℝ) :=
+        div_le_div_of_nonneg_right (Finset.sum_le_sum fun a _ => by
+          by_cases ha : a ∈ bad
+          · simp only [ha, ↓reduceIte, not_true_eq_false, mul_zero, add_zero]
+            exact (hf_le a).trans (le_add_of_nonneg_right hc)
+          · simp only [ha, ↓reduceIte, not_false_eq_true, zero_add]
+            exact hbase a ha) (Nat.cast_nonneg _)
+    _ = ((bad.card : ℕ) : ℝ) / (Fintype.card α : ℝ) + c +
+          coeff * ((Fintype.card α : ℝ)⁻¹ * ∑ a : α,
+            if a ∉ bad then √((m : ℝ) * (d a true).toReal) else 0) := by
+        simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+          ← Finset.mul_sum, Finset.sum_ite, mul_zero, add_zero, Finset.filter_mem_eq_inter,
+          Finset.univ_inter]
+        have hcn : (Fintype.card α : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
+        field_simp
+    _ ≤ _ := by
+        have hs1 := div_le_div_of_nonneg_right
+          (show ((bad.card : ℕ) : ℝ) ≤ (P : ℝ) by exact_mod_cast hbad)
+          (Nat.cast_nonneg (Fintype.card α))
+        linarith [mul_le_mul_of_nonneg_left hjensen hcoeff]
 
 private theorem bfrom_ringCT_generic_succ [Fact q.Prime]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -242,10 +302,8 @@ private theorem bfrom_ringCT_generic_succ [Fact q.Prime]
         ((Option ℕ × (β × List (RingCTChalInput G M q n k × ZMod q))) ×
           List (RingCTChalInput G M q n k))) → Bool)
     (hdlog : ∀ a c H0 hp ω i₀ k₀ res,
-      res ∈ (Probability.Forking.fork (PMF.pure ())
-        (fun _ => OracleComp.forkingAlgorithm (0 : ZMod q) (t + 1)
-          (fun _ => ringCTForkProg g (hFn c) e extractTx (sideCond c) i₀ k₀.val a H0 hp
-            (fixCoins (B a c) ω)) ())).support →
+      res ∈ (ringCTForkRun g (hFn c) e extractTx (sideCond c) i₀ k₀ a H0 hp
+        (fixCoins (B a c) ω)).support →
       res.isSome = true → dlogPred a c H0 hp ω i₀ k₀ res = true) :
     (((PMF.uniformOfFintype Salt).bind fun a =>
       μ.bind fun c =>
@@ -256,8 +314,7 @@ private theorem bfrom_ringCT_generic_succ [Fact q.Prime]
           PMF.pure (mlsagVerify g (hFn c) (hashToPoint H) (hashToChal e H) a
             (extractTx o).1 (extractTx o).2)
         else PMF.pure false) true).toReal ≤
-    (P : ℝ) / (Fintype.card Salt : ℝ) +
-      ((n * (t + 1 + n) : ℕ) : ℝ) / (q : ℝ) +
+    (P : ℝ) / (Fintype.card Salt : ℝ) + ((n * (t + 1 + n) : ℕ) : ℝ) / (q : ℝ) +
       ((n * (t + 1) : ℕ) : ℝ) * (((t + 1 : ℕ) : ℝ) / (q : ℝ) +
         √(((t + 1 : ℕ) : ℝ) * (Game.succProbability
           ((PMF.uniformOfFintype Salt).bind fun a =>
@@ -266,121 +323,92 @@ private theorem bfrom_ringCT_generic_succ [Fact q.Prime]
             (PMF.uniformOfFintype (G → G)).bind fun hp =>
             (coinLaw (B a c)).bind fun ω =>
             (PMF.uniformOfFintype (Fin n × Fin (t + 1))).bind fun ⟨i₀, k₀⟩ =>
-            (Probability.Forking.fork (PMF.pure ())
-              (fun _ => OracleComp.forkingAlgorithm (0 : ZMod q) (t + 1)
-                (fun _ => ringCTForkProg g (hFn c) e extractTx (sideCond c) i₀ k₀.val a H0 hp
-                  (fixCoins (B a c) ω)) ())).map (dlogPred a c H0 hp ω i₀ k₀)) : ℝ))) := by
-  let dlogLeaf (a : Salt) (c : γ) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
-      (ω : Coins (B a c)) : Game :=
-    (PMF.uniformOfFintype (Fin n × Fin (t + 1))).bind fun ⟨i₀, k₀⟩ =>
-    (Probability.Forking.fork (PMF.pure ())
-      (fun _ => OracleComp.forkingAlgorithm (0 : ZMod q) (t + 1)
-        (fun _ => ringCTForkProg g (hFn c) e extractTx (sideCond c) i₀ k₀.val a H0 hp
-          (fixCoins (B a c) ω)) ())).map (dlogPred a c H0 hp ω i₀ k₀)
+            (ringCTForkRun g (hFn c) e extractTx (sideCond c) i₀ k₀ a H0 hp
+              (fixCoins (B a c) ω)).map (dlogPred a c H0 hp ω i₀ k₀)) : ℝ))) := by
   let dlogSalt (a : Salt) : Game :=
     μ.bind fun c => O.toPMF.bind fun H0 => (PMF.uniformOfFintype (G → G)).bind fun hp =>
-      (coinLaw (B a c)).bind fun ω => dlogLeaf a c H0 hp ω
+      (coinLaw (B a c)).bind fun ω => (PMF.uniformOfFintype (Fin n × Fin (t + 1))).bind
+        fun ⟨i₀, k₀⟩ => (ringCTForkRun g (hFn c) e extractTx (sideCond c) i₀ k₀ a H0 hp
+          (fixCoins (B a c) ω)).map (dlogPred a c H0 hp ω i₀ k₀)
   let badSalts : Finset Salt := O.fixed.image Prod.fst
   have hbad_card : badSalts.card ≤ P := Finset.card_image_le.trans O.card_le
   let constPart : ℝ := ((n * (t + 1 + n) : ℕ) : ℝ) / (q : ℝ) +
     ((n * (t + 1) : ℕ) : ℝ) * (((t + 1 : ℕ) : ℝ) / (q : ℝ))
   have hcp : 0 ≤ constPart := by positivity
-  have hfrk_le (a : Salt) (c : γ) H0 hp ω :
-      (((PMF.uniformOfFintype (Fin n × Fin (t + 1))).bind fun ⟨i₀, k₀⟩ =>
-        (Probability.Forking.fork (PMF.pure ())
-          (fun _ => OracleComp.forkingAlgorithm (0 : ZMod q) (t + 1)
-            (fun _ => ringCTForkProg g (hFn c) e extractTx (sideCond c) i₀ k₀.val a H0 hp
-              (fixCoins (B a c) ω)) ())).map Option.isSome) true).toReal ≤
-      (dlogLeaf a c H0 hp ω true).toReal := by
-    refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-    simp only [dlogLeaf, PMF.bind_apply]
-    refine tsum_le_tsum fun ⟨i₀, k₀⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
-    simp only [PMF.map_apply]
-    refine tsum_le_tsum fun res => ?_
-    by_cases hr : res ∈ (Probability.Forking.fork (PMF.pure ())
-        (fun _ => OracleComp.forkingAlgorithm (0 : ZMod q) (t + 1)
-          (fun _ => ringCTForkProg g (hFn c) e extractTx (sideCond c) i₀ k₀.val a H0 hp
-            (fixCoins (B a c) ω)) ())).support
-    · by_cases hs : res.isSome = true
-      · simp [hs, hdlog a c H0 hp ω i₀ k₀ res hr hs]
-      · simp [hs]
-    · have h0 : (Probability.Forking.fork (PMF.pure ())
-          (fun _ => OracleComp.forkingAlgorithm (0 : ZMod q) (t + 1)
-            (fun _ => ringCTForkProg g (hFn c) e extractTx (sideCond c) i₀ k₀.val a H0 hp
-              (fixCoins (B a c) ω)) ())) res = 0 :=
-        not_not.mp fun hnz => hr ((PMF.mem_support_iff _ _).mpr hnz)
-      simp [h0]
   have hbase (a : Salt) (ha : a ∉ badSalts) :
       ((μ.bind fun c => O.toPMF.bind fun H =>
         (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun d => PMF.pure (H d)))
           (B a c)).bind fun o =>
-          if sideCond c o then
-            PMF.pure (mlsagVerify g (hFn c) (hashToPoint H) (hashToChal e H) a
-              (extractTx o).1 (extractTx o).2)
-          else PMF.pure false) true).toReal ≤
+          if sideCond c o then PMF.pure (mlsagVerify g (hFn c) (hashToPoint H) (hashToChal e H) a
+            (extractTx o).1 (extractTx o).2) else PMF.pure false) true).toReal ≤
       constPart + ((n * (t + 1) : ℕ) : ℝ) * √(((t + 1 : ℕ) : ℝ) * (dlogSalt a true).toReal) := by
     refine bind_toReal_le_affine_sqrt (t + 1) μ _ _ hcp (Nat.cast_nonneg _) fun c => ?_
-    rw [bitFixing_bind_good_salt e O ha]
+    rw [Internal.bitFixing_bind_good_salt e O ha]
     refine bind_toReal_le_affine_sqrt (t + 1) O.toPMF _ _ hcp (Nat.cast_nonneg _) fun H0 => ?_
     refine bind_toReal_le_affine_sqrt (t + 1) _ _ _ hcp (Nat.cast_nonneg _) fun hp => ?_
     rw [table_bind_interpret_bind]
     refine bind_toReal_le_affine_sqrt (t + 1) _ _ _ hcp (Nat.cast_nonneg _) fun ω => ?_
     simp_rw [bind_if_pure_eq_map]
-    have hslice := bfrom_ringCT_slice_succ g (hFn c) e extractTx (sideCond c) (hpk c)
+    have hfrk : (((PMF.uniformOfFintype (Fin n × Fin (t + 1))).bind fun ⟨i₀, k₀⟩ =>
+        (ringCTForkRun g (hFn c) e extractTx (sideCond c) i₀ k₀ a H0 hp
+          (fixCoins (B a c) ω)).map Option.isSome) true).toReal ≤
+        (((PMF.uniformOfFintype (Fin n × Fin (t + 1))).bind fun ⟨i₀, k₀⟩ =>
+          (ringCTForkRun g (hFn c) e extractTx (sideCond c) i₀ k₀ a H0 hp
+            (fixCoins (B a c) ω)).map (dlogPred a c H0 hp ω i₀ k₀)) true).toReal :=
+      ENNReal.toReal_mono (PMF.apply_ne_top _ _) (by
+        simp only [PMF.bind_apply]
+        exact tsum_le_tsum fun ⟨i₀, k₀⟩ => mul_le_mul_of_nonneg_left
+          (pmf_map_isSome_le _ _ (hdlog a c H0 hp ω i₀ k₀)) zero_le)
+    have hslice := Internal.bfrom_ringCT_slice_succ g (hFn c) e extractTx (sideCond c) (hpk c)
       a H0 hp (fixCoins (B a c) ω) (isQueryBounded_fixCoins (hB a c) ω)
     have hsq := Real.sqrt_le_sqrt
-      (mul_le_mul_of_nonneg_left (hfrk_le a c H0 hp ω) (Nat.cast_nonneg (t + 1)))
+      (mul_le_mul_of_nonneg_left hfrk (Nat.cast_nonneg (t + 1)))
     have hstep := hslice.trans (add_le_add le_rfl
       (mul_le_mul_of_nonneg_left (add_le_add le_rfl hsq) (Nat.cast_nonneg _)))
-    dsimp only [constPart]; linarith
-  have hjensen :
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (if a ∉ badSalts then
-        √(((t + 1 : ℕ) : ℝ) * (dlogSalt a true).toReal) else 0) ≤
-      √(((t + 1 : ℕ) : ℝ) * (((PMF.uniformOfFintype Salt).bind dlogSalt) true).toReal) := by
-    have h1 := jensen_sqrt_pmf (t + 1) (PMF.uniformOfFintype Salt)
-      (fun a => (dlogSalt a true).toReal)
-      (fun _ => ENNReal.toReal_nonneg)
-      (fun a => Probability.PMF.toReal_apply_le_one (dlogSalt a) true)
-    rw [← pmf_bind_true_toReal] at h1
-    refine le_trans ?_ h1
-    rw [tsum_fintype, Finset.mul_sum]
-    refine Finset.sum_le_sum fun a _ => ?_
-    simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-    refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-    by_cases ha : a ∉ badSalts
-    · rw [ite_eq_left ha]
-    · rw [ite_eq_right ha]; positivity
+    dsimp only [constPart]
+    linarith
   rw [PMF.bind_apply_toReal, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div]
-  calc (∑ a : Salt, _) / (Fintype.card Salt : ℝ)
-      ≤ (∑ a : Salt, ((if a ∈ badSalts then (1 : ℝ) else 0) + constPart +
-          ((n * (t + 1) : ℕ) : ℝ) * (if a ∉ badSalts then
-            √(((t + 1 : ℕ) : ℝ) * (dlogSalt a true).toReal) else 0))) /
-          (Fintype.card Salt : ℝ) := by
-        refine div_le_div_of_nonneg_right (Finset.sum_le_sum fun a _ => ?_) (Nat.cast_nonneg _)
-        by_cases ha : a ∈ badSalts
-        · simp only [ha, ↓reduceIte, not_true_eq_false, mul_zero, add_zero]
-          exact (Probability.PMF.toReal_apply_le_one _ true).trans (le_add_of_nonneg_right hcp)
-        · simp only [ha, ↓reduceIte, not_false_eq_true, zero_add]
-          exact hbase a ha
-    _ = ((badSalts.card : ℕ) : ℝ) / (Fintype.card Salt : ℝ) + constPart +
-          ((n * (t + 1) : ℕ) : ℝ) * ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
-            if a ∉ badSalts then √(((t + 1 : ℕ) : ℝ) * (dlogSalt a true).toReal) else 0) := by
-        simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-          ← Finset.mul_sum, Finset.sum_ite, mul_zero, add_zero, Finset.filter_mem_eq_inter,
-          Finset.univ_inter]
-        have hc : (Fintype.card Salt : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-        field_simp
-    _ ≤ (P : ℝ) / (Fintype.card Salt : ℝ) +
-          ((n * (t + 1 + n) : ℕ) : ℝ) / (q : ℝ) +
-          ((n * (t + 1) : ℕ) : ℝ) * (((t + 1 : ℕ) : ℝ) / (q : ℝ) +
-            √(((t + 1 : ℕ) : ℝ) * (Game.succProbability
-              ((PMF.uniformOfFintype Salt).bind dlogSalt) : ℝ))) := by
-        simp only [Game.coe_succProbability, constPart]
-        have hstep1 := div_le_div_of_nonneg_right
-          (show ((badSalts.card : ℕ) : ℝ) ≤ (P : ℝ) by exact_mod_cast hbad_card)
-          (Nat.cast_nonneg (Fintype.card Salt))
-        have hstep2 := mul_le_mul_of_nonneg_left hjensen (Nat.cast_nonneg (n * (t + 1)))
-        linarith
+  have hres := avg_avoid_sqrt_le badSalts hbad_card constPart ((n * (t + 1) : ℕ) : ℝ) hcp
+    (Nat.cast_nonneg _) _ (fun _ => Probability.PMF.toReal_apply_le_one _ true) dlogSalt hbase
+  dsimp only [constPart] at hres
+  rw [Game.coe_succProbability]
+  linarith
+
+private theorem bfrom_ringCT_lhs_eq [Fact q.Prime]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype G] [Nonempty G] [DecidableEq G]
+    [Fintype M] [DecidableEq M] [NeZero n] {P : ℕ} {β γ : Type} [Fintype γ] [Nonempty γ]
+    (g : G) (hFn : γ → G) (e : G ≃ ZMod q)
+    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n)
+    (sideCond : γ → β → Bool)
+    (O : BitFixingOracle (RingCTDomain Salt G M q n k) G P)
+    (B : Salt → γ → ProbOracleComp (fun _ : RingCTDomain Salt G M q n k => G) β) :
+    bfromGame O (fun B' => do
+      let a ← ProbOracleComp.sample ($ᵗ Salt)
+      let c ← ProbOracleComp.sample ($ᵗ γ)
+      let o ← B' (a, c)
+      if sideCond c o then mlsagVerifyProg g (hFn c) e a (extractTx o).1 (extractTx o).2
+      else pure false) (fun p => B p.1 p.2) =
+    (PMF.uniformOfFintype Salt).bind fun a =>
+    (PMF.uniformOfFintype γ).bind fun c =>
+    O.toPMF.bind fun H =>
+    (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun d => PMF.pure (H d)))
+      (B a c)).bind fun o =>
+      if sideCond c o then
+        PMF.pure (mlsagVerify g (hFn c) (hashToPoint H) (hashToChal e H) a
+          (extractTx o).1 (extractTx o).2)
+      else PMF.pure false := by
+  simp only [bfromGame_eq, evalAgainstOracle, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ProbComp.eval_bind, ProbComp.eval_uniform]
+  rw [PMF.bind_comm O.toPMF]
+  refine congrArg (PMF.bind _) (funext fun a => ?_)
+  rw [PMF.bind_comm O.toPMF]
+  refine congrArg (PMF.bind _) (funext fun c => congrArg (PMF.bind _) (funext fun H => ?_))
+  rw [ProbOracleComp.eval_run]
+  refine congrArg (PMF.bind _) (funext fun o => ?_)
+  by_cases hs : sideCond c o = true
+  · simp [hs, run_mlsagVerifyProg, ProbComp.eval_pure]
+  · simp [hs, ProbComp.eval_pure]
 
 /-! ### Public `BF-ROM` Unforgeability Theorems -/
 
@@ -394,35 +422,18 @@ public theorem bfrom_ringCTBalance_le [Fact q.Prime]
     (O : BitFixingOracle (RingCTDomain Salt G M q n k) G P)
     (B : RingCTBalanceOnline Salt G M q n k) (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (ringCTBalanceExp g e) B) : ℝ) ≤
-      (P : ℝ) / (Fintype.card Salt : ℝ) +
-        ((n * (T + n) : ℕ) : ℝ) / (q : ℝ) +
+      (P : ℝ) / (Fintype.card Salt : ℝ) + ((n * (T + n) : ℕ) : ℝ) / (q : ℝ) +
         ((n * T : ℕ) : ℝ) * ((T : ℝ) / (q : ℝ) +
           √((T : ℝ) * (Game.succProbability (ringCTBalanceDlogGame g e T O B) : ℝ))) := by
-  have hlhs_eq : bfromGame O (ringCTBalanceExp g e) B =
-      (PMF.uniformOfFintype Salt).bind fun a =>
-      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun α =>
-      O.toPMF.bind fun H =>
-      (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun d => PMF.pure (H d)))
-        (B (a, (α : ZMod q) • g))).bind fun o =>
-        if ringCTBalanceSideCond g ((α : ZMod q) • g) o then
-          PMF.pure (mlsagVerify g ((α : ZMod q) • g) (hashToPoint H) (hashToChal e H) a o.tx o.sig)
-        else PMF.pure false := by
-    simp only [bfromGame_eq, evalAgainstOracle, ringCTBalanceExp,
-      ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-      ProbComp.eval_bind, ProbComp.eval_uniform]
-    rw [PMF.bind_comm O.toPMF]
-    refine congrArg (PMF.bind _) (funext fun a => ?_)
-    rw [PMF.bind_comm O.toPMF]
-    refine congrArg (PMF.bind _) (funext fun α => congrArg (PMF.bind _) (funext fun H => ?_))
-    rw [ProbOracleComp.eval_run]
-    refine congrArg (PMF.bind _) (funext fun o => ?_)
-    by_cases hs : ringCTBalanceSideCond g ((α : ZMod q) • g) o = true
-    · simp [hs, run_mlsagVerifyProg, ProbComp.eval_pure]
-    · simp [hs, ProbComp.eval_pure]
-  rw [Game.coe_succProbability, hlhs_eq]
+  have hlhs_eq := bfrom_ringCT_lhs_eq (γ := (ZMod q)ˣ) g (fun α => (α : ZMod q) • g) e
+    (fun o => (o.tx, o.sig)) (fun α o => ringCTBalanceSideCond g ((α : ZMod q) • g) o) O
+    (fun a α => B (a, (α : ZMod q) • g))
+  rw [Game.coe_succProbability, show bfromGame O (ringCTBalanceExp g e) B = _ from hlhs_eq]
   have hpk : ∀ (α : (ZMod q)ˣ) (o : RingCTBalanceOutput G M q n k Salt),
       ringCTBalanceSideCond g ((α : ZMod q) • g) o = true → ∀ i, (o.tx.ring i).pk ≠ 0 :=
-    fun α o ho i => by simp only [ringCTBalanceSideCond, decide_eq_true_eq] at ho; exact ho.1 i
+    fun _ _ ho i => by
+      simp only [ringCTBalanceSideCond, decide_eq_true_eq] at ho
+      exact ho.1 i
   cases T with
   | zero =>
     simpa only [Nat.mul_zero, Nat.cast_zero, zero_mul, add_zero, zero_add] using
@@ -454,18 +465,83 @@ public theorem bfrom_ringCTBalance_le [Fact q.Prime]
         cases res with
         | none => simp at hsome
         | some p =>
-          obtain ⟨_, ⟨⟨_, o1, tbl1⟩, q1⟩, ⟨⟨_, o2, tbl2⟩, q2⟩⟩ := p
-          obtain ⟨hs1, _, _, hcne, _, hBal⟩ := extract_step_of_fork g ((α : ZMod q) • g) e
+          obtain ⟨_, ⟨⟨_, o1, tbl1⟩, _⟩, ⟨⟨_, o2, tbl2⟩, _⟩⟩ := p
+          obtain ⟨hs1, _, _, hcne, _, hBal⟩ := Internal.extract_step_of_fork g ((α : ZMod q) • g) e
             (fun o => (o.tx, o.sig)) (ringCTBalanceSideCond g ((α : ZMod q) • g))
             i₀ k₀.val a H0 hp (fixCoins (B (a, (α : ZMod q) • g)) ω) hres
           simp only [ringCTBalanceSideCond, decide_eq_true_eq] at hs1
+          obtain ⟨_, hOpenIn, hOpenOut, hBalNe⟩ := hs1
           exact decide_eq_true (mlsagExtract_balance_dlog hg rfl o1.tx (i₀ + 1) hcne hBal
             (o1.openIn (i₀ + 1)).1 (o1.openIn (i₀ + 1)).2
             (fun j => (o1.openOut j).1) (fun j => (o1.openOut j).2)
-            (hs1.2.1 (i₀ + 1)) hs1.2.2.1 (hs1.2.2.2 (i₀ + 1))))
+            (hOpenIn (i₀ + 1)) hOpenOut (hBalNe (i₀ + 1))))
+
+private theorem uniform_units_smul_rerand [Fact q.Prime] (g : G) :
+    let μ := (PMF.uniformOfFintype (ZMod q)ˣ).bind fun α =>
+      (PMF.uniformOfFintype (Fin n → (ZMod q)ˣ)).map fun r => (α, r)
+    (μ.map fun p => fun i : Fin n => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)) =
+      (PMF.uniformOfFintype (Fin n → (ZMod q)ˣ)).map
+        fun x => fun i : Fin n => (x i : ZMod q) • g := by
+  intro μ
+  simp only [μ, PMF.map_bind, PMF.map_comp, Function.comp_def, ← mul_smul]
+  have hfix (α : (ZMod q)ˣ) :
+      ((PMF.uniformOfFintype (Fin n → (ZMod q)ˣ)).map fun r i => (r i * α : (ZMod q)ˣ)) =
+      PMF.uniformOfFintype (Fin n → (ZMod q)ˣ) :=
+    Probability.PMF.uniformOfFintype_map_equiv (Equiv.piCongrRight fun _ => Equiv.mulRight α)
+  have hstep : ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun α =>
+      (PMF.uniformOfFintype (Fin n → (ZMod q)ˣ)).map fun r i =>
+        ((r i * α : (ZMod q)ˣ) : ZMod q) • g) =
+      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun α =>
+        ((PMF.uniformOfFintype (Fin n → (ZMod q)ˣ)).map fun r i => (r i * α : (ZMod q)ˣ)).map
+          fun x i => (x i : ZMod q) • g := by
+    congr 1 with α
+    simp [PMF.map_comp, Function.comp_def]
+  simpa [hfix, PMF.bind_const] using hstep
+
+private def spendDlogPred [DecidableEq G] [DecidableEq M] [NeZero n]
+    (g h : G) (a : Salt) (p : (ZMod q)ˣ × (Fin n → (ZMod q)ˣ)) (hp : G → G) (i₀ : Fin n)
+    {t : ℕ}
+    (res : Option (Fin (t + 1) ×
+      ((Option ℕ × (RingCTSpendOutput Salt G M q n k ×
+          List (RingCTChalInput G M q n k × ZMod q))) × List (RingCTChalInput G M q n k)) ×
+      ((Option ℕ × (RingCTSpendOutput Salt G M q n k ×
+          List (RingCTChalInput G M q n k × ZMod q))) × List (RingCTChalInput G M q n k)))) :
+    Bool :=
+  match res with
+  | none => false
+  | some (_, ((_, o1, tbl1), _), ((_, o2, tbl2), _)) =>
+    decide (((p.2 (i₀ + 1) : ZMod q)⁻¹ * mlsagExtractScalar (o1.sig.sKey (i₀ + 1))
+      (o2.sig.sKey (i₀ + 1)) (mlsagWalk g h (fun x => hp x.2) (fun x => tblToHc tbl1 x.2) a
+        o1.tx o1.sig.keyImage o1.sig.sKey o1.sig.sBal 0 o1.sig.c0 (i₀ + 1).val)
+      (mlsagWalk g h (fun x => hp x.2) (fun x => tblToHc tbl2 x.2) a o2.tx o2.sig.keyImage
+        o2.sig.sKey o2.sig.sBal 0 o2.sig.c0 (i₀ + 1).val)) • g = (p.1 : ZMod q) • g)
+
+private theorem spendDlogPred_eq_game [DecidableEq G] [DecidableEq M] [NeZero n]
+    (g h : G) (a : Salt) (α : (ZMod q)ˣ) (r : Fin n → (ZMod q)ˣ) (hp : G → G) (i₀ : Fin n) {t : ℕ}
+    (res : Option (Fin (t + 1) ×
+      ((Option ℕ × (RingCTSpendOutput Salt G M q n k ×
+          List (RingCTChalInput G M q n k × ZMod q))) × List (RingCTChalInput G M q n k)) ×
+      ((Option ℕ × (RingCTSpendOutput Salt G M q n k ×
+          List (RingCTChalInput G M q n k × ZMod q))) × List (RingCTChalInput G M q n k)))) :
+    spendDlogPred g h a (α, r) hp i₀ res = match res with
+      | none => false
+      | some (_, r1, r2) =>
+        decide (((r (i₀ + 1) : ZMod q)⁻¹ * mlsagExtractScalar
+          (r1.1.2.1.sig.sKey (i₀ + 1)) (r2.1.2.1.sig.sKey (i₀ + 1))
+          (mlsagWalk g h (fun p => hp p.2) (fun p => tblToHc r1.1.2.2 p.2) a
+            r1.1.2.1.tx r1.1.2.1.sig.keyImage r1.1.2.1.sig.sKey r1.1.2.1.sig.sBal
+            0 r1.1.2.1.sig.c0 (i₀ + 1).val)
+          (mlsagWalk g h (fun p => hp p.2) (fun p => tblToHc r2.1.2.2 p.2) a
+            r2.1.2.1.tx r2.1.2.1.sig.keyImage r2.1.2.1.sig.sKey r2.1.2.1.sig.sBal
+            0 r2.1.2.1.sig.c0 (i₀ + 1).val)) • g = (α : ZMod q) • g) := by
+  cases res with
+  | none => rfl
+  | some qv =>
+    obtain ⟨_, ⟨⟨_, _, _⟩, _⟩, ⟨⟨_, _, _⟩, _⟩⟩ := qv
+    rfl
 
 /-- Concrete `(P, T)`-`BF-ROM` ring-spend key-only unforgeability bound reducing to
-`ringCTSpendDlogGame` via zero-loss key rerandomization `pks i = (r i : ZMod q) • Y`.
+`ringCTSpendDlogGame` via zero-loss key rerandomization `pks i = (r i : ZMod q) * Y`.
 Valid at all boundaries `P = 0`, `T = 0`, `n = 1`, and `|Salt| = 1`. -/
 public theorem bfrom_ringCTSpend_le [Fact q.Prime]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -475,112 +551,63 @@ public theorem bfrom_ringCTSpend_le [Fact q.Prime]
     (O : BitFixingOracle (RingCTDomain Salt G M q n k) G P)
     (B : RingCTSpendOnline Salt G M q n k) (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (ringCTSpendExp g h e) B) : ℝ) ≤
-      (P : ℝ) / (Fintype.card Salt : ℝ) +
-        ((n * (T + n) : ℕ) : ℝ) / (q : ℝ) +
+      (P : ℝ) / (Fintype.card Salt : ℝ) + ((n * (T + n) : ℕ) : ℝ) / (q : ℝ) +
         ((n * T : ℕ) : ℝ) * ((T : ℝ) / (q : ℝ) +
           √((T : ℝ) * (Game.succProbability (ringCTSpendDlogGame g h e T O B) : ℝ))) := by
   let μ := (PMF.uniformOfFintype (ZMod q)ˣ).bind fun α =>
     (PMF.uniformOfFintype (Fin n → (ZMod q)ˣ)).map fun r => (α, r)
-  have hrerand : (μ.map fun p => fun i : Fin n => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)) =
-      (PMF.uniformOfFintype (Fin n → (ZMod q)ˣ)).map
-        fun x => fun i : Fin n => (x i : ZMod q) • g := by
-    simp only [μ, PMF.map_bind, PMF.map_comp, Function.comp_def, ← mul_smul]
-    have hfix (α : (ZMod q)ˣ) :
-        ((PMF.uniformOfFintype (Fin n → (ZMod q)ˣ)).map fun r i => (r i * α : (ZMod q)ˣ)) =
-        PMF.uniformOfFintype (Fin n → (ZMod q)ˣ) :=
-      Probability.PMF.uniformOfFintype_map_equiv (Equiv.piCongrRight fun _ => Equiv.mulRight α)
-    calc _ = (PMF.uniformOfFintype (ZMod q)ˣ).bind fun α =>
-            ((PMF.uniformOfFintype (Fin n → (ZMod q)ˣ)).map fun r i => (r i * α : (ZMod q)ˣ)).map
-              fun x i => (x i : ZMod q) • g := by
-              congr 1 with α; simp [PMF.map_comp, Function.comp_def]
-      _ = _ := by simp [hfix, PMF.bind_const]
-  have hlhs_eq :
-      bfromGame O (ringCTSpendExp g h e) B =
-      (PMF.uniformOfFintype Salt).bind fun a =>
-      μ.bind fun p =>
-      O.toPMF.bind fun H =>
-      (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun d => PMF.pure (H d)))
-        (B ⟨a, fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)⟩)).bind fun o =>
-        if ringCTSpendSideCond (fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)) o then
-          PMF.pure (mlsagVerify g h (hashToPoint H) (hashToChal e H) a o.tx o.sig)
-        else PMF.pure false := by
-    simp only [bfromGame_eq, evalAgainstOracle, ringCTSpendExp,
-      ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-      ProbComp.eval_bind, ProbComp.eval_uniform]
-    rw [PMF.bind_comm O.toPMF]
-    refine congrArg (PMF.bind _) (funext fun a => ?_)
-    rw [PMF.bind_comm O.toPMF]
-    have hmap := congrArg (fun ν => ν.bind fun pks => O.toPMF.bind fun H =>
-      (OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle (fun d => PMF.pure (H d)))
-        (B ⟨a, pks⟩)).bind fun o =>
-        if ringCTSpendSideCond pks o then
-          PMF.pure (mlsagVerify g h (hashToPoint H) (hashToChal e H) a o.tx o.sig)
-        else PMF.pure false) hrerand.symm
-    refine (?_ : _ = _).trans (hmap.trans ?_)
-    · simp only [PMF.bind_map, Function.comp_def]
-      refine congrArg (PMF.bind _) (funext fun x => congrArg (PMF.bind _) (funext fun H => ?_))
-      rw [ProbOracleComp.eval_run]
-      refine congrArg (PMF.bind _) (funext fun o => ?_)
-      by_cases hs : ringCTSpendSideCond (fun i => (x i : ZMod q) • g) o = true
-      · simp [hs, run_mlsagVerifyProg, ProbComp.eval_pure]
-      · simp [hs, ProbComp.eval_pure]
-    · simp only [PMF.bind_map, Function.comp_def]
-  rw [Game.coe_succProbability, hlhs_eq]
+  have hlhs_eq := (bfrom_ringCT_lhs_eq (γ := Fin n → (ZMod q)ˣ) g (fun _ => h) e
+    (fun o => (o.tx, o.sig)) (fun x o => ringCTSpendSideCond (fun i => (x i : ZMod q) • g) o) O
+    (fun a x => B ⟨a, fun i => (x i : ZMod q) • g⟩)).trans
+      (congrArg (PMF.bind _) (funext fun a => by
+      simpa only [PMF.bind_map, Function.comp_def] using
+        congrArg (fun ν => ν.bind fun pks => O.toPMF.bind fun H =>
+          (OracleComp.interpret
+            (OracleComp.sumHandler ProbComp.unifOracle (fun d => PMF.pure (H d)))
+            (B ⟨a, pks⟩)).bind fun o =>
+            if ringCTSpendSideCond pks o then
+              PMF.pure (mlsagVerify g h (hashToPoint H) (hashToChal e H) a o.tx o.sig)
+            else PMF.pure false) (uniform_units_smul_rerand (n := n) g).symm))
+  have hpk : ∀ (p : (ZMod q)ˣ × (Fin n → (ZMod q)ˣ)) (o : RingCTSpendOutput Salt G M q n k),
+      ringCTSpendSideCond (fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)) o = true →
+        ∀ i, (o.tx.ring i).pk ≠ 0 := fun p o ho i => by
+    simp only [ringCTSpendSideCond, decide_eq_true_eq] at ho
+    rw [ho i, ← mul_smul]
+    exact fun hz => Units.ne_zero (p.2 i * p.1)
+      (smul_injective_of_ne_zero hg (hz.trans (zero_smul (ZMod q) g).symm))
+  rw [Game.coe_succProbability, show bfromGame O (ringCTSpendExp g h e) B = _ from hlhs_eq]
   cases T with
   | zero =>
     simpa only [Nat.mul_zero, Nat.cast_zero, zero_mul, add_zero, zero_add] using
       bfrom_ringCT_generic_zero g (fun _ : (ZMod q)ˣ × (Fin n → (ZMod q)ˣ) => h) e μ
         (fun o => (o.tx, o.sig))
-        (fun p o => ringCTSpendSideCond (fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)) o)
-        (fun p o ho i => by
-          simp only [ringCTSpendSideCond, decide_eq_true_eq] at ho
-          rw [ho i, ← mul_smul]
-          intro hz
-          exact Units.ne_zero (p.2 i * p.1)
-            (smul_injective_of_ne_zero hg (hz.trans (zero_smul (ZMod q) g).symm)))
+        (fun p o => ringCTSpendSideCond (fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)) o) hpk
         O (fun a p => B ⟨a, fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)⟩)
         (fun a p => hB ⟨a, fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)⟩)
   | succ t =>
-    have hfork := bfrom_ringCT_generic_succ g (fun _ : (ZMod q)ˣ × (Fin n → (ZMod q)ˣ) => h) e μ
+    refine (bfrom_ringCT_generic_succ g (fun _ : (ZMod q)ˣ × (Fin n → (ZMod q)ˣ) => h) e μ
       (fun o => (o.tx, o.sig))
-      (fun p => ringCTSpendSideCond (fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)))
-      (fun p o ho i => by
-        simp only [ringCTSpendSideCond, decide_eq_true_eq] at ho
-        rw [ho i, ← mul_smul]
-        intro hz
-        exact Units.ne_zero (p.2 i * p.1)
-          (smul_injective_of_ne_zero hg (hz.trans (zero_smul (ZMod q) g).symm)))
+      (fun p => ringCTSpendSideCond (fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g))) hpk
       O (fun a p => B ⟨a, fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)⟩)
       (fun a p => hB ⟨a, fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)⟩)
-      (fun a p _ hp _ i₀ _ res =>
-        match res with
-        | none => false
-        | some (_, r1, r2) =>
-          let ((_, o1, tbl1), _) := r1
-          let ((_, o2, tbl2), _) := r2
-          let c1 := mlsagWalk g h (fun x => hp x.2) (fun x => tblToHc tbl1 x.2)
-            a o1.tx o1.sig.keyImage o1.sig.sKey o1.sig.sBal 0 o1.sig.c0 (i₀ + 1).val
-          let c2 := mlsagWalk g h (fun x => hp x.2) (fun x => tblToHc tbl2 x.2)
-            a o2.tx o2.sig.keyImage o2.sig.sKey o2.sig.sBal 0 o2.sig.c0 (i₀ + 1).val
-          let x := mlsagExtractScalar (o1.sig.sKey (i₀ + 1)) (o2.sig.sKey (i₀ + 1)) c1 c2
-          decide (((p.2 (i₀ + 1) : ZMod q)⁻¹ * x) • g = (p.1 : ZMod q) • g))
+      (fun a p _ hp _ i₀ _ res => spendDlogPred g h a p hp i₀ res)
       (fun a p H0 hp ω i₀ k₀ res hres hsome => by
         cases res with
         | none => simp at hsome
         | some qv =>
-          obtain ⟨_, ⟨⟨_, o1, tbl1⟩, q1⟩, ⟨⟨_, o2, tbl2⟩, q2⟩⟩ := qv
-          obtain ⟨hs1, _, _, hcne, hL, _⟩ := extract_step_of_fork g h e
+          obtain ⟨_, ⟨⟨_, o1, tbl1⟩, _⟩, ⟨⟨_, o2, tbl2⟩, _⟩⟩ := qv
+          obtain ⟨hs1, _, _, hcne, hL, _⟩ := Internal.extract_step_of_fork g h e
             (fun o => (o.tx, o.sig))
             (ringCTSpendSideCond (fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)))
             i₀ k₀.val a H0 hp
             (fixCoins (B ⟨a, fun i => (p.2 i : ZMod q) • ((p.1 : ZMod q) • g)⟩) ω) hres
-          simp only [ringCTSpendSideCond, decide_eq_true_eq] at hs1
+          simp only [spendDlogPred, ringCTSpendSideCond, decide_eq_true_eq] at hs1 ⊢
           have hpk_eq := (hs1 (i₀ + 1)).symm.trans (mlsagExtract_row1 hcne hL)
-          refine decide_eq_true ?_
-          rw [mul_smul, ← hpk_eq, ← mul_smul, inv_mul_cancel₀ (p.2 (i₀ + 1)).ne_zero, one_smul])
-    simp only [ringCTSpendDlogGame, μ, PMF.bind_map, PMF.bind_bind, Function.comp_def] at hfork ⊢
-    exact hfork
+          rw [mul_smul, ← hpk_eq, ← mul_smul, inv_mul_cancel₀ (p.2 (i₀ + 1)).ne_zero,
+            one_smul])).trans_eq ?_
+    simp only [ringCTSpendDlogGame, ringCTForkRun, μ, PMF.bind_map, PMF.bind_bind,
+      Function.comp_def, spendDlogPred_eq_game]
+    rfl
 
 end ForkReduction
 

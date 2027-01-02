@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceDefs
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.Anon
+import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonSimCore
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.Bounds
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
@@ -31,13 +32,12 @@ With `Salt = BitString 16`, `G = ZMod 17`, `n = 1`, `k = 1`, `S = 10`, and `T = 
 Also provides closed winning/distinguishing witnesses for every public security game
 (`ringCTBalanceExp`, `ringCTBalanceGame`, `ringCTSpendExp`, `ringCTSpendGame`,
 `ringCTBalanceDlogGame`, `ringCTSpendDlogGame`, `ringCTAnonExp`, `ringCTAnonGame`,
-`ringCTDDHGame`) and closed `T = 1` concrete and asymptotic non-vacuity witnesses.
+`ringCTDDHGame`).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedRingCT
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
 
 /-! ### Unsalted Preprocessing Balance-Inflation Attack -/
 
@@ -55,7 +55,7 @@ private def inflTx {q : ℕ} {G M : Type} [Zero G] (g : G) (m0 : M) : RingCTTx G
   ⟨fun _ => ⟨g, g⟩, fun _ => 0, 0, m0⟩
 
 /-- Zero-RO-query preprocessing adversary breaking unsalted (`Salt = Unit`) `ringCTBalanceGame`
-whenever `|G * G| <= 2 ^ S`, storing `H((), .inl g)` and `H((), .inr ⟨tx0, hp, 0, 0, 0⟩)`. -/
+whenever `|G * G| <= 2 ^ S`, storing `H((), .inl g)` and `H((), .inr <tx0, hp, 0, 0, 0>)`. -/
 public noncomputable def unsaltedBalanceForgeAdversary {q : ℕ} {G M : Type}
     [Fact q.Prime] [AddCommGroup G] [Module (ZMod q) G] [Fintype G] [Nonempty G]
     (g : G) (e : G ≃ ZMod q) (m0 : M) {S : ℕ} (hS : Fintype.card (G × G) ≤ 2 ^ S) :
@@ -163,7 +163,8 @@ public theorem salted_vs_unsalted_ringCT_separation :
       fun O σ => by simp
     have hSalt : Fintype.card (BitString 16) = 2 ^ 16 := by simp [BitString]
     have h2 : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
-      rw [Real.rpow_neg zero_le_two]; norm_num
+      rw [Real.rpow_neg zero_le_two]
+      norm_num
     rw [hSalt, h2] at h
     norm_num at h
     exact lt_of_le_of_lt h (by norm_num)
@@ -329,7 +330,8 @@ private example :
                 fun _ => (1, 0), fun _ => (0, 0)⟩,
               [(⟨inflTx (1 : ZMod 17) (), 0, 0, 0, 0⟩, c)])) := by
       rw [ringCTForkProg, hfix, ringCTMemoRun_query_pure, bind_assoc]
-      congr 1; funext c
+      congr 1
+      funext c
       simp [ringCTBalanceSideCond, ringCTForkIndex, ringCTStepCtx, ringCTFindPos, tblToHc,
         mlsagWalk, mlsagStep, inflTx, pedersenCommit, totalOutComm]
     simp only [Units.val_one, Probability.Forking.onTapes, Probability.Forking.splice,
@@ -384,7 +386,8 @@ private example :
               ⟨tx0, ⟨(), 0, c0, fun _ => -c0, fun _ => 0⟩⟩,
               [(⟨tx0, 0, 0, 0, 0⟩, c0)])) := by
       rw [ringCTForkProg, hfix, ringCTMemoRun_query_pure, bind_assoc]
-      congr 1; funext c0
+      congr 1
+      funext c0
       simp [tx0, ringCTSpendSideCond, ringCTForkIndex, ringCTStepCtx, ringCTFindPos, tblToHc,
         mlsagWalk, mlsagStep, totalOutComm]
     simp only [Units.val_one, Probability.Forking.onTapes, Probability.Forking.splice,
@@ -439,7 +442,8 @@ private theorem anonAttack_advantage_pos :
   intro _ A
   have hf : (Game.succProbability
       (ringCTAnonGame (1 : ZMod 17) (1 : ZMod 17) (Equiv.refl _) false A) : ℝ) = 1 := by
-    rw [anonAttack_game_false_eq_pure]; simp [Game.succProbability]
+    rw [anonAttack_game_false_eq_pure]
+    simp [Game.succProbability]
   have hmem_false : false ∈
       (ringCTAnonGame (1 : ZMod 17) (1 : ZMod 17) (Equiv.refl _) true A).support := by
     unfold ringCTAnonGame airomGame ringCTAnonExp
@@ -528,7 +532,9 @@ private example :
       pure_bind, combineSlice_inl, PMF.bind_const, Fin.isValue, smul_eq_mul, mul_one,
       recoverDlogZ_one_17]
     have hunit : PMF.uniformOfFintype Unit = PMF.pure () := by
-      ext u; obtain ⟨⟩ := u; simp [PMF.uniformOfFintype_apply]
+      ext u
+      obtain ⟨⟩ := u
+      simp [PMF.uniformOfFintype_apply]
     rw [hunit, PMF.pure_bind, PMF.bind_comm]
     refine congrArg (PMF.bind _) (funext fun πStar => ?_)
     by_cases h0 : πStar = 0
@@ -546,11 +552,13 @@ private example :
             (PMF.uniformOfFintype (ZMod 17)).bind fun bPt =>
             (PMF.uniformOfFintype (ZMod 17)).map fun C => decide (C = x0 * bPt)) by
           rw [← Probability.PMF.pi_map_eval (fun _ : Fin 2 => PMF.uniformOfFintype (ZMod 17)) 0,
-            Probability.PMF.pi_uniformOfFintype, PMF.bind_map]; rfl]
+            Probability.PMF.pi_uniformOfFintype, PMF.bind_map]
+          rfl]
     · simp [h0, Ne.symm h0, PMF.bind_const]
   have hf : ((ringCTDDHGame (1 : ZMod 17) (1 : ZMod 17) (Equiv.refl _) false false O
       anonAttackOnline) true).toReal = 1 / 2 := by
-    rw [hddh_eq false]; simp [Fin.sum_univ_two]
+    rw [hddh_eq false]
+    simp [Fin.sum_univ_two]
   have ht : ((ringCTDDHGame (1 : ZMod 17) (1 : ZMod 17) (Equiv.refl _) false true O
       anonAttackOnline) true).toReal = 1 / 34 := by
     rw [hddh_eq true]

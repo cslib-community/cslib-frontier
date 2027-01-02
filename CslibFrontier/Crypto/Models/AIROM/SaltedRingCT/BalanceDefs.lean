@@ -10,24 +10,22 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.Defs
 public import CslibFrontier.Languages.Probabilistic.Forking
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Salted RingCT Balance/Spend Unforgeability Games and Memoized Forking Setup
 
 Defines:
 * The balance-inflation unforgeability game (`ringCTBalanceExp`, `ringCTBalanceGame`), where an
-  adversary given `(a, h = alpha • g)` tries to forge a valid salted MLSAG transaction whose
+  adversary given `(a, h = alpha * g)` tries to forge a valid salted MLSAG transaction whose
   Pedersen input and output openings fail to balance for every ring position (with nonzero ring
   public keys).
 * The ring-spend key-only unforgeability game (`ringCTSpendExp`, `ringCTSpendGame`), where an
-  adversary given `(a, pk)` for uniform nonzero ring keys `pk i = x i • g` tries to forge a valid
+  adversary given `(a, pk)` for uniform nonzero ring keys `pk i = x i * g` tries to forge a valid
   salted MLSAG signature on that ring.
 * The shared memoized `H_c`-stream handler (`ringCTMemoHandler`, `ringCTMemoRun`) and its
-  forking-step extractor (`ringCTForkStep`), used by `BalanceFork.lean` to prove concrete
-  `(P, T)`-`BF-ROM` bounds reducing to the trapdoor-free DLOG target games
-  `ringCTBalanceDlogGame` and `ringCTSpendDlogGame`.
+  forking-index / forking-program helpers (`ringCTForkIndex`, `ringCTForkProg`), plus
+  `combineSlice` for decoupling unfixed salt slices, used by `BalanceFork.lean` and `Anon.lean`
+  to reduce to `ringCTBalanceDlogGame`, `ringCTSpendDlogGame`, and `ringCTDDHGame`.
 
 ## Main definitions
 
@@ -66,7 +64,6 @@ Defines:
 namespace Cslib.Crypto.AIROM.SaltedRingCT
 
 open Cslib.Probability Cslib.ProbOracleComp
-open Fin.NatCast
 
 /-! ### Balance-Inflation and Ring-Spend Unforgeability Games -/
 
@@ -92,7 +89,7 @@ public abbrev RingCTBalanceAdversary (Salt G M : Type) (q n k S : ℕ) : Type :=
   AIROMAdversary (RingCTDomain Salt G M q n k) G S (Salt × G) (RingCTBalanceOutput G M q n k Salt)
 
 /-- Challenge delivered to a ring-spend unforgeability adversary: public salt and `n` honest
-ring public keys `pk i = x i • g`. -/
+ring public keys `pk i = x i * g`. -/
 public structure RingCTSpendChallenge (Salt G : Type) (n : ℕ) where
   /-- Per-epoch public salt. -/
   salt : Salt
@@ -138,7 +135,7 @@ all ring inputs and outputs, and strict value mismatch at every ring position. -
   decide (∀ i : Fin n, (out.tx.ring i).pk = pks i)
 
 /-- Balance-inflation unforgeability experiment: samples uniform salt `a` and nonzero trapdoor
-`alpha` (`h = alpha • g`), runs `B (a, h)`, and checks `ringCTBalanceSideCond` and
+`alpha` (`h = alpha * g`), runs `B (a, h)`, and checks `ringCTBalanceSideCond` and
 `mlsagVerifyProg`. -/
 @[expose] public noncomputable def ringCTBalanceExp [Fintype Salt] [Nonempty Salt]
     [DecidableEq Salt] [NeZero n] (g : G) (e : G ≃ ZMod q)
@@ -159,7 +156,7 @@ all ring inputs and outputs, and strict value mismatch at every ring position. -
   airomGame (ringCTBalanceExp g e) A
 
 /-- Ring-spend key-only unforgeability experiment: samples uniform salt `a` and uniform nonzero
-ring secret keys `x : Fin n -> (ZMod q)ˣ`, sets `pks i = (x i : ZMod q) • g`, runs `B ⟨a, pks⟩`,
+ring secret keys `x : Fin n -> (ZMod q)^x`, sets `pks i = (x i : ZMod q) * g`, runs `B <a, pks>`,
 and checks `ringCTSpendSideCond` and `mlsagVerifyProg`. -/
 @[expose] public noncomputable def ringCTSpendExp [Fintype Salt] [Nonempty Salt]
     [DecidableEq Salt] [NeZero n] (g h : G) (e : G ≃ ZMod q)
@@ -218,7 +215,7 @@ section MemoAndFork
 
 variable {q n k : ℕ} {Salt G M : Type} [AddCommGroup G] [Module (ZMod q) G]
 
-/-- Challenge-hash input at ring step `i` when walking `(tx, σ)` from `σ.c0` using `hpSlice`
+/-- Challenge-hash input at ring step `i` when walking `(tx, sigma)` from `sigma.c0` using `hpSlice`
 and `hcSlice`. -/
 @[expose] public def ringCTStepCtx [NeZero n] (g h : G) (hpSlice : G → G)
     (hcSlice : RingCTChalInput G M q n k → ZMod q) (tx : RingCTTx G M q n k)
@@ -235,7 +232,7 @@ and `hcSlice`. -/
   | [], _ => none
   | (a, _) :: rest, x => if a = x then some 0 else (ringCTFindPos rest x).map Nat.succ
 
-/-- Lookup in `List (α × β)` returns the entry at `ringCTFindPos`. -/
+/-- Lookup in `List (alpha x beta)` returns the entry at `ringCTFindPos`. -/
 public theorem getElem?_of_ringCTFindPos {α β : Type} [DecidableEq α] {x : α} :
     ∀ {tbl : List (α × β)} {pos : ℕ}, ringCTFindPos tbl x = some pos →
       ∃ y, tbl[pos]? = some (x, y)
@@ -250,7 +247,7 @@ public theorem getElem?_of_ringCTFindPos {α β : Type} [DecidableEq α] {x : α
       obtain ⟨p', hp', rfl⟩ := h
       exact getElem?_of_ringCTFindPos (tbl := rest) hp'
 
-/-- `ringCTFindPos` yields the index of a member whenever `x ∈ tbl.map Prod.fst`. -/
+/-- `ringCTFindPos` yields the index of a member whenever `x in tbl.map Prod.fst`. -/
 public theorem exists_ringCTFindPos_of_mem {α β : Type} [DecidableEq α] {x : α} :
     ∀ {tbl : List (α × β)}, x ∈ tbl.map Prod.fst → ∃ pos, ringCTFindPos tbl x = some pos
   | [], h => by simp at h
@@ -339,8 +336,8 @@ public theorem isQueryBounded_ringCTMemoRun [DecidableEq Salt] [DecidableEq G] [
     RingCTChalInput G M q n k → ZMod q :=
   fun ctx => (tbl.lookup ctx).getD 0
 
-/-- Given a winning output `(tx, σ)` and memo table `tbl`, check that every ring step `i` is in
-`tbl`, `i₀` attains the maximum step position `pos i₀`, and `i₀ + 1` occurs at position `k₀`. -/
+/-- Given a winning output `(tx, sigma)` and memo table `tbl`, check that every ring step `i` is in
+`tbl`, `i0` attains the maximum step position `pos i0`, and `i0 + 1` occurs at position `k0`. -/
 @[expose] public def ringCTForkIndex [DecidableEq Salt] [DecidableEq G] [DecidableEq M]
     [NeZero n] (g h : G) (a : Salt) (hpSlice : G → G)
     (tbl : List (RingCTChalInput G M q n k × ZMod q))
@@ -359,7 +356,7 @@ public theorem isQueryBounded_ringCTMemoRun [DecidableEq Salt] [DecidableEq G] [
     | _, _ => none
   else none
 
-/-- Forking program for a fixed pair `(i₀, k₀)` and explicit coins `ω`: runs the adversary
+/-- Forking program for a fixed pair `(i0, k0)` and explicit coins `omega`: runs the adversary
 through `ringCTMemoRun` and returns `ringCTForkIndex` whenever `sideCond` and all ring queries
 succeed. -/
 @[expose] public def ringCTForkProg [DecidableEq Salt] [DecidableEq G] [DecidableEq M]
@@ -390,7 +387,7 @@ public theorem isQueryBounded_ringCTForkProg [DecidableEq Salt] [DecidableEq G] 
     .pure _ 0).mono (by omega)
 
 /-- Trapdoor-free balance-inflation DLOG target game induced by forking `B` on `(a, h)` against
-a `P`-bit-fixing oracle `O` (with `T` challenge-stream slots and uniformly chosen `(i₀, k₀)`). -/
+a `P`-bit-fixing oracle `O` (with `T` challenge-stream slots and uniformly chosen `(i0, k0)`). -/
 @[expose] public noncomputable def ringCTBalanceDlogGame [Fact q.Prime]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype G] [Nonempty G] [DecidableEq G] [Fintype M] [DecidableEq M] [NeZero n] {P : ℕ}
@@ -427,7 +424,7 @@ a `P`-bit-fixing oracle `O` (with `T` challenge-stream slots and uniformly chose
           decide (α' • g = h)
 
 /-- Trapdoor-free ring-spend DLOG target game induced by forking `B` on rerandomized keys
-`pks i = (r i : ZMod q) • Y` (where `Y = alpha • g`) against a `P`-bit-fixing oracle `O`. -/
+`pks i = (r i : ZMod q) * Y` (where `Y = alpha * g`) against a `P`-bit-fixing oracle `O`. -/
 @[expose] public noncomputable def ringCTSpendDlogGame [Fact q.Prime]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype G] [Nonempty G] [DecidableEq G] [Fintype M] [DecidableEq M] [NeZero n] {P : ℕ}
@@ -485,5 +482,45 @@ a `P`-bit-fixing oracle `O` (with `T` challenge-stream slots and uniformly chose
   simp [ringCTSpendDlogGame, Game.succProbability]
 
 end MemoAndFork
+
+/-! ### Salt-Slice Combining -/
+
+section CombineSlice
+
+variable {q n k : ℕ} {Salt G M : Type}
+
+/-- Unified oracle combining an off-slice table `H0` with fresh salt-`a` `H_p` and `H_c` slices. -/
+@[expose] public noncomputable def combineSlice (e : G ≃ ZMod q) (a : Salt)
+    (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (hc : RingCTChalInput G M q n k → ZMod q) : RingCTDomain Salt G M q n k → G :=
+  Function.extend (fun u : G ⊕ RingCTChalInput G M q n k => (a, u))
+    (Sum.elim hp (fun ctx => e.symm (hc ctx))) H0
+
+/-- Evaluation of `combineSlice` on a salt-`a` hash-to-point input. -/
+@[simp] public theorem combineSlice_inl (e : G ≃ ZMod q) (a : Salt)
+    (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (hc : RingCTChalInput G M q n k → ZMod q) (pk : G) :
+    combineSlice e a H0 hp hc (a, .inl pk) = hp pk := by
+  simpa [combineSlice] using
+    (Prod.mk_right_injective a).extend_apply
+      (Sum.elim hp (fun ctx => e.symm (hc ctx))) H0 (.inl pk)
+
+/-- Evaluation of `combineSlice` on a salt-`a` challenge-hash input. -/
+@[simp] public theorem combineSlice_inr (e : G ≃ ZMod q) (a : Salt)
+    (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (hc : RingCTChalInput G M q n k → ZMod q) (ctx : RingCTChalInput G M q n k) :
+    combineSlice e a H0 hp hc (a, .inr ctx) = e.symm (hc ctx) := by
+  simpa [combineSlice] using
+    (Prod.mk_right_injective a).extend_apply
+      (Sum.elim hp (fun ctx => e.symm (hc ctx))) H0 (.inr ctx)
+
+/-- Evaluation of `combineSlice` outside salt `a`. -/
+public theorem combineSlice_ne (e : G ≃ ZMod q) {a a' : Salt} (hne : a' ≠ a)
+    (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (hc : RingCTChalInput G M q n k → ZMod q) (u : G ⊕ RingCTChalInput G M q n k) :
+    combineSlice e a H0 hp hc (a', u) = H0 (a', u) :=
+  Function.extend_apply' _ _ _ fun ⟨_, hu⟩ => hne (congrArg Prod.fst hu).symm
+
+end CombineSlice
 
 end Cslib.Crypto.AIROM.SaltedRingCT

@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonDefs
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonHybrids
+import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceMemo
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -36,7 +36,6 @@ Adv_Anon(B) <= P / |Salt| + 2 * (n * T + n.choose 2) / |G| + n * (Adv_DDH(false)
 namespace Cslib.Crypto.AIROM.SaltedRingCT
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
 
 section AnonProof
 
@@ -96,8 +95,11 @@ private theorem anonReal_vs_sim_slice {P T : ℕ} (g h : G) (hg : g ≠ 0) (e : 
           else PMF.pure false := by
     simp only [Internal.anonRealSlice]
     refine congrArg (PMF.bind _) (funext fun x => ?_)
-    rw [bitFixing_bind_good_salt e O ha]; rfl
-  rw [hr, Internal.anonSimSlice_comm]
+    rw [Internal.bitFixing_bind_good_salt e O ha]
+    rfl
+  rw [hr]
+  simp only [Internal.anonSimSlice]
+  rw [PMF.bind_comm O.toPMF]
   refine Game.advantage_bind_le _ _ _ fun x => ?_
   refine Game.advantage_bind_le _ _ _ fun H0 => ?_
   refine Game.advantage_bind_le _ _ _ fun hp =>
@@ -123,7 +125,8 @@ private theorem anon_ddh_diff_eq {P : ℕ} (g h : G) (e : G ≃ ZMod q) (side : 
     by_cases ha : a ∈ badSalts
     · rw [ite_eq_left ha, ite_eq_right (not_not.mpr ha)]
       simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero]
-    · rw [ite_eq_right ha, ite_eq_left ha]; rfl
+    · rw [ite_eq_right ha, ite_eq_left ha]
+      rfl
   rw [hg_eq false, hg_eq true, ← mul_sub, ← Finset.sum_sub_distrib, mul_left_comm (n : ℝ)]
   refine congrArg ((Fintype.card Salt : ℝ)⁻¹ * ·) ?_
   rw [Finset.mul_sum]
@@ -141,6 +144,23 @@ private theorem anon_abs_triangle (b r0 d0 d1 r1 : ℝ) :
   have h4 := abs_add_le b r0
   linarith
 
+private theorem abs_avg_bad_le {α : Type} [Fintype α] [DecidableEq α] {P : ℕ}
+    (bad : Finset α) (hbad : bad.card ≤ P) (p0 p1 : α → ℝ)
+    (hp0 : ∀ a, 0 ≤ p0 a ∧ p0 a ≤ 1) (hp1 : ∀ a, 0 ≤ p1 a ∧ p1 a ≤ 1) :
+    |(Fintype.card α : ℝ)⁻¹ * ∑ a : α, if a ∈ bad then p0 a - p1 a else 0| ≤
+      (P : ℝ) / (Fintype.card α : ℝ) := by
+  rw [abs_mul, abs_of_nonneg (by positivity)]
+  calc _ ≤ (Fintype.card α : ℝ)⁻¹ * ∑ a : α, if a ∈ bad then (1 : ℝ) else 0 :=
+        mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
+          (Finset.sum_le_sum fun a _ => by
+            split_ifs
+            · exact abs_le.mpr ⟨by linarith [(hp0 a).1, (hp1 a).2],
+                by linarith [(hp0 a).2, (hp1 a).1]⟩
+            · simp)) (by positivity)
+    _ = ((bad.card : ℕ) : ℝ) / (Fintype.card α : ℝ) := by simp [div_eq_inv_mul]
+    _ ≤ (P : ℝ) / (Fintype.card α : ℝ) :=
+        div_le_div_of_nonneg_right (by exact_mod_cast hbad) (Nat.cast_nonneg _)
+
 /-- Concrete `(P, T)`-`BF-ROM` signer-anonymity bound reducing to the trapdoor-free DDH target
 game `ringCTDDHGame`. Valid at all boundaries `P = 0`, `T = 0`, `n = 1`, and `|Salt| = 1`. -/
 public theorem bfrom_ringCTAnon_le {P T : ℕ} (g h : G) (hg : g ≠ 0) (e : G ≃ ZMod q)
@@ -156,7 +176,6 @@ public theorem bfrom_ringCTAnon_le {P T : ℕ} (g h : G) (hg : g ≠ 0) (e : G �
         (n : ℝ) * (Game.advantage
             (ringCTDDHGame g h e true false O B) (ringCTDDHGame g h e true true O B) : ℝ) := by
   let badSalts : Finset Salt := O.fixed.image Prod.fst
-  have hbad_card : badSalts.card ≤ P := Finset.card_image_le.trans O.card_le
   let fBad : ℝ := (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, if a ∈ badSalts then
     (Internal.anonRealSlice g h e false a O B true).toReal -
       (Internal.anonRealSlice g h e true a O B true).toReal else 0
@@ -168,17 +187,10 @@ public theorem bfrom_ringCTAnon_le {P T : ℕ} (g h : G) (hg : g ≠ 0) (e : G �
       ((O.toPMF.bind fun H0 => Internal.anonRandSlice g h e a H0 B) true).toReal else 0
   rw [anonReal_eq_bind_slice g h e false O B, anonReal_eq_bind_slice g h e true O B,
     Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    PMF.bind_apply_toReal, PMF.bind_apply_toReal, ← Finset.sum_sub_distrib,
-    show ∑ a : Salt,
-        ((PMF.uniformOfFintype Salt a).toReal *
-            (Internal.anonRealSlice g h e false a O B true).toReal -
-          (PMF.uniformOfFintype Salt a).toReal *
-            (Internal.anonRealSlice g h e true a O B true).toReal) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
-        ((Internal.anonRealSlice g h e false a O B true).toReal -
-          (Internal.anonRealSlice g h e true a O B true).toReal) by
-      simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-        ← mul_sub, ← Finset.mul_sum]]
+    PMF.bind_apply_toReal, PMF.bind_apply_toReal,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
+    ← sub_div, ← Finset.sum_sub_distrib, div_eq_inv_mul]
   have hsplit : (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
       ((Internal.anonRealSlice g h e false a O B true).toReal -
         (Internal.anonRealSlice g h e true a O B true).toReal) =
@@ -186,53 +198,35 @@ public theorem bfrom_ringCTAnon_le {P T : ℕ} (g h : G) (hg : g ≠ 0) (e : G �
     simp only [fBad, fRS, fSR, sub_eq_add_neg, ← mul_neg, ← Finset.sum_neg_distrib,
       ← mul_add, ← Finset.sum_add_distrib]
     exact congrArg _ (Finset.sum_congr rfl fun a _ => by by_cases ha : a ∈ badSalts <;> simp [ha])
-  have hb_bad : |fBad| ≤ (P : ℝ) / (Fintype.card Salt : ℝ) := by
-    rw [abs_mul, abs_of_nonneg (by positivity)]
-    calc _ ≤ (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, if a ∈ badSalts then (1 : ℝ) else 0 := by
-          refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
-            (Finset.sum_le_sum fun a _ => ?_)) (by positivity)
-          by_cases ha : a ∈ badSalts
-          · simp only [ha, ↓reduceIte, abs_le]
-            have h0 :=
-              Probability.PMF.toReal_apply_le_one (Internal.anonRealSlice g h e false a O B) true
-            have h1 :=
-              Probability.PMF.toReal_apply_le_one (Internal.anonRealSlice g h e true a O B) true
-            have nn0 : 0 ≤ (Internal.anonRealSlice g h e false a O B true).toReal :=
-              ENNReal.toReal_nonneg
-            have nn1 : 0 ≤ (Internal.anonRealSlice g h e true a O B true).toReal :=
-              ENNReal.toReal_nonneg
-            exact ⟨by linarith, by linarith⟩
-          · simp [ha]
-      _ = ((badSalts.card : ℕ) : ℝ) / (Fintype.card Salt : ℝ) := by simp [div_eq_inv_mul]
-      _ ≤ (P : ℝ) / (Fintype.card Salt : ℝ) :=
-          div_le_div_of_nonneg_right (by exact_mod_cast hbad_card) (Nat.cast_nonneg _)
+  have hb_bad : |fBad| ≤ (P : ℝ) / (Fintype.card Salt : ℝ) :=
+    abs_avg_bad_le badSalts (Finset.card_image_le.trans O.card_le)
+      (fun a => (Internal.anonRealSlice g h e false a O B true).toReal)
+      (fun a => (Internal.anonRealSlice g h e true a O B true).toReal)
+      (fun a => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ true⟩)
+      (fun a => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ true⟩)
   have hb_rs (side : Bool) : |fRS side| ≤
       ((n * T + n.choose 2 : ℕ) : ℝ) / (Fintype.card G : ℝ) := by
     rw [abs_mul, abs_of_nonneg (by positivity)]
     calc _ ≤ (Fintype.card Salt : ℝ)⁻¹ * ∑ _a : Salt,
-            ((n * T + n.choose 2 : ℕ) : ℝ) / (Fintype.card G : ℝ) := by
-          refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
-            (Finset.sum_le_sum fun a _ => ?_)) (by positivity)
-          by_cases ha : a ∉ badSalts
-          · have hrs := anonReal_vs_sim_slice g h hg e side a O ha B hB
-            rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at hrs
-            rwa [ite_eq_left ha]
-          · simp only [ha, ↓reduceIte, abs_zero]; positivity
+            ((n * T + n.choose 2 : ℕ) : ℝ) / (Fintype.card G : ℝ) :=
+          mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
+            (Finset.sum_le_sum fun a _ => by
+              by_cases ha : a ∉ badSalts
+              · have hrs := anonReal_vs_sim_slice g h hg e side a O ha B hB
+                rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at hrs
+                rwa [ite_eq_left ha]
+              · simp only [ha, ↓reduceIte, abs_zero]
+                positivity)) (by positivity)
       _ = ((n * T + n.choose 2 : ℕ) : ℝ) / (Fintype.card G : ℝ) := by
           simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
           rw [← mul_assoc, inv_mul_cancel₀ (by exact_mod_cast Fintype.card_ne_zero), one_mul]
-  have hd0 : |fSR false| = (n : ℝ) * (Game.advantage
-      (ringCTDDHGame g h e false false O B) (ringCTDDHGame g h e false true O B) : ℝ) := by
-    rw [show fSR false = _ from anon_ddh_diff_eq g h e false O B, abs_mul,
-      abs_of_nonneg (Nat.cast_nonneg n), Game.coe_advantage,
-      Game.coe_succProbability, Game.coe_succProbability]
-  have hd1 : |fSR true| = (n : ℝ) * (Game.advantage
-      (ringCTDDHGame g h e true false O B) (ringCTDDHGame g h e true true O B) : ℝ) := by
-    rw [show fSR true = _ from anon_ddh_diff_eq g h e true O B, abs_mul,
+  have hd (side : Bool) : |fSR side| = (n : ℝ) * (Game.advantage
+      (ringCTDDHGame g h e side false O B) (ringCTDDHGame g h e side true O B) : ℝ) := by
+    rw [show fSR side = _ from anon_ddh_diff_eq g h e side O B, abs_mul,
       abs_of_nonneg (Nat.cast_nonneg n), Game.coe_advantage,
       Game.coe_succProbability, Game.coe_succProbability]
   have htri := anon_abs_triangle fBad (fRS false) (fSR false) (fSR true) (-fRS true)
-  rw [abs_neg, hd0, hd1] at htri
+  rw [abs_neg, hd false, hd true] at htri
   rw [hsplit]
   linarith [hb_bad, hb_rs false, hb_rs true]
 

@@ -27,7 +27,7 @@ additive `ZMod q`-module `G` with generators `g` (value/public-key base) and `h`
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedRingCT.pedersenCommit`: `v • g + r • h`.
+* `Cslib.Crypto.AIROM.SaltedRingCT.pedersenCommit`: `v * g + r * h`.
 * `Cslib.Crypto.AIROM.SaltedRingCT.RingCTCoin`,
   `Cslib.Crypto.AIROM.SaltedRingCT.RingCTTx`,
   `Cslib.Crypto.AIROM.SaltedRingCT.RingCTChalInput`,
@@ -37,7 +37,7 @@ additive `ZMod q`-module `G` with generators `g` (value/public-key base) and `h`
 * `Cslib.Crypto.AIROM.SaltedRingCT.hashToPoint`,
   `Cslib.Crypto.AIROM.SaltedRingCT.hashToChal`: salted hash-to-point and challenge-hash views of a
   single random oracle `H : RingCTDomain Salt G M n k -> G` via an explicit bijection
-  `e : G ≃ ZMod q`.
+  `e : G Equiv ZMod q`.
 * `Cslib.Crypto.AIROM.SaltedRingCT.totalOutComm`,
   `Cslib.Crypto.AIROM.SaltedRingCT.balanceDiff`,
   `Cslib.Crypto.AIROM.SaltedRingCT.extractBalanceDlog`: output commitment sum, ring balance
@@ -85,9 +85,9 @@ open Fin.NatCast
 /-- A committed transaction output / ring member: one-time public key `pk` and Pedersen
 commitment `comm`. -/
 public structure RingCTCoin (G : Type) where
-  /-- One-time public spend key `P = x • g`. -/
+  /-- One-time public spend key `P = x * g`. -/
   pk : G
-  /-- Pedersen amount commitment `C = v • g + r • h`. -/
+  /-- Pedersen amount commitment `C = v * g + r * h`. -/
   comm : G
   deriving DecidableEq
 
@@ -134,13 +134,13 @@ public instance instNonemptyRingCTTx {G M : Type} {q n k : ℕ}
 public structure RingCTChalInput (G M : Type) (q n k : ℕ) where
   /-- Transaction being signed. -/
   tx : RingCTTx G M q n k
-  /-- Key image `I = x • H_p(a, P)`. -/
+  /-- Key image `I = x * H_p(a, P)`. -/
   keyImage : G
-  /-- Key-row commitment `L0 = sKey • g + c • P`. -/
+  /-- Key-row commitment `L0 = sKey * g + c * P`. -/
   lKey : G
-  /-- Tag-row commitment `R0 = sKey • H_p(a, P) + c • I`. -/
+  /-- Tag-row commitment `R0 = sKey * H_p(a, P) + c * I`. -/
   rKey : G
-  /-- Balance-row commitment `L1 = sBal • h + c • (C - C_out)`. -/
+  /-- Balance-row commitment `L1 = sBal * h + c * (C - C_out)`. -/
   lBal : G
   deriving DecidableEq
 
@@ -162,7 +162,7 @@ public abbrev RingCTDomain (Salt G M : Type) (q n k : ℕ) : Type :=
 public structure RingCTSig (Salt G : Type) (q n : ℕ) where
   /-- Per-transaction or per-epoch public salt. -/
   salt : Salt
-  /-- Linkability key image `I = x • H_p(salt, P)`. -/
+  /-- Linkability key image `I = x * H_p(salt, P)`. -/
   keyImage : G
   /-- Initial challenge `c_0` at ring position `0`. -/
   c0 : ZMod q
@@ -177,7 +177,7 @@ public structure RingCTSig (Salt G : Type) (q n : ℕ) where
     (H : RingCTDomain Salt G M q n k → G) : Salt × G → G :=
   fun (a, pk) => H (a, .inl pk)
 
-/-- Salted challenge-hash view of a unified oracle `H` via a bijection `e : G ≃ ZMod q`. -/
+/-- Salted challenge-hash view of a unified oracle `H` via a bijection `e : G Equiv ZMod q`. -/
 @[expose] public def hashToChal {Salt G M : Type} {q n k : ℕ} (e : G ≃ ZMod q)
     (H : RingCTDomain Salt G M q n k → G) : Salt × RingCTChalInput G M q n k → ZMod q :=
   fun (a, ctx) => e (H (a, .inr ctx))
@@ -188,7 +188,7 @@ section Pedersen
 
 variable {q n k m : ℕ} {G M : Type} [AddCommGroup G] [Module (ZMod q) G]
 
-/-- Pedersen commitment `v • g + r • h` to value `v` with blinding factor `r`. -/
+/-- Pedersen commitment `v * g + r * h` to value `v` with blinding factor `r`. -/
 @[expose] public def pedersenCommit (g h : G) (v r : ZMod q) : G :=
   v • g + r • h
 
@@ -212,7 +212,7 @@ public theorem sum_pedersenCommit {ι : Type} (s : Finset ι) (g h : G) (v r : �
       pedersenCommit g h (∑ j ∈ s, v j) (∑ j ∈ s, r j) := by
   simp only [pedersenCommit, Finset.sum_add_distrib, Finset.sum_smul]
 
-/-- Total output commitment including the public transaction fee: `(sum j, outs j) + fee • g`. -/
+/-- Total output commitment including the public transaction fee: `(sum j, outs j) + fee * g`. -/
 @[expose] public def totalOutComm (g : G) (outs : Fin k → G) (fee : ZMod q) : G :=
   (∑ j, outs j) + fee • g
 
@@ -229,8 +229,8 @@ private theorem totalOutComm_eq_pedersenCommit (g h : G) (outs : Fin k → G) (f
   simp only [totalOutComm, hs, pedersenCommit, add_smul]
   abel
 
-/-- Exact algebraic balance identity: if input `π` and all outputs open to Pedersen commitments
-with `vIn = (sum j, vOut j) + fee`, then `balanceDiff g tx π = (rIn - sum j, rOut j) • h`. -/
+/-- Exact algebraic balance identity: if input `pi` and all outputs open to Pedersen commitments
+with `vIn = (sum j, vOut j) + fee`, then `balanceDiff g tx pi = (rIn - sum j, rOut j) * h`. -/
 public theorem balanceDiff_eq_smul_of_balance (g h : G) (tx : RingCTTx G M q n k) (π : Fin n)
     (vIn rIn : ZMod q) (vOut rOut : Fin k → ZMod q)
     (hIn : (tx.ring π).comm = pedersenCommit g h vIn rIn)
@@ -241,7 +241,7 @@ public theorem balanceDiff_eq_smul_of_balance (g h : G) (tx : RingCTTx G M q n k
     pedersenCommit_sub, hBal, sub_self, pedersenCommit, zero_smul, zero_add]
 
 /-- Extract a discrete logarithm candidate for `h` in base `g` from an unbalanced opening whose
-difference commitment equals `z • h`. -/
+difference commitment equals `z * h`. -/
 @[expose] public def extractBalanceDlog (vIn vOutSum fee rIn rOutSum z : ZMod q) : ZMod q :=
   (z - (rIn - rOutSum))⁻¹ * (vIn - (vOutSum + fee))
 
@@ -255,9 +255,9 @@ public theorem smul_injective_of_ne_zero [Fact q.Prime] {g : G} (hg : g ≠ 0) :
     simpa [inv_smul_smul₀ (sub_ne_zero.mpr hne) g] using congrArg ((x - y)⁻¹ • ·) hzero
   exact hg hg0
 
-/-- **Pedersen balance binding to DLOG.** Under `g != 0` and `h = α • g`, if input `π` and all
-outputs open with `vIn != (sum j, vOut j) + fee` yet `balanceDiff g tx π = z • h`, then
-`extractBalanceDlog` recovers `α` (and hence satisfies `α' • g = h`). -/
+/-- **Pedersen balance binding to DLOG.** Under `g != 0` and `h = alpha * g`, if input `pi` and all
+outputs open with `vIn != (sum j, vOut j) + fee` yet `balanceDiff g tx pi = z * h`, then
+`extractBalanceDlog` recovers `alpha` (and hence satisfies `alpha' * g = h`). -/
 public theorem extractBalanceDlog_eq [Fact q.Prime] {g h : G} (hg : g ≠ 0) {α : ZMod q}
     (hh : h = α • g) (tx : RingCTTx G M q n k) (π : Fin n)
     (vIn rIn z : ZMod q) (vOut rOut : Fin k → ZMod q)
@@ -295,8 +295,8 @@ public theorem extractBalanceDlog_smul_eq [Fact q.Prime] {g h : G} (hg : g ≠ 0
 
 /-- **Multi-input Pedersen balance preservation.** If pseudo-commitments satisfy
 `sum t, pseudoComms t = totalOutComm g outs fee` and all commitments open under `(g, h)` with
-`h = α • g` and `g != 0`, then either total input value equals total output value plus fee, or
-`extractBalanceDlog` (with `z = 0`) recovers `α`. -/
+`h = alpha * g` and `g != 0`, then either total input value equals total output value plus fee, or
+`extractBalanceDlog` (with `z = 0`) recovers `alpha`. -/
 public theorem sum_balance_preserved_of_pseudoComms [Fact q.Prime] {g h : G} (hg : g ≠ 0)
     {α : ZMod q} (hh : h = α • g) (pseudoComms : Fin m → G) (outs : Fin k → G) (fee : ZMod q)
     (vIn rIn : Fin m → ZMod q) (vOut rOut : Fin k → ZMod q)
@@ -343,14 +343,14 @@ variable [NeZero n]
     mlsagStep g h Hp Hc a tx I (tx.ring idx) (sK idx) (sB idx)
       (mlsagWalk g h Hp Hc a tx I sK sB start c j)
 
-/-- Verification of a salted MLSAG signature `σ` for transaction `tx` under public salt `a`:
-the signature's salt matches `a` and walking once around the ring returns to `σ.c0`. -/
+/-- Verification of a salted MLSAG signature `sigma` for transaction `tx` under public salt `a`:
+the signature's salt matches `a` and walking once around the ring returns to `sigma.c0`. -/
 @[expose] public def mlsagVerify [DecidableEq Salt] (g h : G) (Hp : Salt × G → G)
     (Hc : Salt × RingCTChalInput G M q n k → ZMod q) (a : Salt) (tx : RingCTTx G M q n k)
     (σ : RingCTSig Salt G q n) : Bool :=
   decide (σ.salt = a ∧ mlsagWalk g h Hp Hc a tx σ.keyImage σ.sKey σ.sBal 0 σ.c0 n = σ.c0)
 
-/-- Honest signer's challenge at position `i`, starting from `π + 1` with nonce `(uK, uB)`. -/
+/-- Honest signer's challenge at position `i`, starting from `pi + 1` with nonce `(uK, uB)`. -/
 @[expose] public def mlsagSignChal (g h : G) (Hp : Salt × G → G)
     (Hc : Salt × RingCTChalInput G M q n k → ZMod q) (a : Salt) (tx : RingCTTx G M q n k)
     (I : G) (π : Fin n) (uK uB : ZMod q) (sKOthers sBOthers : Fin n → ZMod q) (i : Fin n) :
@@ -358,7 +358,7 @@ the signature's salt matches `a` and walking once around the ring returns to `σ
   let cStart := Hc (a, ⟨tx, I, uK • g, uK • Hp (a, (tx.ring π).pk), uB • h⟩)
   mlsagWalk g h Hp Hc a tx I sKOthers sBOthers (π + 1) cStart (i - (π + 1)).val
 
-/-- Honest salted MLSAG signature at ring index `π` with spend key `x`, balance blinding key `z`,
+/-- Honest salted MLSAG signature at ring index `pi` with spend key `x`, balance blinding key `z`,
 nonces `(uK, uB)`, and decoy responses `(sKOthers, sBOthers)`. -/
 @[expose] public def mlsagSign (g h : G) (Hp : Salt × G → G)
     (Hc : Salt × RingCTChalInput G M q n k → ZMod q) (a : Salt) (tx : RingCTTx G M q n k)
@@ -464,7 +464,7 @@ public theorem mlsagLink_sign_iff [Fact q.Prime] (g h : G) (Hp : Salt × G → G
 /-! ### Special-Soundness Extraction and Pigeonhole Double-Spend Prevention -/
 
 /-- Witness scalar extracted from two Schnorr/Chaum-Pedersen equations sharing a commitment with
-distinct challenges `c₁ != c₂`. -/
+distinct challenges `c1 != c2`. -/
 @[expose] public def mlsagExtractScalar (s₁ s₂ c₁ c₂ : ZMod q) : ZMod q :=
   (s₁ - s₂) * (c₂ - c₁)⁻¹
 
@@ -483,7 +483,7 @@ private theorem extract_of_eq [Fact q.Prime] {base target : G} {s₁ s₂ c₁ c
   exact hinv.symm
 
 /-- **Row-0 Chaum-Pedersen special soundness.** From matching `(L0, R0)` commitments with distinct
-challenges `c₁ != c₂`, `mlsagExtractScalar` recovers `x` with `pk = x • g` and `I = x • hp`. -/
+challenges `c1 != c2`, `mlsagExtractScalar` recovers `x` with `pk = x * g` and `I = x * hp`. -/
 public theorem mlsagExtract_row0 [Fact q.Prime] {g hp pk I : G}
     {sK₁ sK₂ c₁ c₂ : ZMod q} (hne : c₁ ≠ c₂)
     (hL : sK₁ • g + c₁ • pk = sK₂ • g + c₂ • pk)
@@ -493,7 +493,7 @@ public theorem mlsagExtract_row0 [Fact q.Prime] {g hp pk I : G}
   ⟨extract_of_eq hne hL, extract_of_eq hne hR⟩
 
 /-- **Row-1 balance special soundness.** From matching `L1` commitments with distinct challenges
-`c₁ != c₂`, `mlsagExtractScalar` recovers `z` with `diff = z • h`. -/
+`c1 != c2`, `mlsagExtractScalar` recovers `z` with `diff = z * h`. -/
 public theorem mlsagExtract_row1 [Fact q.Prime] {h diff : G}
     {sB₁ sB₂ c₁ c₂ : ZMod q} (hne : c₁ ≠ c₂)
     (hL : sB₁ • h + c₁ • diff = sB₂ • h + c₂ • diff) :

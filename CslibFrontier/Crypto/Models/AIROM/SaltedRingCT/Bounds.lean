@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceDefs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.Anon
 public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
-import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceFork
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
@@ -28,7 +27,7 @@ reductions through the bit-fixing presampling engine (`airom_to_bfrom_search_of_
 * Junk-free `S = 0` pure-ROM specializations with no `P`, `P / |Salt|`, or `slack` terms.
 * Sharp `Filter.Eventually` `Negligible` lifts via `AIROM.negligible_of_airom_poly`, requiring NO
   redundant `2 ^ n <= |Salt n|` hypothesis (only `Negligible (S n / |Salt n|)` and
-  `∀ᶠ n, 2 ^ n <= q n` / `|G n|`).
+  eventually `2 ^ n <= q n` / `|G n|`).
 
 **Scope disclosure (intermediate reduction steps, `#25914`):** These theorems are conditional
 reduction steps, not standalone computational security theorems. Every theorem assumes a bound
@@ -41,7 +40,7 @@ standalone computational DLOG/DDH security of salted RingCT remains open.
 namespace Cslib.Crypto.AIROM.SaltedRingCT
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped NNReal
 
 /-! ### Concrete `AI-ROM` and Pure-ROM (`S = 0`) Reduction Steps -/
 
@@ -85,11 +84,14 @@ public theorem airom_ringCTBalance_le_two_of_dlog_le {S T P : ℕ} (g : G) (hg :
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) +
             ((n * (T + n) : ℕ) : ℝ) / (q : ℝ) +
             ((n * T : ℕ) : ℝ) * ((T : ℝ) / (q : ℝ) + √((T : ℝ) * eps_dlog))) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := SaltedFDH.exp_log_two_le_two hslack
-    (Nat.add_pos_right T (Nat.mul_pos (by decide) (NeZero.pos n))) hregime
-  exact (airom_ringCTBalance_le_of_dlog_le g hg e A hA hP hslack hDlog).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (ringCTBalanceExp g e)
+    (fun _ hB => isQueryBounded_ringCTBalanceExp g e hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      have h := bfrom_ringCTBalance_le g hg e O (A.online σ) (hA.online_bounded σ)
+      have hsq := Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left (hDlog O σ) (Nat.cast_nonneg T))
+      exact h.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left
+        (add_le_add le_rfl hsq) (Nat.cast_nonneg _)))
 
 /-- Junk-free pure-ROM (`S = 0`) balance-inflation reduction step (no `P`, `P / |Salt|`, or
 `slack` terms). -/
@@ -141,11 +143,14 @@ public theorem airom_ringCTSpend_le_two_of_dlog_le {S T P : ℕ} (g h : G) (hg :
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) +
             ((n * (T + n) : ℕ) : ℝ) / (q : ℝ) +
             ((n * T : ℕ) : ℝ) * ((T : ℝ) / (q : ℝ) + √((T : ℝ) * eps_dlog))) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := SaltedFDH.exp_log_two_le_two hslack
-    (Nat.add_pos_right T (Nat.mul_pos (by decide) (NeZero.pos n))) hregime
-  exact (airom_ringCTSpend_le_of_dlog_le g h hg e A hA hP hslack hDlog).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (ringCTSpendExp g h e)
+    (fun _ hB => isQueryBounded_ringCTSpendExp g h e hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      have hb := bfrom_ringCTSpend_le g h hg e O (A.online σ) (hA.online_bounded σ)
+      have hsq := Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left (hDlog O σ) (Nat.cast_nonneg T))
+      exact hb.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left
+        (add_le_add le_rfl hsq) (Nat.cast_nonneg _)))
 
 /-- Junk-free pure-ROM (`S = 0`) ring-spend key-only reduction step (no `P`, `P / |Salt|`, or
 `slack` terms). -/
@@ -208,18 +213,7 @@ public theorem rom_ringCTAnon_le_of_ddh_le {T : ℕ} (g h : G) (hg : g ≠ 0) (e
   have h0 := mul_le_mul_of_nonneg_left (hDDH false) (Nat.cast_nonneg n)
   have h1 := mul_le_mul_of_nonneg_left (hDDH true) (Nat.cast_nonneg n)
   simp only [Nat.cast_zero, zero_div, zero_add] at hb
-  refine hb.trans ?_
-  calc 2 * (((n * T + n.choose 2 : ℕ) : ℝ) / (Fintype.card G : ℝ)) +
-        (n : ℝ) * (Game.advantage
-          (ringCTDDHGame g h e false false ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0))
-          (ringCTDDHGame g h e false true ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0)) : ℝ) +
-        (n : ℝ) * (Game.advantage
-          (ringCTDDHGame g h e true false ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0))
-          (ringCTDDHGame g h e true true ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0)) : ℝ)
-      ≤ 2 * (((n * T + n.choose 2 : ℕ) : ℝ) / (Fintype.card G : ℝ)) +
-        ((n : ℝ) * eps_ddh + (n : ℝ) * eps_ddh) := by linarith [add_le_add h0 h1]
-    _ = 2 * (((n * T + n.choose 2 : ℕ) : ℝ) / (Fintype.card G : ℝ)) + 2 * (n : ℝ) * eps_ddh := by
-        ring
+  exact hb.trans ((add_le_add (add_le_add le_rfl h0) h1).trans_eq (by ring))
 
 end Concrete
 
@@ -274,8 +268,57 @@ private theorem negligible_salt_half {S : ℕ → ℕ} {Salt : ℕ → Type} [�
     Negligible (fun n => (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) / 2)) := by
   have heq : (fun n => (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) / 2)) =
       fun n => ((2 : ℕ) : ℝ≥0) * ((S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) := by
-    funext n; simp only [div_div_eq_mul_div, Nat.cast_ofNat]; ring
-  rw [heq]; exact hSaltS.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
+    funext n
+    simp only [div_div_eq_mul_div, Nat.cast_ofNat]
+    ring
+  rw [heq]
+  exact hSaltS.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
+
+private theorem negligible_ringCT_anon_eps {nRing T : ℕ → ℕ} {G : ℕ → Type}
+    [∀ n, Fintype (G n)] {eps_ddh : ℕ → ℝ≥0}
+    (hn : PolynomiallyBounded nRing) (hT : PolynomiallyBounded T)
+    (hG : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (G n)) (hDDH : Negligible eps_ddh) :
+    Negligible (fun n =>
+      2 * (((nRing n * T n + (nRing n).choose 2 : ℕ) : ℝ≥0) / (Fintype.card (G n) : ℝ≥0)) +
+        2 * (nRing n : ℝ≥0) * eps_ddh n) := by
+  have hinv : Negligible (fun n => (1 : ℝ≥0) / (Fintype.card (G n) : ℝ≥0)) := by
+    have hle : ∀ᶠ n in Filter.atTop,
+        (1 : ℝ≥0) / (Fintype.card (G n) : ℝ≥0) ≤ 1 / (2 : ℝ≥0) ^ n := by
+      filter_upwards [hG] with n hGn
+      gcongr
+      exact_mod_cast hGn
+    negligible eventually hle
+  have hpoly : PolynomiallyBounded (fun n => 2 * (nRing n * T n + nRing n * nRing n)) := by
+    fun_prop
+  have ht1 : Negligible (fun n =>
+      2 * (((nRing n * T n + (nRing n).choose 2 : ℕ) : ℝ≥0) / (Fintype.card (G n) : ℝ≥0))) := by
+    have hle : ∀ n,
+        2 * (((nRing n * T n + (nRing n).choose 2 : ℕ) : ℝ≥0) / (Fintype.card (G n) : ℝ≥0)) ≤
+          ((2 * (nRing n * T n + nRing n * nRing n) : ℕ) : ℝ≥0) *
+            ((1 : ℝ≥0) / (Fintype.card (G n) : ℝ≥0)) := fun n => by
+      have hc : (nRing n).choose 2 ≤ nRing n * nRing n :=
+        (Nat.choose_le_pow (nRing n) 2).trans_eq (pow_two (nRing n))
+      rw [mul_one_div, show 2 * (((nRing n * T n + (nRing n).choose 2 : ℕ) : ℝ≥0) /
+        (Fintype.card (G n) : ℝ≥0)) =
+        ((2 * (nRing n * T n + (nRing n).choose 2) : ℕ) : ℝ≥0) / (Fintype.card (G n) : ℝ≥0) by
+          push_cast
+          ring]
+      have hnat : 2 * (nRing n * T n + (nRing n).choose 2) ≤
+          2 * (nRing n * T n + nRing n * nRing n) :=
+        Nat.mul_le_mul_left 2 (Nat.add_le_add_left hc _)
+      exact div_le_div_of_nonneg_right (by exact_mod_cast hnat) (by positivity)
+    exact negligible_of_le (hinv.polynomiallyBounded_mul hpoly) hle
+  have ht2 : Negligible (fun n => 2 * (nRing n : ℝ≥0) * eps_ddh n) := by
+    have hm := hDDH.polynomiallyBounded_mul ((PolynomiallyBounded.const 2).mul hn)
+    simpa only [Nat.cast_mul, Nat.cast_ofNat, mul_assoc] using hm
+  exact ht1.add ht2
+
+private theorem empty_bfo_toPMF_eq {D R : Type} [Fintype D] [DecidableEq D]
+    [Fintype R] [Nonempty R] [Zero R] (P : ℕ) :
+    (⟨∅, Nat.zero_le P, fun _ => 0⟩ : BitFixingOracle D R P).toPMF =
+      (⟨∅, le_rfl, fun _ => 0⟩ : BitFixingOracle D R 0).toPMF := by
+  rw [BitFixingOracle.toPMF_empty_eq_uniformOracle,
+    BitFixingOracle.toPMF_empty_eq_uniformOracle]
 
 private theorem reg_bound_real (n d s t m : ℕ) :
     ((s : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((t + 2 * m : ℕ) : ℝ) ≤
@@ -294,7 +337,8 @@ variable {q nRing kOut : ℕ → ℕ} {Salt G M State : ℕ → Type}
   [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
 
 /-- Sharp asymptotic `AI-ROM` balance-inflation reduction step (`#25914`): requires NO redundant
-`2 ^ n <= |Salt n|` hypothesis (only `Negligible (S n / |Salt n|)` and `∀ᶠ n, 2 ^ n <= q n`). -/
+`2 ^ n <= |Salt n|` hypothesis (only `Negligible (S n / |Salt n|)` and eventually
+`2 ^ n <= q n`). -/
 public theorem negligible_airom_ringCTBalance_of_dlog_le {S T : ℕ → ℕ} {eps_dlog : ℕ → ℝ≥0}
     (hn : PolynomiallyBounded nRing) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
@@ -349,7 +393,8 @@ public theorem negligible_airom_ringCTBalance_of_dlog_le {S T : ℕ → ℕ} {ep
       (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hreg hnB
     have hlog_nn : 0 ≤ 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
         ((T n + 2 * nRing n : ℕ) : ℝ) / (P : ℝ) := by
-      have := Real.log_nonneg (show (1 : ℝ) ≤ 2 by norm_num); positivity
+      have := Real.log_nonneg (show (1 : ℝ) ≤ 2 by norm_num)
+      positivity
     have hdiv : 2 * ((P : ℝ) / (Fintype.card (Salt n) : ℝ)) =
         (P : ℝ) / ((Fintype.card (Salt n) : ℝ) / 2) := by ring
     simp only [eps, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
@@ -397,23 +442,12 @@ public theorem negligible_airom_ringCTSpend_of_dlog_le {S T : ℕ → ℕ} {eps_
       have hd0 : (Game.succProbability (ringCTSpendDlogGame (g n) (h n) (e n) (T n)
           ⟨∅, le_rfl, fun _ => 0⟩ (A0.online Fin.elim0)) : ℝ) ≤ (eps_dlog n : ℝ) := by
         let P0 := (n + 1) ^ (d + 1) * (0 + n + 1) * (T n + 2 * nRing n)
-        let O1 : BitFixingOracle
-            (RingCTDomain (Salt n) (G n) (M n) (q n) (nRing n) (kOut n)) (G n) P0 :=
-          ⟨∅, Nat.zero_le P0, fun _ => 0⟩
-        let O2 : BitFixingOracle
-            (RingCTDomain (Salt n) (G n) (M n) (q n) (nRing n) (kOut n)) (G n) 0 :=
-          ⟨∅, le_rfl, fun _ => 0⟩
-        have hor : O1.toPMF = O2.toPMF := by
-          rw [BitFixingOracle.toPMF_empty_eq_uniformOracle,
-            BitFixingOracle.toPMF_empty_eq_uniformOracle]
-        have hgeq : ringCTSpendDlogGame (g n) (h n) (e n) (T n) O1 (A0.online Fin.elim0) =
-            ringCTSpendDlogGame (g n) (h n) (e n) (T n) O2 (A0.online Fin.elim0) := by
-          cases hT : T n <;> simp only [ringCTSpendDlogGame, hor]
-        rw [show (Game.succProbability (ringCTSpendDlogGame (g n) (h n) (e n) (T n)
-            ⟨∅, le_rfl, fun _ => 0⟩ (A0.online Fin.elim0)) : ℝ) =
-            (Game.succProbability (ringCTSpendDlogGame (g n) (h n) (e n) (T n)
-            O2 (A0.online Fin.elim0)) : ℝ) from rfl, ← hgeq]
-        exact hB0 O1 Fin.elim0
+        have hgeq : ringCTSpendDlogGame (g n) (h n) (e n) (T n)
+            ⟨∅, Nat.zero_le P0, fun _ => 0⟩ (A0.online Fin.elim0) =
+            ringCTSpendDlogGame (g n) (h n) (e n) (T n)
+              ⟨∅, le_rfl, fun _ => 0⟩ (A0.online Fin.elim0) := by
+          cases T n <;> simp only [ringCTSpendDlogGame, empty_bfo_toPMF_eq]
+        exact hgeq ▸ hB0 ⟨∅, Nat.zero_le P0, fun _ => 0⟩ Fin.elim0
       have hb := rom_ringCTSpend_le_of_dlog_le (g n) (h n) (hg n) (e n) A0 hA0 hd0
       apply NNReal.coe_le_coe.mp
       simpa only [eps, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
@@ -429,7 +463,8 @@ public theorem negligible_airom_ringCTSpend_of_dlog_le {S T : ℕ → ℕ} {eps_
       (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hreg hnB
     have hlog_nn : 0 ≤ 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
         ((T n + 2 * nRing n : ℕ) : ℝ) / (P : ℝ) := by
-      have := Real.log_nonneg (show (1 : ℝ) ≤ 2 by norm_num); positivity
+      have := Real.log_nonneg (show (1 : ℝ) ≤ 2 by norm_num)
+      positivity
     have hdiv : 2 * ((P : ℝ) / (Fintype.card (Salt n) : ℝ)) =
         (P : ℝ) / ((Fintype.card (Salt n) : ℝ) / 2) := by ring
     simp only [eps, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
@@ -437,7 +472,8 @@ public theorem negligible_airom_ringCTSpend_of_dlog_le {S T : ℕ → ℕ} {eps_
     linarith
 
 /-- Sharp asymptotic `AI-ROM` signer-anonymity reduction step (`#25914`): requires NO redundant
-`2 ^ n <= |Salt n|` hypothesis (only `Negligible (S n / |Salt n|)` and `∀ᶠ n, 2 ^ n <= |G n|`). -/
+`2 ^ n <= |Salt n|` hypothesis (only `Negligible (S n / |Salt n|)` and eventually
+`2 ^ n <= |G n|`). -/
 public theorem negligible_airom_ringCTAnon_of_ddh_le {S T : ℕ → ℕ} {eps_ddh : ℕ → ℝ≥0}
     (hn : PolynomiallyBounded nRing) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
@@ -458,35 +494,7 @@ public theorem negligible_airom_ringCTAnon_of_ddh_le {S T : ℕ → ℕ} {eps_dd
   let eps : ℕ → ℝ≥0 := fun n =>
     2 * (((nRing n * T n + (nRing n).choose 2 : ℕ) : ℝ≥0) / (Fintype.card (G n) : ℝ≥0)) +
       2 * (nRing n : ℝ≥0) * eps_ddh n
-  have heps : Negligible eps := by
-    have hinv : Negligible (fun n => (1 : ℝ≥0) / (Fintype.card (G n) : ℝ≥0)) := by
-      have hle : ∀ᶠ n in Filter.atTop,
-          (1 : ℝ≥0) / (Fintype.card (G n) : ℝ≥0) ≤ 1 / (2 : ℝ≥0) ^ n := by
-        filter_upwards [hG] with n hGn; gcongr; exact_mod_cast hGn
-      negligible eventually hle
-    have hpoly : PolynomiallyBounded (fun n => 2 * (nRing n * T n + nRing n * nRing n)) := by
-      fun_prop
-    have ht1 : Negligible (fun n =>
-        2 * (((nRing n * T n + (nRing n).choose 2 : ℕ) : ℝ≥0) / (Fintype.card (G n) : ℝ≥0))) := by
-      have hle : ∀ n,
-          2 * (((nRing n * T n + (nRing n).choose 2 : ℕ) : ℝ≥0) / (Fintype.card (G n) : ℝ≥0)) ≤
-            ((2 * (nRing n * T n + nRing n * nRing n) : ℕ) : ℝ≥0) *
-              ((1 : ℝ≥0) / (Fintype.card (G n) : ℝ≥0)) := fun n => by
-        have hc : (nRing n).choose 2 ≤ nRing n * nRing n :=
-          (Nat.choose_le_pow (nRing n) 2).trans_eq (pow_two (nRing n))
-        rw [mul_one_div, show 2 * (((nRing n * T n + (nRing n).choose 2 : ℕ) : ℝ≥0) /
-          (Fintype.card (G n) : ℝ≥0)) =
-          ((2 * (nRing n * T n + (nRing n).choose 2) : ℕ) : ℝ≥0) / (Fintype.card (G n) : ℝ≥0) by
-            push_cast; ring]
-        have hnat : 2 * (nRing n * T n + (nRing n).choose 2) ≤
-            2 * (nRing n * T n + nRing n * nRing n) :=
-          Nat.mul_le_mul_left 2 (Nat.add_le_add_left hc _)
-        exact div_le_div_of_nonneg_right (by exact_mod_cast hnat) (by positivity)
-      exact negligible_of_le (hinv.polynomiallyBounded_mul hpoly) hle
-    have ht2 : Negligible (fun n => 2 * (nRing n : ℝ≥0) * eps_ddh n) := by
-      have hm := hDDH.polynomiallyBounded_mul ((PolynomiallyBounded.const 2).mul hn)
-      simpa only [Nat.cast_mul, Nat.cast_ofNat, mul_assoc] using hm
-    exact ht1.add ht2
+  have heps : Negligible eps := negligible_ringCT_anon_eps hn hT hG hDDH
   refine AIROM.negligible_of_airom_poly (S := S) (T_exp := fun n => 2 * T n + 2 * nRing n)
     (denom := fun n => (Fintype.card (Salt n) : ℝ≥0)) (ε := fun _ => eps) (c := 1)
     (((PolynomiallyBounded.const 2).mul hT).add ((PolynomiallyBounded.const 2).mul hn))

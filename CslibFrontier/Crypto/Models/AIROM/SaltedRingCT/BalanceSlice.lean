@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceDefs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceMemo
+import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceMemo
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceUnqueried
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -21,23 +21,70 @@ import Mathlib.Tactic.Positivity
 /-!
 # Fixed-Slice Forking Bound for Salted RingCT
 
-Proves the single-slice forking bounds (`bfrom_ringCT_slice_zero` and `bfrom_ringCT_slice_succ`)
-for a fixed salt `a`, off-slice table `H0`, hash-to-point slice `hp`, and fixed adversary coins.
-Consumed by `BalanceFork.lean`.
+Proves the single-slice forking bounds (`Internal.bfrom_ringCT_slice_zero` and
+`Internal.bfrom_ringCT_slice_succ`) for a fixed salt `a`, off-slice table `H0`, hash-to-point slice
+`hp`, and fixed adversary coins. Consumed by `BalanceFork.lean`.
 -/
 
-namespace Cslib.Crypto.AIROM.SaltedRingCT
+namespace Cslib.Crypto.AIROM.SaltedRingCT.Internal
 
-open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open Cslib.Probability
 
 section ForkSlice
 
 variable {q n k : ℕ} {Salt G M : Type} [AddCommGroup G] [Module (ZMod q) G]
 
+private noncomputable def sliceWin [DecidableEq Salt] [NeZero n] {β : Type} (g h : G)
+    (e : G ≃ ZMod q)
+    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n) (sideCond : β → Bool)
+    (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (hc : RingCTChalInput G M q n k → ZMod q) (o : β) : Bool :=
+  let (tx, σ) := extractTx o
+  decide (sideCond o = true ∧
+    mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
+      (hashToChal e (combineSlice e a H0 hp hc)) a tx σ = true)
+
+private noncomputable def sliceUnq [DecidableEq Salt] [DecidableEq G] [DecidableEq M] [NeZero n]
+    {β : Type}
+    (g h : G) (e : G ≃ ZMod q) (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n)
+    (sideCond : β → Bool) (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (o : β) (tbl : List (RingCTChalInput G M q n k × ZMod q))
+    (hc : RingCTChalInput G M q n k → ZMod q) : Bool :=
+  let (tx, σ) := extractTx o
+  decide (sliceWin g h e extractTx sideCond a H0 hp hc o = true ∧
+    ∃ i : Fin n, ringCTStepCtx g h hp hc tx σ i ∉ tbl.map Prod.fst)
+
+private noncomputable def sliceAll [DecidableEq Salt] [DecidableEq G] [DecidableEq M] [NeZero n]
+    {β : Type}
+    (g h : G) (e : G ≃ ZMod q) (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n)
+    (sideCond : β → Bool) (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (o : β) (tbl : List (RingCTChalInput G M q n k × ZMod q))
+    (hc : RingCTChalInput G M q n k → ZMod q) : Bool :=
+  let (tx, σ) := extractTx o
+  decide (sliceWin g h e extractTx sideCond a H0 hp hc o = true ∧
+    ∀ i : Fin n, ringCTStepCtx g h hp hc tx σ i ∈ tbl.map Prod.fst)
+
+private def sliceValid [DecidableEq Salt] [DecidableEq G] [DecidableEq M] [NeZero n] {β : Type}
+    (g h : G) (t : ℕ) (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n)
+    (sideCond : β → Bool) (a : Salt) (hp : G → G) (idx : Fin n × Fin (t + 1))
+    (o : β) (tbl : List (RingCTChalInput G M q n k × ZMod q)) (cnt : ℕ) : Bool :=
+  let (tx, σ) := extractTx o
+  (OracleComp.validIndex (t + 1) cnt
+    (if sideCond o then ringCTForkIndex g h a hp tbl tx σ idx.1 idx.2.val else none)).isSome
+
+private noncomputable def sliceForkProb [Fact q.Prime] [DecidableEq Salt]
+    [DecidableEq G] [DecidableEq M] [NeZero n] {t : ℕ} {β : Type}
+    (g h : G) (e : G ≃ ZMod q) (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n)
+    (sideCond : β → Bool) (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (prog : OracleComp (fun _ : RingCTDomain Salt G M q n k => G) β)
+    (idx : Fin n × Fin (t + 1)) : ℝ :=
+  (((Probability.Forking.fork (PMF.pure ())
+    (fun _ => OracleComp.forkingAlgorithm (0 : ZMod q) (t + 1)
+      (fun _ => ringCTForkProg g h e extractTx sideCond idx.1 idx.2.val a H0 hp prog)
+      ())).map Option.isSome) true).toReal
+
 private theorem interpret_pure_of_isQueryBounded_zero {D R β : Type}
-    {prog : OracleComp (fun _ : D => R) β} (h : prog.IsQueryBounded 0)
-    (f₁ f₂ : D → R) :
+    {prog : OracleComp (fun _ : D => R) β} (h : prog.IsQueryBounded 0) (f₁ f₂ : D → R) :
     OracleComp.interpret (fun d => PMF.pure (f₁ d)) prog =
       OracleComp.interpret (fun d => PMF.pure (f₂ d)) prog := by
   induction prog with
@@ -76,9 +123,8 @@ private theorem mlsagVerify_combineSlice [DecidableEq Salt] [NeZero n] (g h : G)
 
 private theorem mlsagWalk_congr_tbl [DecidableEq G] [DecidableEq M]
     [NeZero n] (g h : G) (a : Salt) (hp : G → G) (tbl : List (RingCTChalInput G M q n k × ZMod q))
-    (hc : RingCTChalInput G M q n k → ZMod q)
-    (tx : RingCTTx G M q n k) (σ : RingCTSig Salt G q n) (hsalt : σ.salt = a)
-    (hagree : ∀ x ∈ tbl.map Prod.fst, hc x = tblToHc tbl x) :
+    (hc : RingCTChalInput G M q n k → ZMod q) (tx : RingCTTx G M q n k) (σ : RingCTSig Salt G q n)
+    (hsalt : σ.salt = a) (hagree : ∀ x ∈ tbl.map Prod.fst, hc x = tblToHc tbl x) :
     ∀ j ≤ n,
       (∀ i : Fin n, i.val < j → ringCTStepCtx g h hp hc tx σ i ∈ tbl.map Prod.fst) →
       mlsagWalk g h (fun p => hp p.2) (fun p => hc p.2) a tx σ.keyImage σ.sKey σ.sBal 0 σ.c0 j =
@@ -113,15 +159,13 @@ private theorem complete_ofList_eq_bitFixing [Fact q.Prime] [Fintype G] [Decidab
   cases hlk : tbl.lookup x with
   | none =>
     have hnot : x ∉ S := fun hm => by
-      rw [List.mem_toFinset] at hm
-      obtain ⟨⟨k', v'⟩, hkv, hk'⟩ := List.mem_map.mp hm
+      obtain ⟨⟨k', v'⟩, hkv, hk'⟩ := List.mem_map.mp (List.mem_toFinset.mp hm)
       exact (bne_iff_ne.mp (List.lookup_eq_none_iff.mp hlk (k', v') hkv)) hk'.symm
     simp [RandomOracle.ofList, hlk, hnot]
   | some v =>
     have hmem : x ∈ S := by
-      rw [List.mem_toFinset]
       obtain ⟨l1, l2, hl, _⟩ := List.lookup_eq_some_iff.mp hlk
-      exact List.mem_map.mpr ⟨(x, v), by simp [hl], rfl⟩
+      exact List.mem_toFinset.mpr (List.mem_map.mpr ⟨(x, v), by simp [hl], rfl⟩)
     simp [RandomOracle.ofList, hlk, hmem, tblToHc]
 
 private theorem sum_sqrt_avg_le {ι : Type*} [Fintype ι] [Nonempty ι] (T : ℕ) (f : ι → ℝ)
@@ -148,8 +192,7 @@ public theorem bfrom_ringCT_slice_zero [Fact q.Prime]
     [DecidableEq Salt] [Fintype G] [DecidableEq G]
     [Fintype M] [DecidableEq M] [NeZero n] {β : Type}
     (g h : G) (e : G ≃ ZMod q)
-    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n)
-    (sideCond : β → Bool)
+    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n) (sideCond : β → Bool)
     (hpk : ∀ o, sideCond o = true → ∀ i, ((extractTx o).1.ring i).pk ≠ 0)
     (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
     (prog : OracleComp (fun _ : RingCTDomain Salt G M q n k => G) β)
@@ -169,8 +212,7 @@ public theorem bfrom_ringCT_slice_zero [Fact q.Prime]
   refine ENNReal.toReal_mono ENNReal.ofReal_ne_top
     (Probability.PMF.bind_apply_le_on_support _ fun o _ => ?_)
   by_cases ho : sideCond o = true
-  · have hbd := prob_unqueried_from_le g h hp (extractTx o).1 (extractTx o).2 (hpk o ho)
-      n 0 (zero_add n) ∅ (fun _ => 0) (extractTx o).2.c0
+  · have hbd := prob_unqueried_le g h hp (extractTx o).1 (extractTx o).2 (hpk o ho) ∅ (fun _ => 0)
     have hO : (⟨∅, le_rfl, fun _ => (0 : ZMod q)⟩ :
         BitFixingOracle (RingCTChalInput G M q n k) (ZMod q) 0).toPMF =
         PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q) := by
@@ -178,218 +220,198 @@ public theorem bfrom_ringCT_slice_zero [Fact q.Prime]
         BitFixingOracle.toPMF_empty_eq_uniformOracle
           (D := RingCTChalInput G M q n k) (R := ZMod q) (P := 0) (fun _ => 0)
     have hle : ((PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q)).bind fun hc =>
-        PMF.pure (decide (sideCond o = true ∧
-          mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-            (hashToChal e (combineSlice e a H0 hp hc)) a (extractTx o).1 (extractTx o).2 = true)))
-        true ≤
+        PMF.pure (sliceWin g h e extractTx sideCond a H0 hp hc o)) true ≤
       ((PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q)).map
         (unqueriedEvent g h hp (extractTx o).1 (extractTx o).2 ∅ 0 n (zero_add n)
           (extractTx o).2.c0)) true := by
-      simp only [PMF.bind_apply, PMF.map_apply, PMF.pure_apply]
+      simp only [PMF.bind_apply, PMF.map_apply, PMF.pure_apply, mul_ite, mul_one, mul_zero]
       refine tsum_le_tsum fun hc => ?_
-      by_cases hwin : sideCond o = true ∧
-          mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-            (hashToChal e (combineSlice e a H0 hp hc)) a (extractTx o).1 (extractTx o).2 = true
-      · simp only [mlsagVerify_combineSlice, decide_eq_true_eq] at hwin
+      by_cases hwin : sliceWin g h e extractTx sideCond a H0 hp hc o = true
+      · have hw0 := hwin
+        simp only [sliceWin, mlsagVerify_combineSlice, decide_eq_true_eq] at hwin
+        obtain ⟨_, hsalt, hw⟩ := hwin
         have hev : unqueriedEvent g h hp (extractTx o).1 (extractTx o).2 ∅ 0 n (zero_add n)
             (extractTx o).2.c0 hc = true :=
-          decide_eq_true ⟨by simpa [hwin.2.1] using hwin.2.2, ⟨0, NeZero.pos n⟩, by simp⟩
-        simp only [hev, ite_true]
-        split_ifs <;> simp
+          decide_eq_true ⟨by simpa [hsalt] using hw, ⟨0, NeZero.pos n⟩, by simp⟩
+        simp [hw0, hev]
       · simp [hwin]
     rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
     refine ENNReal.ofReal_le_ofReal ((ENNReal.toReal_mono (PMF.apply_ne_top _ _) hle).trans ?_)
-    simpa [hO, Finset.card_empty, zero_add] using hbd.trans (unqueriedBound_le q 0 n)
+    simpa [hO, Finset.card_empty, zero_add] using hbd
   · simp [ho]
 
-private theorem memo_table_length_le {q n k t : ℕ} {Salt G M β : Type}
-    [Fact q.Prime] [DecidableEq Salt] [DecidableEq G] [DecidableEq M]
-    (e : G ≃ ZMod q) (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
-    (prog : OracleComp (fun _ : RingCTDomain Salt G M q n k => G) β)
-    (hprog : prog.IsQueryBounded (t + 1))
-    {p : (β × List (RingCTChalInput G M q n k × ZMod q)) × ℕ}
-    (hp_mem : p ∈ ((OracleComp.interpret OracleComp.countingUniform
-      (ringCTMemoRun e a H0 hp prog)).run 0).support) :
-    p.1.2.length ≤ t + 1 := by
-  rw [OracleComp.run_interpret_countingUniform_eq (0 : ZMod q) _
-    (isQueryBounded_ringCTMemoRun e a H0 hp hprog)] at hp_mem
-  obtain ⟨ans, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp hp_mem
-  have ⟨_, _, _, hlen⟩ := ringCTMemo_table_props e a H0 hp prog [] (List.ofFn ans) (by simp)
-  have hqle := (isQueryBounded_ringCTMemoRun e a H0 hp hprog).length_runWithAnswers_le
-    (0 : ZMod q) (List.ofFn ans)
-  dsimp only [ringCTMemoRun] at hqle
-  exact hlen.le.trans (by simpa using hqle)
-
-private theorem slice_succ_unq_le [Fact q.Prime]
-    [DecidableEq Salt] [Fintype G] [DecidableEq G]
+private theorem slice_succ_unq_le [Fact q.Prime] [DecidableEq Salt] [Fintype G] [DecidableEq G]
     [Fintype M] [DecidableEq M] [NeZero n] {t : ℕ} {β : Type}
     (g h : G) (e : G ≃ ZMod q)
-    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n)
-    (sideCond : β → Bool)
+    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n) (sideCond : β → Bool)
     (hpk : ∀ o, sideCond o = true → ∀ i, ((extractTx o).1.ring i).pk ≠ 0)
     (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
     (prog : OracleComp (fun _ : RingCTDomain Salt G M q n k => G) β)
     (hprog : prog.IsQueryBounded (t + 1)) :
     let memo := (OracleComp.interpret OracleComp.countingUniform
       (ringCTMemoRun e a H0 hp prog)).run 0
-    (memo.bind fun p =>
+    (memo.bind fun ((o, tbl), _) =>
       (RandomOracle.complete (fun _ => PMF.uniformOfFintype (ZMod q))
-        (RandomOracle.ofList p.1.2)).bind fun hc =>
-        PMF.pure (decide (sideCond p.1.1 = true ∧
-          mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-            (hashToChal e (combineSlice e a H0 hp hc)) a
-            (extractTx p.1.1).1 (extractTx p.1.1).2 = true ∧
-          ∃ i : Fin n, ringCTStepCtx g h hp hc (extractTx p.1.1).1 (extractTx p.1.1).2 i ∉
-            p.1.2.map Prod.fst))) true ≤
+        (RandomOracle.ofList tbl)).bind fun hc =>
+        PMF.pure (sliceUnq g h e extractTx sideCond a H0 hp o tbl hc)) true ≤
       ENNReal.ofReal (((n * (t + 1 + n) : ℕ) : ℝ) / (q : ℝ)) := by
-  intro memo
-  refine Probability.PMF.bind_apply_le_on_support memo fun p hp_mem => ?_
-  rw [complete_ofList_eq_bitFixing p.1.2]
-  by_cases ho : sideCond p.1.1 = true
-  · have hlen_le : p.1.2.length ≤ t + 1 :=
-      memo_table_length_le e a H0 hp prog hprog hp_mem
-    let S := (p.1.2.map Prod.fst).toFinset
-    have hScard : S.card ≤ t + 1 := (List.toFinset_card_le _).trans (by simpa using hlen_le)
-    have hbd := (prob_unqueried_from_le g h hp (extractTx p.1.1).1 (extractTx p.1.1).2
-      (hpk p.1.1 ho) n 0 (zero_add n) S (tblToHc p.1.2) (extractTx p.1.1).2.c0).trans
-      ((unqueriedBound_le q S.card n).trans (div_le_div_of_nonneg_right
+  refine Probability.PMF.bind_apply_le_on_support _ fun ((o, tbl), cnt) hp_mem => ?_
+  dsimp only
+  rw [complete_ofList_eq_bitFixing tbl]
+  by_cases ho : sideCond o = true
+  · obtain ⟨_, hlen, hcnt⟩ := memo_support_props e a H0 hp prog hprog hp_mem
+    let S := (tbl.map Prod.fst).toFinset
+    have hScard : S.card ≤ t + 1 := (List.toFinset_card_le _).trans (by simpa [hlen] using hcnt)
+    have hbd := (prob_unqueried_le g h hp (extractTx o).1 (extractTx o).2 (hpk o ho) S
+      (tblToHc tbl)).trans (div_le_div_of_nonneg_right
         (Nat.cast_le.mpr (Nat.mul_le_mul_left n (Nat.add_le_add_right hScard n)))
-        (Nat.cast_nonneg q)))
+        (Nat.cast_nonneg q))
     rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
     refine ENNReal.ofReal_le_ofReal ((ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_).trans hbd)
     simp only [PMF.bind_apply, PMF.map_apply, PMF.pure_apply, mul_ite, mul_one, mul_zero]
     refine tsum_le_tsum fun hc => ?_
-    by_cases hwin : sideCond p.1.1 = true ∧
-        mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-          (hashToChal e (combineSlice e a H0 hp hc)) a
-          (extractTx p.1.1).1 (extractTx p.1.1).2 = true ∧
-        ∃ i : Fin n, ringCTStepCtx g h hp hc (extractTx p.1.1).1 (extractTx p.1.1).2 i ∉
-          p.1.2.map Prod.fst
-    · obtain ⟨hv1, hv2, i, hi⟩ := hwin
-      have hvv := hv2
-      simp only [mlsagVerify_combineSlice, decide_eq_true_eq] at hvv
-      have hev : unqueriedEvent g h hp (extractTx p.1.1).1 (extractTx p.1.1).2 S 0 n (zero_add n)
-          (extractTx p.1.1).2.c0 hc = true := decide_eq_true
-        ⟨by simpa [hvv.1] using hvv.2, ⟨i.val, i.isLt⟩, by
-          simpa [S, List.mem_toFinset, ringCTStepCtx, hvv.1, balanceDiff] using hi⟩
-      simp only [hev, hv1, hv2, show ∃ i, ringCTStepCtx g h hp hc (extractTx p.1.1).1
-        (extractTx p.1.1).2 i ∉ p.1.2.map Prod.fst from ⟨i, hi⟩, and_self, decide_true, ite_true]
-      exact le_rfl
-    · simp only [decide_eq_false hwin, Bool.true_eq_false, ite_false, zero_le]
-  · simp [ho]
-
-private theorem slice_succ_all_point_on_support [DecidableEq Salt] [DecidableEq G] [DecidableEq M]
-    [NeZero n] {t : ℕ} (g h : G) (a : Salt) (hp : G → G)
-    (tbl : List (RingCTChalInput G M q n k × ZMod q)) (cnt : ℕ)
-    (hc : RingCTChalInput G M q n k → ZMod q)
-    (tx : RingCTTx G M q n k) (σ : RingCTSig Salt G q n)
-    (hlen : tbl.length = cnt) (hleT : cnt ≤ t + 1)
-    (hsalt : σ.salt = a)
-    (hw : mlsagWalk g h (fun p => hp p.2) (fun p => hc p.2) a tx σ.keyImage σ.sKey σ.sBal 0
-      σ.c0 n = σ.c0)
-    (hall : ∀ i : Fin n, ringCTStepCtx g h hp hc tx σ i ∈ tbl.map Prod.fst)
-    (hagree : ∀ x ∈ tbl.map Prod.fst, hc x = tblToHc tbl x) :
-    ∃ idx : Fin n × Fin (t + 1),
-      (OracleComp.validIndex (t + 1) cnt
-        (ringCTForkIndex g h a hp tbl tx σ idx.1 idx.2.val)).isSome = true := by
-  have hall' (i : Fin n) : ringCTStepCtx g h hp (tblToHc tbl) tx σ i ∈ tbl.map Prod.fst := by
-    have hwj := mlsagWalk_congr_tbl g h a hp tbl hc tx σ hsalt hagree i.val (by omega)
-      fun m _ => hall m
-    have hstep : ringCTStepCtx g h hp (tblToHc tbl) tx σ i =
-        ringCTStepCtx g h hp hc tx σ i := by simp [ringCTStepCtx, hsalt, hwj]
-    exact hstep.symm ▸ hall i
-  have hw' := (mlsagWalk_congr_tbl g h a hp tbl hc tx σ hsalt hagree n le_rfl
-    fun m _ => hall m).symm.trans hw
-  choose pos hpos using fun i : Fin n => exists_ringCTFindPos_of_mem (hall' i)
-  obtain ⟨i₀, _, himax⟩ := Finset.exists_max_image Finset.univ pos Finset.univ_nonempty
-  have hlt (i : Fin n) : pos i < cnt := by
-    obtain ⟨_, hy⟩ := getElem?_of_ringCTFindPos (hpos i)
-    by_contra hge; rw [List.getElem?_eq_none (by omega)] at hy; simp at hy
-  refine ⟨(i₀, ⟨pos (i₀ + 1), Nat.lt_of_lt_of_le (hlt (i₀ + 1)) hleT⟩), ?_⟩
-  have hfi : ringCTForkIndex g h a hp tbl tx σ i₀ (pos (i₀ + 1)) = some (pos i₀) := by
-    unfold ringCTForkIndex
-    dsimp only
-    rw [ite_eq_left ⟨hsalt, hall', hw'⟩, hpos i₀, hpos (i₀ + 1)]
-    exact ite_eq_left ⟨rfl, fun i => ⟨pos i, hpos i, himax i (Finset.mem_univ i)⟩⟩
-  have hlt0 : pos i₀ < t + 1 := Nat.lt_of_lt_of_le (hlt i₀) hleT
-  unfold OracleComp.validIndex
-  rw [hfi]
-  simp only [Option.bind_some]
-  split_ifs with hh
-  · rfl
-  · exact absurd ⟨hlt0, hlt i₀⟩ hh
+    by_cases hwin : sliceUnq g h e extractTx sideCond a H0 hp o tbl hc = true
+    · obtain ⟨hsw, i, hi⟩ := of_decide_eq_true hwin
+      simp only [sliceWin, mlsagVerify_combineSlice, decide_eq_true_eq] at hsw
+      obtain ⟨_, hsalt, hw⟩ := hsw
+      have hev : unqueriedEvent g h hp (extractTx o).1 (extractTx o).2 S 0 n (zero_add n)
+          (extractTx o).2.c0 hc = true :=
+        decide_eq_true ⟨by simpa [hsalt] using hw, ⟨i.val, i.isLt⟩, by
+          simpa [S, List.mem_toFinset, ringCTStepCtx, unqStepCtx, hsalt, balanceDiff] using hi⟩
+      simp [hwin, hev, S]
+    · simp [hwin]
+  · simp [sliceUnq, sliceWin, ho]
 
 private theorem slice_succ_all_point [Fact q.Prime] [DecidableEq Salt]
     [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M] [NeZero n] {t : ℕ} {β : Type}
     (g h : G) (e : G ≃ ZMod q)
-    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n)
-    (sideCond : β → Bool) (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
-    (p : (β × List (RingCTChalInput G M q n k × ZMod q)) × ℕ)
-    (hnd : (p.1.2.map Prod.fst).Nodup) (hlen : p.1.2.length = p.2) (hleT : p.2 ≤ t + 1) :
+    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n) (sideCond : β → Bool)
+    (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (o : β) (tbl : List (RingCTChalInput G M q n k × ZMod q)) (cnt : ℕ)
+    (hnd : (tbl.map Prod.fst).Nodup) (hlen : tbl.length = cnt) (hleT : cnt ≤ t + 1) :
     ((RandomOracle.complete (fun _ => PMF.uniformOfFintype (ZMod q))
-      (RandomOracle.ofList p.1.2)).bind fun hc =>
-      PMF.pure (decide (sideCond p.1.1 = true ∧
-        mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-          (hashToChal e (combineSlice e a H0 hp hc)) a
-          (extractTx p.1.1).1 (extractTx p.1.1).2 = true ∧
-        ∀ i : Fin n, ringCTStepCtx g h hp hc (extractTx p.1.1).1 (extractTx p.1.1).2 i ∈
-          p.1.2.map Prod.fst))) true ≤
-    ∑ idx : Fin n × Fin (t + 1), (PMF.pure (OracleComp.validIndex (t + 1) p.2
-      (if sideCond p.1.1 then
-        ringCTForkIndex g h a hp p.1.2 (extractTx p.1.1).1 (extractTx p.1.1).2 idx.1 idx.2.val
-       else none)).isSome) true := by
-  rw [complete_ofList_eq_bitFixing p.1.2]
+      (RandomOracle.ofList tbl)).bind fun hc =>
+      PMF.pure (sliceAll g h e extractTx sideCond a H0 hp o tbl hc)) true ≤
+    ∑ idx : Fin n × Fin (t + 1),
+      (PMF.pure (sliceValid g h t extractTx sideCond a hp idx o tbl cnt)) true := by
+  rw [complete_ofList_eq_bitFixing tbl]
   refine Probability.PMF.bind_apply_le_on_support _ fun hc hhc => ?_
-  by_cases hwin : sideCond p.1.1 = true ∧
-      mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-        (hashToChal e (combineSlice e a H0 hp hc)) a
-        (extractTx p.1.1).1 (extractTx p.1.1).2 = true ∧
-      ∀ i : Fin n, ringCTStepCtx g h hp hc (extractTx p.1.1).1 (extractTx p.1.1).2 i ∈
-        p.1.2.map Prod.fst
-  · obtain ⟨hs, hv, hall⟩ := hwin
-    simp only [mlsagVerify_combineSlice, decide_eq_true_eq] at hv
-    have hagree : ∀ x ∈ p.1.2.map Prod.fst, hc x = tblToHc p.1.2 x := fun x hx => by
+  by_cases hwin : sliceAll g h e extractTx sideCond a H0 hp o tbl hc = true
+  · obtain ⟨hsw, hall⟩ := of_decide_eq_true hwin
+    simp only [sliceWin, mlsagVerify_combineSlice, decide_eq_true_eq] at hsw
+    obtain ⟨hs, hsalt, hw⟩ := hsw
+    set tx := (extractTx o).1
+    set σ := (extractTx o).2
+    have hagree : ∀ x ∈ tbl.map Prod.fst, hc x = tblToHc tbl x := fun x hx => by
       obtain ⟨pos, hpos⟩ := exists_ringCTFindPos_of_mem hx
       obtain ⟨_, _, hlk⟩ := ringCTMemo_lookup_eq_getElem hnd hpos
-      have := ((BitFixingOracle.mem_support_toPMF_iff _ hc).mp hhc) x (List.mem_toFinset.mpr hx)
-      simpa [tblToHc, hlk] using this
-    obtain ⟨idx, hvalid⟩ := slice_succ_all_point_on_support g h a hp p.1.2 p.2 hc _ _
-      hlen hleT hv.1 hv.2 hall hagree
-    have hone : (PMF.pure (OracleComp.validIndex (t + 1) p.2
-        (if sideCond p.1.1 then
-          ringCTForkIndex g h a hp p.1.2 (extractTx p.1.1).1 (extractTx p.1.1).2 idx.1 idx.2.val
-         else none)).isSome) true = 1 := by simp [hs, hvalid]
-    have hle1 : (PMF.pure (decide (sideCond p.1.1 = true ∧
-        mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-          (hashToChal e (combineSlice e a H0 hp hc)) a
-          (extractTx p.1.1).1 (extractTx p.1.1).2 = true ∧
-        ∀ i : Fin n, ringCTStepCtx g h hp hc (extractTx p.1.1).1 (extractTx p.1.1).2 i ∈
-          p.1.2.map Prod.fst))) true ≤ 1 := by simp [PMF.pure_apply]; split_ifs <;> simp
-    have hsum := Finset.single_le_sum (s := Finset.univ)
-      (f := fun j : Fin n × Fin (t + 1) => (PMF.pure (OracleComp.validIndex (t + 1) p.2
-        (if sideCond p.1.1 then
-          ringCTForkIndex g h a hp p.1.2 (extractTx p.1.1).1 (extractTx p.1.1).2 j.1 j.2.val
-         else none)).isSome) true)
-      (fun _ _ => zero_le) (Finset.mem_univ idx)
-    exact hle1.trans (hone.symm.le.trans hsum)
-  · simp only [PMF.pure_apply]
-    rw [ite_eq_right (by simpa [eq_comm (a := true)] using hwin)]
-    exact zero_le
+      simpa [tblToHc, hlk] using
+        ((BitFixingOracle.mem_support_toPMF_iff _ hc).mp hhc) x (List.mem_toFinset.mpr hx)
+    have hall' (i : Fin n) : ringCTStepCtx g h hp (tblToHc tbl) tx σ i ∈ tbl.map Prod.fst := by
+      have hwj := mlsagWalk_congr_tbl g h a hp tbl hc tx σ hsalt hagree i.val (by omega)
+        fun m _ => hall m
+      have hstep : ringCTStepCtx g h hp (tblToHc tbl) tx σ i =
+          ringCTStepCtx g h hp hc tx σ i := by simp [ringCTStepCtx, hsalt, hwj]
+      exact hstep.symm ▸ hall i
+    have hw' := (mlsagWalk_congr_tbl g h a hp tbl hc tx σ hsalt hagree n le_rfl
+      fun m _ => hall m).symm.trans hw
+    choose pos hpos using fun i : Fin n => exists_ringCTFindPos_of_mem (hall' i)
+    obtain ⟨i₀, _, himax⟩ := Finset.exists_max_image Finset.univ pos Finset.univ_nonempty
+    have hlt (i : Fin n) : pos i < cnt := by
+      obtain ⟨_, hy⟩ := getElem?_of_ringCTFindPos (hpos i)
+      by_contra hge
+      rw [List.getElem?_eq_none (by omega)] at hy
+      simp at hy
+    let idx : Fin n × Fin (t + 1) :=
+      (i₀, ⟨pos (i₀ + 1), Nat.lt_of_lt_of_le (hlt (i₀ + 1)) hleT⟩)
+    have hfi : ringCTForkIndex g h a hp tbl tx σ i₀ (pos (i₀ + 1)) = some (pos i₀) := by
+      unfold ringCTForkIndex
+      dsimp only
+      rw [ite_eq_left ⟨hsalt, hall', hw'⟩, hpos i₀, hpos (i₀ + 1)]
+      exact ite_eq_left ⟨rfl, fun i => ⟨pos i, hpos i, himax i (Finset.mem_univ i)⟩⟩
+    have hval : sliceValid g h t extractTx sideCond a hp idx o tbl cnt = true := by
+      have hpos_le : pos i₀ ≤ t := by
+        have := hlt i₀
+        omega
+      simp [sliceValid, hs, tx, σ, idx, hfi, OracleComp.validIndex, hpos_le, hlt i₀]
+    exact (by simp [hwin] : (PMF.pure (sliceAll g h e extractTx sideCond a H0 hp o tbl hc)) true ≤
+      1).trans ((by simp [hval] : (PMF.pure (sliceValid g h t extractTx sideCond a hp idx o tbl
+        cnt)) true = 1).symm.le.trans (Finset.single_le_sum
+          (f := fun j => (PMF.pure (sliceValid g h t extractTx sideCond a hp j o tbl cnt)) true)
+          (fun _ _ => zero_le) (Finset.mem_univ idx)))
+  · simp [hwin]
+
+private theorem slice_succ_split_le [Fact q.Prime] [DecidableEq Salt]
+    [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M] [NeZero n]
+    {t : ℕ} {β : Type} (g h : G) (e : G ≃ ZMod q)
+    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n) (sideCond : β → Bool)
+    (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (prog : OracleComp (fun _ : RingCTDomain Salt G M q n k => G) β)
+    (hprog : prog.IsQueryBounded (t + 1)) :
+    let memo := (OracleComp.interpret OracleComp.countingUniform
+      (ringCTMemoRun e a H0 hp prog)).run 0
+    (memo.bind fun ((o, tbl), _) =>
+      (RandomOracle.complete (fun _ => PMF.uniformOfFintype (ZMod q))
+        (RandomOracle.ofList tbl)).bind fun hc =>
+        PMF.pure (sliceWin g h e extractTx sideCond a H0 hp hc o)) true ≤
+      (memo.bind fun ((o, tbl), _) =>
+        (RandomOracle.complete (fun _ => PMF.uniformOfFintype (ZMod q))
+          (RandomOracle.ofList tbl)).bind fun hc =>
+          PMF.pure (sliceUnq g h e extractTx sideCond a H0 hp o tbl hc)) true +
+      ∑ idx : Fin n × Fin (t + 1),
+        (memo.bind fun ((o, tbl), cnt) =>
+          PMF.pure (sliceValid g h t extractTx sideCond a hp idx o tbl cnt)) true := by
+  intro memo
+  have hall_le : (memo.bind fun ((o, tbl), _) =>
+      (RandomOracle.complete (fun _ => PMF.uniformOfFintype (ZMod q))
+        (RandomOracle.ofList tbl)).bind fun hc =>
+        PMF.pure (sliceAll g h e extractTx sideCond a H0 hp o tbl hc)) true ≤
+      ∑ idx : Fin n × Fin (t + 1),
+        (memo.bind fun ((o, tbl), cnt) =>
+          PMF.pure (sliceValid g h t extractTx sideCond a hp idx o tbl cnt)) true := by
+    simp only [PMF.bind_apply]
+    rw [show (∑ idx : Fin n × Fin (t + 1), _) = ∑' idx : Fin n × Fin (t + 1), _ from
+      (tsum_fintype _).symm, tsum_comm]
+    simp_rw [← ENNReal.tsum_mul_left]
+    refine tsum_le_tsum fun p => ?_
+    by_cases hp_mem : p ∈ memo.support
+    · rcases p with ⟨⟨o, tbl⟩, cnt⟩
+      obtain ⟨hnd, hlen, hcnt⟩ := memo_support_props e a H0 hp prog hprog hp_mem
+      rw [ENNReal.tsum_mul_left, ENNReal.tsum_mul_left]
+      refine mul_le_mul_of_nonneg_left ?_ zero_le
+      simpa only [PMF.bind_apply, tsum_fintype] using
+        slice_succ_all_point g h e extractTx sideCond a H0 hp o tbl cnt hnd hlen hcnt
+    · have h0 : memo p = 0 := not_not.mp fun hnz => hp_mem ((PMF.mem_support_iff _ _).mpr hnz)
+      simp [h0]
+  refine le_trans ?_ (add_le_add le_rfl hall_le)
+  simp only [PMF.bind_apply, ← tsum_add, ← mul_add]
+  refine tsum_le_tsum fun ((o, tbl), cnt) => mul_le_mul_of_nonneg_left ?_ zero_le
+  refine tsum_le_tsum fun hc => mul_le_mul_of_nonneg_left ?_ zero_le
+  by_cases hA : sliceWin g h e extractTx sideCond a H0 hp hc o = true
+  · by_cases hE : ∃ i : Fin n, ringCTStepCtx g h hp hc (extractTx o).1 (extractTx o).2 i ∉
+        tbl.map Prod.fst
+    · have h1 : sliceUnq g h e extractTx sideCond a H0 hp o tbl hc = true :=
+        decide_eq_true ⟨hA, hE⟩
+      simp [hA, h1]
+    · have hAll : ∀ i : Fin n, ringCTStepCtx g h hp hc (extractTx o).1 (extractTx o).2 i ∈
+          tbl.map Prod.fst := fun i => by
+        by_contra hi
+        exact hE ⟨i, hi⟩
+      simp [sliceAll, hA, hAll]
+  · simp [sliceUnq, sliceAll, hA]
 
 private theorem slice_succ_fork_sum_le [Fact q.Prime] [DecidableEq Salt]
     [DecidableEq G] [DecidableEq M] [NeZero n] {t : ℕ} {β : Type}
     (g h : G) (e : G ≃ ZMod q)
-    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n)
-    (sideCond : β → Bool) (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n) (sideCond : β → Bool)
+    (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
     (prog : OracleComp (fun _ : RingCTDomain Salt G M q n k => G) β)
     (hprog : prog.IsQueryBounded (t + 1)) :
     let memo := (OracleComp.interpret OracleComp.countingUniform
       (ringCTMemoRun e a H0 hp prog)).run 0
     ∑ idx : Fin n × Fin (t + 1),
-      ((memo.bind fun p => PMF.pure (OracleComp.validIndex (t + 1) p.2
-        (if sideCond p.1.1 then
-          ringCTForkIndex g h a hp p.1.2 (extractTx p.1.1).1 (extractTx p.1.1).2 idx.1 idx.2.val
-         else none)).isSome) true).toReal ≤
+      ((memo.bind fun ((o, tbl), cnt) =>
+        PMF.pure (sliceValid g h t extractTx sideCond a hp idx o tbl cnt)) true).toReal ≤
       ((n * (t + 1) : ℕ) : ℝ) * (((t + 1 : ℕ) : ℝ) / (q : ℝ) +
         √(((t + 1 : ℕ) : ℝ) *
           (((PMF.uniformOfFintype (Fin n × Fin (t + 1))).bind fun ⟨i₀, k₀⟩ =>
@@ -398,31 +420,25 @@ private theorem slice_succ_fork_sum_le [Fact q.Prime] [DecidableEq Salt]
                 (fun _ => ringCTForkProg g h e extractTx sideCond i₀ k₀.val a H0 hp prog)
                 ())).map Option.isSome)) true).toReal)) := by
   intro memo
-  let frk : Fin n × Fin (t + 1) → ℝ := fun idx =>
-    (((Probability.Forking.fork (PMF.pure ())
-      (fun _ => OracleComp.forkingAlgorithm (0 : ZMod q) (t + 1)
-        (fun _ => ringCTForkProg g h e extractTx sideCond idx.1 idx.2.val a H0 hp prog)
-        ())).map Option.isSome) true).toReal
+  let frk := sliceForkProb (t := t) g h e extractTx sideCond a H0 hp prog
   have hpt (idx : Fin n × Fin (t + 1)) :=
     OracleComp.toReal_le_add_sqrt_fork_of_le (PMF.pure ())
       (fun _ => ringCTForkProg g h e extractTx sideCond idx.1 idx.2.val a H0 hp prog)
       (0 : ZMod q) (fun _ => isQueryBounded_ringCTForkProg g h e extractTx sideCond
         idx.1 idx.2.val a H0 hp hprog)
-      (p := (memo.bind fun p => PMF.pure (OracleComp.validIndex (t + 1) p.2
-        (if sideCond p.1.1 then
-          ringCTForkIndex g h a hp p.1.2 (extractTx p.1.1).1 (extractTx p.1.1).2 idx.1 idx.2.val
-         else none)).isSome) true)
+      (p := (memo.bind fun ((o, tbl), cnt) =>
+        PMF.pure (sliceValid g h t extractTx sideCond a hp idx o tbl cnt)) true)
       (ε := 0) (by simp)
       (by
         have hrun_eq : (OracleComp.interpret OracleComp.countingUniform
             (ringCTForkProg g h e extractTx sideCond idx.1 idx.2.val a H0 hp prog)).run 0 =
-            memo.map fun p =>
-              ((if sideCond p.1.1 then
-                  ringCTForkIndex g h a hp p.1.2 (extractTx p.1.1).1 (extractTx p.1.1).2
-                    idx.1 idx.2.val
-                else none, p.1), p.2) := by
+            memo.map fun ((o, tbl), cnt) =>
+              ((if sideCond o then
+                  ringCTForkIndex g h a hp tbl (extractTx o).1 (extractTx o).2 idx.1 idx.2.val
+                else none, o, tbl), cnt) := by
           simp [memo, ringCTForkProg, ringCTMemoRun]
-        simp [hrun_eq, PMF.bind_map, OracleComp.forkNamedPosition, OracleComp.runWithAnswersOutput])
+        simp [hrun_eq, PMF.bind_map, sliceValid, OracleComp.forkNamedPosition,
+          OracleComp.runWithAnswersOutput])
       le_rfl (PMF.apply_ne_top _ _)
   have hcard : Fintype.card (Fin n × Fin (t + 1)) = n * (t + 1) := by simp
   have havg : (((PMF.uniformOfFintype (Fin n × Fin (t + 1))).bind fun ⟨i₀, k₀⟩ =>
@@ -433,133 +449,25 @@ private theorem slice_succ_fork_sum_le [Fact q.Prime] [DecidableEq Salt]
       ((Fintype.card (Fin n × Fin (t + 1)) : ℝ)⁻¹ * ∑ idx, frk idx) := by
     rw [PMF.bind_apply_toReal, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
       div_eq_inv_mul]
+    exact congrArg _ (Finset.sum_congr rfl fun ⟨_, _⟩ _ => rfl)
   have hcs := sum_sqrt_avg_le (t + 1) frk (fun _ => ENNReal.toReal_nonneg)
   calc ∑ idx : Fin n × Fin (t + 1), _
       ≤ ∑ idx, (((t + 1 : ℕ) : ℝ) / (q : ℝ) + √(((t + 1 : ℕ) : ℝ) * frk idx)) :=
-        Finset.sum_le_sum fun idx _ => by simpa [frk, ZMod.card] using hpt idx
+        Finset.sum_le_sum fun idx _ => by simpa [frk, sliceForkProb, ZMod.card] using hpt idx
     _ = ((n * (t + 1) : ℕ) : ℝ) * (((t + 1 : ℕ) : ℝ) / (q : ℝ)) +
           ∑ idx, √(((t + 1 : ℕ) : ℝ) * frk idx) := by
         rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, hcard, nsmul_eq_mul]
-    _ ≤ ((n * (t + 1) : ℕ) : ℝ) * (((t + 1 : ℕ) : ℝ) / (q : ℝ)) +
-          ((n * (t + 1) : ℕ) : ℝ) * √(((t + 1 : ℕ) : ℝ) *
-            (((PMF.uniformOfFintype (Fin n × Fin (t + 1))).bind fun ⟨i₀, k₀⟩ =>
-              ((Probability.Forking.fork (PMF.pure ())
-                (fun _ => OracleComp.forkingAlgorithm (0 : ZMod q) (t + 1)
-                  (fun _ => ringCTForkProg g h e extractTx sideCond i₀ k₀.val a H0 hp prog)
-                  ())).map Option.isSome)) true).toReal) := by
+    _ ≤ _ := by
         rw [hcard] at hcs havg
-        refine add_le_add le_rfl (hcs.trans_eq ?_)
-        rw [← havg]
-    _ = _ := by ring
-
-private theorem slice_succ_split_le [Fact q.Prime] [DecidableEq Salt]
-    [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M] [NeZero n]
-    {t : ℕ} {β : Type} (g h : G) (e : G ≃ ZMod q)
-    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n)
-    (sideCond : β → Bool) (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
-    (prog : OracleComp (fun _ : RingCTDomain Salt G M q n k => G) β)
-    (hprog : prog.IsQueryBounded (t + 1)) :
-    let memo := (OracleComp.interpret OracleComp.countingUniform
-      (ringCTMemoRun e a H0 hp prog)).run 0
-    (memo.bind fun p =>
-      (RandomOracle.complete (fun _ => PMF.uniformOfFintype (ZMod q))
-        (RandomOracle.ofList p.1.2)).bind fun hc =>
-        PMF.pure (decide (sideCond p.1.1 = true ∧
-          mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-            (hashToChal e (combineSlice e a H0 hp hc)) a
-            (extractTx p.1.1).1 (extractTx p.1.1).2 = true))) true ≤
-      (memo.bind fun p =>
-        (RandomOracle.complete (fun _ => PMF.uniformOfFintype (ZMod q))
-          (RandomOracle.ofList p.1.2)).bind fun hc =>
-          PMF.pure (decide (sideCond p.1.1 = true ∧
-            mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-              (hashToChal e (combineSlice e a H0 hp hc)) a
-              (extractTx p.1.1).1 (extractTx p.1.1).2 = true ∧
-            ∃ i : Fin n, ringCTStepCtx g h hp hc (extractTx p.1.1).1 (extractTx p.1.1).2 i ∉
-              p.1.2.map Prod.fst))) true +
-      ∑ idx : Fin n × Fin (t + 1),
-        ((memo.bind fun p => PMF.pure (OracleComp.validIndex (t + 1) p.2
-          (if sideCond p.1.1 then
-            ringCTForkIndex g h a hp p.1.2 (extractTx p.1.1).1 (extractTx p.1.1).2 idx.1 idx.2.val
-           else none)).isSome) true) := by
-  intro memo
-  have hall_le : (memo.bind fun p =>
-      (RandomOracle.complete (fun _ => PMF.uniformOfFintype (ZMod q))
-        (RandomOracle.ofList p.1.2)).bind fun hc =>
-        PMF.pure (decide (sideCond p.1.1 = true ∧
-          mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-            (hashToChal e (combineSlice e a H0 hp hc)) a
-            (extractTx p.1.1).1 (extractTx p.1.1).2 = true ∧
-          ∀ i : Fin n, ringCTStepCtx g h hp hc (extractTx p.1.1).1 (extractTx p.1.1).2 i ∈
-            p.1.2.map Prod.fst))) true ≤
-      ∑ idx : Fin n × Fin (t + 1),
-        ((memo.bind fun p => PMF.pure (OracleComp.validIndex (t + 1) p.2
-          (if sideCond p.1.1 then
-            ringCTForkIndex g h a hp p.1.2 (extractTx p.1.1).1 (extractTx p.1.1).2 idx.1 idx.2.val
-           else none)).isSome) true) := by
-    simp only [PMF.bind_apply]
-    rw [show (∑ idx : Fin n × Fin (t + 1), _) = ∑' idx : Fin n × Fin (t + 1), _ from
-      (tsum_fintype _).symm, tsum_comm]
-    simp_rw [← ENNReal.tsum_mul_left]
-    refine tsum_le_tsum fun p => ?_
-    by_cases hp_mem : p ∈ memo.support
-    · rw [ENNReal.tsum_mul_left, ENNReal.tsum_mul_left]
-      refine mul_le_mul_of_nonneg_left ?_ zero_le
-      rw [tsum_fintype]
-      dsimp only [memo] at hp_mem
-      rw [OracleComp.run_interpret_countingUniform_eq (0 : ZMod q) _
-        (isQueryBounded_ringCTMemoRun e a H0 hp hprog)] at hp_mem
-      obtain ⟨ans, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp hp_mem
-      have ⟨hnd, _, _, hlen⟩ := ringCTMemo_table_props e a H0 hp prog [] (List.ofFn ans) (by simp)
-      have hqle := (isQueryBounded_ringCTMemoRun e a H0 hp hprog).length_runWithAnswers_le
-        (0 : ZMod q) (List.ofFn ans)
-      set r := OracleComp.runWithAnswers (0 : ZMod q)
-        ((OracleComp.interpret (ringCTMemoHandler e a H0 hp) prog).run []) (List.ofFn ans)
-      have hsp := slice_succ_all_point g h e extractTx sideCond a H0 hp (r.1, r.2.length) hnd
-        (by simpa only [List.length_nil, zero_add] using hlen) hqle
-      rw [PMF.bind_apply, tsum_fintype] at hsp
-      rw [tsum_fintype]
-      dsimp only [ringCTMemoRun]
-      convert hsp using 1
-      · refine Finset.sum_congr rfl fun b _ => ?_
-        simp only [r]
-        congr 3
-      · refine Finset.sum_congr rfl fun x _ => ?_
-        simp only [r, zero_add]
-        congr 3
-    · have h0 : memo p = 0 := not_not.mp fun hnz => hp_mem ((PMF.mem_support_iff _ _).mpr hnz)
-      simp [h0]
-  refine (le_trans ?_ (add_le_add le_rfl hall_le))
-  simp only [PMF.bind_apply, ← tsum_add, ← mul_add]
-  refine tsum_le_tsum fun p => mul_le_mul_of_nonneg_left ?_ zero_le
-  simp only
-  refine tsum_le_tsum fun hc => mul_le_mul_of_nonneg_left ?_ zero_le
-  by_cases hA : sideCond p.1.1 = true ∧
-      mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-        (hashToChal e (combineSlice e a H0 hp hc)) a
-        (extractTx p.1.1).1 (extractTx p.1.1).2 = true
-  · by_cases hE : ∃ i : Fin n, ringCTStepCtx g h hp hc (extractTx p.1.1).1 (extractTx p.1.1).2 i ∉
-        p.1.2.map Prod.fst
-    · simp only [PMF.pure_apply, hA, hE, true_and, and_self, decide_true, ite_true]
-      exact le_self_add
-    · have hAll : ∀ i : Fin n, ringCTStepCtx g h hp hc (extractTx p.1.1).1 (extractTx p.1.1).2 i ∈
-          p.1.2.map Prod.fst := fun i => by by_contra hi; exact hE ⟨i, hi⟩
-      simp only [PMF.pure_apply, hA, hAll, true_and, and_self, decide_true, ite_true]
-      simp
-  · simp only [PMF.pure_apply, show ¬ (sideCond p.1.1 = true ∧
-      mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-        (hashToChal e (combineSlice e a H0 hp hc)) a
-        (extractTx p.1.1).1 (extractTx p.1.1).2 = true) from hA,
-      decide_false, Bool.true_eq_false, ite_false]
-    simp
+        rw [havg, mul_add ((n * (t + 1) : ℕ) : ℝ)]
+        exact add_le_add le_rfl hcs
 
 /-- Fixed-slice `T = t + 1` forking bound for salted RingCT verification. -/
 public theorem bfrom_ringCT_slice_succ [Fact q.Prime]
     [DecidableEq Salt] [Fintype G] [DecidableEq G]
     [Fintype M] [DecidableEq M] [NeZero n] {t : ℕ} {β : Type}
     (g h : G) (e : G ≃ ZMod q)
-    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n)
-    (sideCond : β → Bool)
+    (extractTx : β → RingCTTx G M q n k × RingCTSig Salt G q n) (sideCond : β → Bool)
     (hpk : ∀ o, sideCond o = true → ∀ i, ((extractTx o).1.ring i).pk ≠ 0)
     (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
     (prog : OracleComp (fun _ : RingCTDomain Salt G M q n k => G) β)
@@ -589,37 +497,27 @@ public theorem bfrom_ringCT_slice_succ [Fact q.Prime]
     at hlaw
   have hlhs : ((PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q)).bind fun hc =>
       (OracleComp.interpret (fun d => PMF.pure (combineSlice e a H0 hp hc d)) prog).map fun o =>
-        decide (sideCond o = true ∧
-          mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-            (hashToChal e (combineSlice e a H0 hp hc)) a (extractTx o).1 (extractTx o).2 = true))
-      true =
-      (memo.bind fun p =>
+        sliceWin g h e extractTx sideCond a H0 hp hc o) true =
+      (memo.bind fun ((o, tbl), _) =>
         (RandomOracle.complete (fun _ => PMF.uniformOfFintype (ZMod q))
-          (RandomOracle.ofList p.1.2)).bind fun hc =>
-          PMF.pure (decide (sideCond p.1.1 = true ∧
-            mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-              (hashToChal e (combineSlice e a H0 hp hc)) a
-              (extractTx p.1.1).1 (extractTx p.1.1).2 = true))) true := by
+          (RandomOracle.ofList tbl)).bind fun hc =>
+          PMF.pure (sliceWin g h e extractTx sideCond a H0 hp hc o)) true := by
     have hm := congrArg (fun μ => (μ.map fun (o, hc) =>
-        decide (sideCond o = true ∧
-          mlsagVerify g h (hashToPoint (combineSlice e a H0 hp hc))
-            (hashToChal e (combineSlice e a H0 hp hc)) a
-            (extractTx o).1 (extractTx o).2 = true)) true) hlaw.symm
+        sliceWin g h e extractTx sideCond a H0 hp hc o) true) hlaw.symm
     simpa [PMF.map_bind, PMF.map_comp, Function.comp_def, memo, ringCTMemoRun] using hm
-  have hunq := slice_succ_unq_le g h e extractTx sideCond hpk a H0 hp prog hprog
-  have hsplit := slice_succ_split_le g h e extractTx sideCond a H0 hp prog hprog
-  have hfork_sum := slice_succ_fork_sum_le g h e extractTx sideCond a H0 hp prog hprog
-  rw [hlhs]
   have hreal := ENNReal.toReal_mono
     (ENNReal.add_ne_top.mpr ⟨ENNReal.ofReal_ne_top,
       ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _⟩)
-    (hsplit.trans (add_le_add hunq le_rfl))
+    ((slice_succ_split_le g h e extractTx sideCond a H0 hp prog hprog).trans
+      (add_le_add (slice_succ_unq_le g h e extractTx sideCond hpk a H0 hp prog hprog) le_rfl))
   rw [ENNReal.toReal_add ENNReal.ofReal_ne_top
       (ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _),
     ENNReal.toReal_ofReal (by positivity),
     ENNReal.toReal_sum (fun _ _ => PMF.apply_ne_top _ _)] at hreal
-  exact hreal.trans (add_le_add le_rfl hfork_sum)
+  exact (congrArg ENNReal.toReal hlhs).le.trans
+    (hreal.trans (add_le_add le_rfl (slice_succ_fork_sum_le g h e extractTx sideCond a H0 hp prog
+      hprog)))
 
 end ForkSlice
 
-end Cslib.Crypto.AIROM.SaltedRingCT
+end Cslib.Crypto.AIROM.SaltedRingCT.Internal
