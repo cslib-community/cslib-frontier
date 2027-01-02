@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.Kernel.RandomMatrix.Basic
 public import CslibFrontier.Probability.RandomMatrix.StieltjesConcentration
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
-import Mathlib.MeasureTheory.Integral.Bochner.SumMeasure
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
