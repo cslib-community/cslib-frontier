@@ -1,0 +1,657 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.Reduction
+public import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPi
+import CslibFrontier.Tactic.Negligible
+import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum.Prime
+import Mathlib.Tactic.Positivity
+
+/-!
+# Concrete and Asymptotic `AI-ROM` Bounds for Salted BDOP04 PEKS
+
+Lifts the concrete `(P, T)`-`BF-ROM` BDOP04 PEKS reductions of
+`CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.Reduction` to `(S, T)`-`AI-ROM` adversaries via
+`Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_exp_of_le`:
+
+* Unconditional `T = 0` `AI-ROM` bounds (`airom_saltedPEKSRealIdeal_zero_queries_le`,
+  `airom_saltedPEKSLR_zero_queries_le`) requiring no bijectivity assumption on `k |-> k * g`.
+* Concrete `(S, T)`-`AI-ROM` `IND$-CKA` and left-vs-right `IND-CKA` reduction steps
+  (`airom_saltedPEKSRealIdeal_le_of_bdh_le`, `airom_saltedPEKSLR_le_of_bdh_le`) for every
+  `1 <= P` and `0 < slack`.
+* Junk-free `S = 0` pure-ROM corollaries (`airom_saltedPEKSRealIdeal_zero_advice_le_of_bdh_le`,
+  `airom_saltedPEKSLR_zero_advice_le_of_bdh_le`) with zero presampling or slack overhead.
+* Asymptotic `Filter.Eventually` `Negligible` lifts via `AIROM.negligible_of_airom_poly`
+  (`negligible_airom_saltedPEKSRealIdeal_of_bdh_le`, `negligible_airom_saltedPEKSLR_of_bdh_le`)
+  along the polynomial-factor budget family
+  `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * (T n + 1))`, requiring
+  `PolynomiallyBounded q`, `PolynomiallyBounded T`, `Negligible (fun n => S n / |Salt n|)`, and
+  negligible BDH bounds along `P_d`.
+* Closed `T = 1` concrete, pure-ROM, asymptotic `Negligible`, and positive-success game witnesses
+  covering `saltedPEKSBDHGame` and `saltedPEKSHitGame`.
+
+**Scope disclosure (tracking issue #25914):** The `AI-ROM` and `Negligible` theorems below are
+intermediate reduction steps rather than standalone computational security theorems. Their `hBdh`
+hypotheses directly bound the proof-built target game `saltedPEKSBDHGame` for computationally
+unbounded `AIROMAdversary` without an adversary efficiency class or reduction efficiency
+certificate.
+-/
+
+namespace Cslib.Crypto.AIROM.SaltedPEKS
+
+open Cslib.Probability Cslib.ProbOracleComp
+open scoped NNReal
+
+/-! ### Concrete `(S, T)`-`AI-ROM` and Pure-ROM (`S = 0`) Reduction Steps -/
+
+section ConcreteAIROM
+
+variable {F G₁ Gₜ Salt W Tag State : Type}
+  [Field F] [Fintype F] [DecidableEq F]
+  [AddCommGroup G₁] [Module F G₁] [Fintype G₁]
+  [AddCommGroup Gₜ] [Module F Gₜ] [Fintype Gₜ] [DecidableEq Gₜ]
+  [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+  [Fintype W] [DecidableEq W]
+  [Fintype Tag] [Nonempty Tag]
+
+/-- **Unconditional Zero-RO-Query (`T = 0`) `AI-ROM` `IND$-CKA` Bound.** Requires no bijectivity
+assumption on `k |-> k * g`. -/
+public theorem airom_saltedPEKSRealIdeal_zero_queries_le {S q P : ℕ}
+    (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) (g : G₁)
+    (A : SaltedPEKSAdversary Salt G₁ Gₜ W Tag W State S)
+    (hA : A.IsQueryBounded 0) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
+    (Game.advantage (saltedPEKSRealGame pair g q A)
+      (saltedPEKSIdealGame (F := F) (Gₜ := Gₜ) g q A) : ℝ) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) +
+        2 * (1 - Real.exp
+          (-(Real.log 2 * ((S : ℝ) + slack) * ((q + 2 : ℕ) : ℝ) / (P : ℝ)))) +
+        (2 : ℝ) ^ (-slack) := by
+  simpa only [saltedPEKSRealGame, saltedPEKSIdealGame, zero_add, mul_one] using
+    airom_to_bfrom_distinguish_exp_of_le (saltedPEKSRealExp pair g q)
+      (saltedPEKSIdealExp (F := F) (Gₜ := Gₜ) g q)
+      (fun _ hB => isQueryBounded_saltedPEKSRealExp pair g hB)
+      (fun _ hB => isQueryBounded_saltedPEKSIdealExp (F := F) (Gₜ := Gₜ) g hB)
+      A hA hP hslack fun O σ =>
+        bfrom_saltedPEKSRealIdeal_zero_queries_le O pair g (hA.online_bounded σ)
+
+/-- **Unconditional Zero-RO-Query (`T = 0`) `AI-ROM` Left-vs-Right `IND-CKA` Bound.** Charges
+`P / |Salt|` once and requires no bijectivity assumption on `k |-> k * g`. -/
+public theorem airom_saltedPEKSLR_zero_queries_le {S q P : ℕ}
+    (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) (g : G₁)
+    (A : SaltedPEKSAdversary Salt G₁ Gₜ W Tag (W × W) State S)
+    (hA : A.IsQueryBounded 0) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
+    (Game.advantage (saltedPEKSLRGame pair g false q A)
+      (saltedPEKSLRGame pair g true q A) : ℝ) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) +
+        2 * (1 - Real.exp
+          (-(Real.log 2 * ((S : ℝ) + slack) * ((q + 2 : ℕ) : ℝ) / (P : ℝ)))) +
+        (2 : ℝ) ^ (-slack) := by
+  simpa only [saltedPEKSLRGame, zero_add, mul_one] using
+    airom_to_bfrom_distinguish_exp_of_le (saltedPEKSLRExp pair g false q)
+      (saltedPEKSLRExp pair g true q)
+      (fun _ hB => isQueryBounded_saltedPEKSLRExp pair g false hB)
+      (fun _ hB => isQueryBounded_saltedPEKSLRExp pair g true hB)
+      A hA hP hslack fun O σ =>
+        bfrom_saltedPEKSLR_zero_queries_le O pair g (hA.online_bounded σ)
+
+/-- **Concrete `(S, T)`-`AI-ROM` Salted BDOP04 PEKS `IND$-CKA` Reduction Step.**
+Valid for all `1 <= P` and `0 < slack`.
+
+**Scope disclosure (tracking issue #25914):** Intermediate reduction step, not a standalone
+computational security theorem; `hBdh` directly bounds `saltedPEKSBDHGame` for computationally
+unbounded `AIROMAdversary` without an efficiency class or reduction efficiency certificate. -/
+public theorem airom_saltedPEKSRealIdeal_le_of_bdh_le {S q T P : ℕ}
+    (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) {g : G₁} (hg : Function.Bijective fun k : F => k • g)
+    (A : SaltedPEKSAdversary Salt G₁ Gₜ W Tag W State S)
+    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
+    (hBdh : ∀ (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P)
+      (σ : BitString S),
+      (Game.succProbability
+        (saltedPEKSBDHGame pair g (fun wStar w => decide (w = wStar)) q T O (A.online σ)) : ℝ) ≤
+        ε) :
+    (Game.advantage (saltedPEKSRealGame pair g q A)
+      (saltedPEKSIdealGame (F := F) (Gₜ := Gₜ) g q A) : ℝ) ≤
+      ((P : ℝ) / (Fintype.card Salt : ℝ) +
+          ((((q + 2) * T + 1) * ((q + 2) * T) : ℕ) : ℝ) * ε) +
+        2 * (1 - Real.exp
+          (-(Real.log 2 * ((S : ℝ) + slack) * (((q + 2) * (T + 1) : ℕ) : ℝ) / (P : ℝ)))) +
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_distinguish_exp_of_le (saltedPEKSRealExp pair g q)
+    (saltedPEKSIdealExp (F := F) (Gₜ := Gₜ) g q)
+    (fun _ hB => isQueryBounded_saltedPEKSRealExp pair g hB)
+    (fun _ hB => isQueryBounded_saltedPEKSIdealExp (F := F) (Gₜ := Gₜ) g hB)
+    A hA hP hslack fun O σ => by
+      have h1 := bfrom_saltedPEKSRealIdeal_le (q := q) O pair hg (A.online σ) (hA.online_bounded σ)
+      have h2 := mul_le_mul_of_nonneg_left (hBdh O σ)
+        (Nat.cast_nonneg (((q + 2) * T + 1) * ((q + 2) * T)))
+      linarith
+
+/-- **Concrete `(S, T)`-`AI-ROM` Salted BDOP04 PEKS Left-vs-Right `IND-CKA` Reduction Step.**
+Charges `P / |Salt|` once across left and right experiments for every `1 <= P` and `0 < slack`.
+
+**Scope disclosure (tracking issue #25914):** Intermediate reduction step, not a standalone
+computational security theorem; `hBdh` directly bounds `saltedPEKSBDHGame` for computationally
+unbounded `AIROMAdversary` without an efficiency class or reduction efficiency certificate. -/
+public theorem airom_saltedPEKSLR_le_of_bdh_le {S q T P : ℕ}
+    (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) {g : G₁} (hg : Function.Bijective fun k : F => k • g)
+    (A : SaltedPEKSAdversary Salt G₁ Gₜ W Tag (W × W) State S)
+    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
+    (hBdh : ∀ (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P)
+      (σ : BitString S),
+      (Game.succProbability (saltedPEKSBDHGame pair g
+        (fun p w => decide (w = p.1 ∨ w = p.2)) q T O (A.online σ)) : ℝ) ≤ ε) :
+    (Game.advantage (saltedPEKSLRGame pair g false q A)
+      (saltedPEKSLRGame pair g true q A) : ℝ) ≤
+      ((P : ℝ) / (Fintype.card Salt : ℝ) +
+          2 * ((((q + 2) * T + 1) * ((q + 2) * T) : ℕ) : ℝ) * ε) +
+        2 * (1 - Real.exp
+          (-(Real.log 2 * ((S : ℝ) + slack) * (((q + 2) * (T + 1) : ℕ) : ℝ) / (P : ℝ)))) +
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_distinguish_exp_of_le (saltedPEKSLRExp pair g false q)
+    (saltedPEKSLRExp pair g true q)
+    (fun _ hB => isQueryBounded_saltedPEKSLRExp pair g false hB)
+    (fun _ hB => isQueryBounded_saltedPEKSLRExp pair g true hB)
+    A hA hP hslack fun O σ => by
+      have h1 := bfrom_saltedPEKSLR_le (q := q) O pair hg (A.online σ) (hA.online_bounded σ)
+      have h2 := mul_le_mul_of_nonneg_left (hBdh O σ)
+        (by positivity : (0 : ℝ) ≤ 2 * ((((q + 2) * T + 1) * ((q + 2) * T) : ℕ) : ℝ))
+      linarith
+
+omit [AddCommGroup Gₜ] [Nonempty Salt] in
+private theorem airom_zero_advice_le_of_bfrom {Req : Type}
+    (exp₁ exp₂ : SaltedPEKSOnline Salt G₁ Gₜ W Tag Req State →
+      ProbOracleComp (fun _ : SaltedPEKSDomain Salt W Gₜ => SaltedPEKSOut G₁ Tag) Bool)
+    (A : SaltedPEKSAdversary Salt G₁ Gₜ W Tag Req State 0) {rhs : ℝ}
+    (hstep : ∀ (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) 0)
+      (σ : BitString 0),
+      (Game.advantage (bfromGame O exp₁ (A.online σ)) (bfromGame O exp₂ (A.online σ)) : ℝ) ≤
+        ((0 : ℕ) : ℝ) / (Fintype.card Salt : ℝ) + rhs) :
+    (Game.advantage (airomGame exp₁ A) (airomGame exp₂ A) : ℝ) ≤ rhs := by
+  let v₀ : SaltedPEKSDomain Salt W Gₜ → SaltedPEKSOut G₁ Tag :=
+    fun _ => (0, Classical.arbitrary Tag)
+  let O₀ : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) 0 :=
+    ⟨∅, Nat.zero_le 0, v₀⟩
+  let σ₀ : BitString 0 := fun _ => false
+  rw [airomGame_zero_advice_eq_bfromGame (P := 0) exp₁ A v₀ σ₀,
+    airomGame_zero_advice_eq_bfromGame (P := 0) exp₂ A v₀ σ₀]
+  simpa using hstep O₀ σ₀
+
+/-- **Junk-Free Pure-ROM (`S = 0`) `IND$-CKA` Reduction Step.** Zero presampling or slack terms.
+
+**Scope disclosure (tracking issue #25914):** Intermediate reduction step without an adversary
+efficiency class or reduction efficiency certificate. -/
+public theorem airom_saltedPEKSRealIdeal_zero_advice_le_of_bdh_le {q T : ℕ}
+    (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) {g : G₁} (hg : Function.Bijective fun k : F => k • g)
+    (A : SaltedPEKSAdversary Salt G₁ Gₜ W Tag W State 0)
+    (hA : A.IsQueryBounded T) {ε : ℝ}
+    (hBdh : ∀ (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) 0)
+      (σ : BitString 0),
+      (Game.succProbability
+        (saltedPEKSBDHGame pair g (fun wStar w => decide (w = wStar)) q T O (A.online σ)) : ℝ) ≤
+        ε) :
+    (Game.advantage (saltedPEKSRealGame pair g q A)
+      (saltedPEKSIdealGame (F := F) (Gₜ := Gₜ) g q A) : ℝ) ≤
+      ((((q + 2) * T + 1) * ((q + 2) * T) : ℕ) : ℝ) * ε :=
+  airom_zero_advice_le_of_bfrom _ _ A fun O₀ σ₀ =>
+    (bfrom_saltedPEKSRealIdeal_le (q := q) O₀ pair hg (A.online σ₀) (hA.online_bounded σ₀)).trans
+      (add_le_add le_rfl (mul_le_mul_of_nonneg_left (hBdh O₀ σ₀) (Nat.cast_nonneg _)))
+
+/-- **Junk-Free Pure-ROM (`S = 0`) Left-vs-Right `IND-CKA` Reduction Step.** Zero presampling or
+slack terms.
+
+**Scope disclosure (tracking issue #25914):** Intermediate reduction step without an adversary
+efficiency class or reduction efficiency certificate. -/
+public theorem airom_saltedPEKSLR_zero_advice_le_of_bdh_le {q T : ℕ}
+    (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) {g : G₁} (hg : Function.Bijective fun k : F => k • g)
+    (A : SaltedPEKSAdversary Salt G₁ Gₜ W Tag (W × W) State 0)
+    (hA : A.IsQueryBounded T) {ε : ℝ}
+    (hBdh : ∀ (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) 0)
+      (σ : BitString 0),
+      (Game.succProbability (saltedPEKSBDHGame pair g
+        (fun p w => decide (w = p.1 ∨ w = p.2)) q T O (A.online σ)) : ℝ) ≤ ε) :
+    (Game.advantage (saltedPEKSLRGame pair g false q A)
+      (saltedPEKSLRGame pair g true q A) : ℝ) ≤
+      2 * ((((q + 2) * T + 1) * ((q + 2) * T) : ℕ) : ℝ) * ε :=
+  airom_zero_advice_le_of_bfrom _ _ A fun O₀ σ₀ =>
+    (bfrom_saltedPEKSLR_le (q := q) O₀ pair hg (A.online σ₀) (hA.online_bounded σ₀)).trans
+      (add_le_add le_rfl (mul_le_mul_of_nonneg_left (hBdh O₀ σ₀) (by positivity)))
+
+end ConcreteAIROM
+
+/-! ### Asymptotic `Negligible` Lifts via Polynomial-Factor Budgets -/
+
+section Asymptotic
+
+private theorem saltedPEKSBDHGame_cast {F G₁ Gₜ Salt W Tag Req State : Type}
+    [Field F] [Fintype F] [DecidableEq F] [AddCommGroup G₁] [Module F G₁] [Fintype G₁]
+    [AddCommGroup Gₜ] [Module F Gₜ] [Fintype Gₜ] [DecidableEq Gₜ]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype W] [DecidableEq W]
+    [Fintype Tag] [Nonempty Tag] {P P' : ℕ} (hP : P ≤ P')
+    (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) (g : G₁) (forbid : Req → W → Bool) (q T : ℕ)
+    (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P)
+    (B : SaltedPEKSOnline Salt G₁ Gₜ W Tag Req State) :
+    saltedPEKSBDHGame pair g forbid q T O B =
+      saltedPEKSBDHGame pair g forbid q T ⟨O.fixed, O.card_le.trans hP, O.vals⟩ B := by
+  have hpmf : O.toPMF =
+      (⟨O.fixed, O.card_le.trans hP, O.vals⟩ : BitFixingOracle _ _ P').toPMF := by
+    rw [BitFixingOracle.toPMF_eq_pi, BitFixingOracle.toPMF_eq_pi]
+  unfold saltedPEKSBDHGame
+  simp only [hpmf]
+
+variable {F G₁ Gₜ Salt W Tag State : ℕ → Type} {S q T : ℕ → ℕ}
+  [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
+  [∀ n, AddCommGroup (G₁ n)] [∀ n, Module (F n) (G₁ n)] [∀ n, Fintype (G₁ n)]
+  [∀ n, AddCommGroup (Gₜ n)] [∀ n, Module (F n) (Gₜ n)]
+  [∀ n, Fintype (Gₜ n)] [∀ n, DecidableEq (Gₜ n)]
+  [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
+  [∀ n, Fintype (W n)] [∀ n, DecidableEq (W n)]
+  [∀ n, Fintype (Tag n)] [∀ n, Nonempty (Tag n)]
+
+private theorem negligible_airom_of_bdh_le {Req : ℕ → Type}
+    (pair : ∀ n, G₁ n →ₗ[F n] G₁ n →ₗ[F n] Gₜ n)
+    (g : ∀ n, G₁ n)
+    (forbid : ∀ n, Req n → W n → Bool)
+    (game₁ game₂ : ∀ n {s},
+      SaltedPEKSAdversary (Salt n) (G₁ n) (Gₜ n) (W n) (Tag n) (Req n) (State n) s → Game)
+    (c : ℝ≥0)
+    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
+    (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    {eps_bdh : ℕ → ℕ → ℝ≥0} (hEps : ∀ d, Negligible (eps_bdh d))
+    (A : ∀ n, SaltedPEKSAdversary (Salt n) (G₁ n) (Gₜ n) (W n) (Tag n) (Req n) (State n) (S n))
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
+    (hBdh : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      ∀ (O : BitFixingOracle (SaltedPEKSDomain (Salt n) (W n) (Gₜ n))
+          (SaltedPEKSOut (G₁ n) (Tag n))
+          ((n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * (T n + 1))))
+        (σ : BitString (S n)),
+        (Game.succProbability (saltedPEKSBDHGame (pair n) (g n)
+          (forbid n) (q n) (T n) O ((A n).online σ)) : ℝ) ≤ (eps_bdh d n : ℝ))
+    (hzero : ∀ (n s : ℕ) (As : SaltedPEKSAdversary (Salt n) (G₁ n) (Gₜ n) (W n) (Tag n)
+        (Req n) (State n) s),
+      s = 0 → As.IsQueryBounded (T n) →
+      ∀ (P : ℕ) (ε : ℝ),
+      (∀ (O : BitFixingOracle (SaltedPEKSDomain (Salt n) (W n) (Gₜ n))
+          (SaltedPEKSOut (G₁ n) (Tag n)) P) (σ : BitString s),
+        (Game.succProbability (saltedPEKSBDHGame (pair n) (g n)
+          (forbid n) (q n) (T n) O (As.online σ)) : ℝ) ≤ ε) →
+      (Game.advantage (game₁ n As) (game₂ n As) : ℝ) ≤
+        (c : ℝ) * ((((q n + 2) * T n + 1) * ((q n + 2) * T n) : ℕ) : ℝ) * ε)
+    (hpos : ∀ (n P : ℕ), 1 ≤ P → ∀ (slack ε : ℝ), 0 < slack →
+      (A n).IsQueryBounded (T n) →
+      (∀ (O : BitFixingOracle (SaltedPEKSDomain (Salt n) (W n) (Gₜ n))
+          (SaltedPEKSOut (G₁ n) (Tag n)) P) (σ : BitString (S n)),
+        (Game.succProbability (saltedPEKSBDHGame (pair n) (g n)
+          (forbid n) (q n) (T n) O ((A n).online σ)) : ℝ) ≤ ε) →
+      (Game.advantage (game₁ n (A n)) (game₂ n (A n)) : ℝ) ≤
+        ((P : ℝ) / (Fintype.card (Salt n) : ℝ) +
+          (c : ℝ) * ((((q n + 2) * T n + 1) * ((q n + 2) * T n) : ℕ) : ℝ) * ε) +
+        2 * (1 - Real.exp
+          (-(Real.log 2 * ((S n : ℝ) + slack) * (((q n + 2) * (T n + 1) : ℕ) : ℝ) / (P : ℝ)))) +
+        (2 : ℝ) ^ (-slack)) :
+    Negligible fun n => Game.advantage (game₁ n (A n)) (game₂ n (A n)) := by
+  let M : ℕ → ℕ := fun n => ((q n + 2) * T n + 1) * ((q n + 2) * T n)
+  let T_exp : ℕ → ℕ := fun n => (q n + 2) * (T n + 1)
+  have hM : PolynomiallyBounded M := by fun_prop
+  refine negligible_of_airom_poly (S := S) (T_exp := T_exp)
+    (denom := fun n => (Fintype.card (Salt n) : ℝ≥0))
+    (ε := fun d n => (M n : ℝ≥0) * eps_bdh d n) (c := c)
+    (by fun_prop) (fun n => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
+    hSalt (fun d => (hEps d).polynomiallyBounded_mul hM) (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hA, hBdh d] with n hAn hBdhn hS0
+    simpa only [M, NNReal.coe_mul, NNReal.coe_natCast, mul_assoc] using
+      hzero n (S n) (A n) hS0 hAn
+        ((n + 1) ^ (d + 1) * (S n + n + 1) * T_exp n) (eps_bdh d n : ℝ) hBdhn
+  · filter_upwards [hA, hBdh d] with n hAn hBdhn _
+    let P := (n + 1) ^ (d + 1) * (S n + n + 1) * T_exp n
+    have hP : 1 ≤ P := Nat.succ_le_of_lt
+      (Nat.mul_pos (Nat.mul_pos (pow_pos (Nat.succ_pos n) _) (Nat.succ_pos _))
+        (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)))
+    have hbd := hpos n P hP ((n + 1 : ℕ) : ℝ) (eps_bdh d n : ℝ) (by positivity) hAn hBdhn
+    let x : ℝ := Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (T_exp n : ℝ) / (P : ℝ)
+    have hx : 2 * (1 - Real.exp (-x)) ≤ 2 * x := by linarith [Real.add_one_le_exp (-x)]
+    have h2x : 2 * x =
+        2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (T_exp n : ℝ) / (P : ℝ) := by
+      dsimp only [x]
+      ring
+    have hgoal : (Game.advantage (game₁ n (A n)) (game₂ n (A n)) : ℝ) ≤
+        ((P : ℝ) / (Fintype.card (Salt n) : ℝ) + (c : ℝ) * (M n : ℝ) * (eps_bdh d n : ℝ)) +
+          2 * x + (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) := by
+      change (Game.advantage _ _ : ℝ) ≤ ((P : ℝ) / _ + (c : ℝ) * (M n : ℝ) * _) +
+        2 * (1 - Real.exp (-x)) + _ at hbd
+      linarith
+    simpa only [NNReal.coe_mul, NNReal.coe_natCast, mul_assoc] using
+      hgoal.trans_eq <| by
+        rw [h2x]
+        dsimp only [P]
+        push_cast
+        ring
+
+/-- **Asymptotic `AI-ROM` Salted BDOP04 PEKS `IND$-CKA` Reduction Lift** along the
+polynomial-factor budget family
+`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * (T n + 1))`
+via `Cslib.Crypto.AIROM.negligible_of_airom_poly`.
+
+**Scope disclosure (tracking issue #25914):** Intermediate reduction lift rather than a standalone
+computational security theorem; `hBdh` directly bounds `saltedPEKSBDHGame` for computationally
+unbounded `AIROMAdversary` without an efficiency class or reduction efficiency certificate. -/
+public theorem negligible_airom_saltedPEKSRealIdeal_of_bdh_le
+    (pair : ∀ n, G₁ n →ₗ[F n] G₁ n →ₗ[F n] Gₜ n)
+    {g : ∀ n, G₁ n} (hg : ∀ n, Function.Bijective fun k : F n => k • g n)
+    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
+    (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    {eps_bdh : ℕ → ℕ → ℝ≥0} (hEps : ∀ d, Negligible (eps_bdh d))
+    (A : ∀ n, SaltedPEKSAdversary (Salt n) (G₁ n) (Gₜ n) (W n) (Tag n) (W n) (State n) (S n))
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
+    (hBdh : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      ∀ (O : BitFixingOracle (SaltedPEKSDomain (Salt n) (W n) (Gₜ n))
+          (SaltedPEKSOut (G₁ n) (Tag n))
+          ((n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * (T n + 1))))
+        (σ : BitString (S n)),
+        (Game.succProbability (saltedPEKSBDHGame (pair n) (g n)
+          (fun wStar w => decide (w = wStar)) (q n) (T n) O ((A n).online σ)) : ℝ) ≤
+          (eps_bdh d n : ℝ)) :
+    Negligible fun n =>
+      Game.advantage (saltedPEKSRealGame (pair n) (g n) (q n) (A n))
+        (saltedPEKSIdealGame (F := F n) (Gₜ := Gₜ n) (g n) (q n) (A n)) :=
+  negligible_airom_of_bdh_le pair g (fun _ wStar w => decide (w = wStar))
+    (fun n _ As => saltedPEKSRealGame (pair n) (g n) (q n) As)
+    (fun n _ As => saltedPEKSIdealGame (F := F n) (Gₜ := Gₜ n) (g n) (q n) As) 1
+    hq hT hSalt hEps A hA hBdh
+    (fun n _ As hs hAs _ _ hBs => by
+      subst hs
+      rw [NNReal.coe_one, one_mul]
+      exact airom_saltedPEKSRealIdeal_zero_advice_le_of_bdh_le (pair n) (hg n) As hAs
+        fun O0 σ0 => by
+          rw [saltedPEKSBDHGame_cast (Nat.zero_le _)]
+          exact hBs ⟨O0.fixed, O0.card_le.trans (Nat.zero_le _), O0.vals⟩ σ0)
+    (fun n _ hP _ _ hslack hAn hBdhn => by
+      rw [NNReal.coe_one, one_mul]
+      exact airom_saltedPEKSRealIdeal_le_of_bdh_le (pair n) (hg n) (A n) hAn hP hslack hBdhn)
+
+/-- **Asymptotic `AI-ROM` Salted BDOP04 PEKS Left-vs-Right `IND-CKA` Reduction Lift** along the
+polynomial-factor budget family
+`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * (T n + 1))`
+via `Cslib.Crypto.AIROM.negligible_of_airom_poly`.
+
+**Scope disclosure (tracking issue #25914):** Intermediate reduction lift rather than a standalone
+computational security theorem; `hBdh` directly bounds `saltedPEKSBDHGame` for computationally
+unbounded `AIROMAdversary` without an efficiency class or reduction efficiency certificate. -/
+public theorem negligible_airom_saltedPEKSLR_of_bdh_le
+    (pair : ∀ n, G₁ n →ₗ[F n] G₁ n →ₗ[F n] Gₜ n)
+    {g : ∀ n, G₁ n} (hg : ∀ n, Function.Bijective fun k : F n => k • g n)
+    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
+    (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    {eps_bdh : ℕ → ℕ → ℝ≥0} (hEps : ∀ d, Negligible (eps_bdh d))
+    (A : ∀ n, SaltedPEKSAdversary (Salt n) (G₁ n) (Gₜ n) (W n) (Tag n)
+      (W n × W n) (State n) (S n))
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
+    (hBdh : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      ∀ (O : BitFixingOracle (SaltedPEKSDomain (Salt n) (W n) (Gₜ n))
+          (SaltedPEKSOut (G₁ n) (Tag n))
+          ((n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * (T n + 1))))
+        (σ : BitString (S n)),
+        (Game.succProbability (saltedPEKSBDHGame (pair n) (g n)
+          (fun p w => decide (w = p.1 ∨ w = p.2)) (q n) (T n) O ((A n).online σ)) : ℝ) ≤
+          (eps_bdh d n : ℝ)) :
+    Negligible fun n =>
+      Game.advantage (saltedPEKSLRGame (pair n) (g n) false (q n) (A n))
+        (saltedPEKSLRGame (pair n) (g n) true (q n) (A n)) := by
+  refine negligible_airom_of_bdh_le (Req := fun n => W n × W n) pair g
+    (fun _ p w => decide (w = p.1 ∨ w = p.2))
+    (fun n _ As => saltedPEKSLRGame (pair n) (g n) false (q n) As)
+    (fun n _ As => saltedPEKSLRGame (pair n) (g n) true (q n) As) 2
+    hq hT hSalt hEps A hA hBdh ?_ ?_
+  · exact fun n _ As hs hAs _ _ hBs => by
+      subst hs
+      rw [NNReal.coe_ofNat]
+      exact airom_saltedPEKSLR_zero_advice_le_of_bdh_le (pair n) (hg n) As hAs fun O0 σ0 => by
+        rw [saltedPEKSBDHGame_cast (Nat.zero_le _)]
+        exact hBs ⟨O0.fixed, O0.card_le.trans (Nat.zero_le _), O0.vals⟩ σ0
+  · exact fun n _ hP _ _ hslack hAn hBdhn => by
+      rw [NNReal.coe_ofNat]
+      exact airom_saltedPEKSLR_le_of_bdh_le (pair n) (hg n) (A n) hAn hP hslack hBdhn
+
+end Asymptotic
+
+/-! ### Closed `T = 1` Non-Vacuity and Game Witnesses -/
+
+section Witnesses
+
+private lemma zmod_smul_one_bijective (p : ℕ) [Fact (Nat.Prime p)] :
+    Function.Bijective (fun k : ZMod p => k • (1 : ZMod p)) := by
+  simp
+
+private lemma zmod_mul_one_injective (p : ℕ) [Fact (Nat.Prime p)] :
+    Function.Injective (fun x : ZMod p => LinearMap.mul (ZMod p) (ZMod p) x (1 : ZMod p)) := by
+  intro x y h
+  simpa using h
+
+private def singleQueryAdv {Salt F Req : Type} [Zero F] (S : ℕ) :
+    SaltedPEKSAdversary Salt F F Bool Bool Req Unit S where
+  preprocess _ := fun _ => false
+  online _ c := ProbOracleComp.query (c.1, Sum.inr (0 : F)) >>= fun _ => pure (.guess false)
+
+private lemma isQueryBounded_singleQueryAdv {Salt F Req : Type} [Zero F] (S : ℕ) :
+    (singleQueryAdv (Salt := Salt) (F := F) (Req := Req) S).IsQueryBounded 1 :=
+  AIROMAdversary.isQueryBounded_of_forall fun _ c => by
+    dsimp only [singleQueryAdv]
+    exact ((IsQueryBounded.query (spec := fun _ : SaltedPEKSDomain Salt Bool F =>
+      SaltedPEKSOut F Bool) (c.1, Sum.inr (0 : F))).bind fun _ => .pure _ 0).mono (by omega)
+
+/-- Closed positive-success witness for `saltedPEKSBDHGame` on `ZMod 257`: `= 1 / 514 > 0`. -/
+private example :
+    haveI : Fact (Nat.Prime 257) := ⟨by norm_num⟩
+    let O : BitFixingOracle (SaltedPEKSDomain (BitString 32) Bool (ZMod 257))
+        (SaltedPEKSOut (ZMod 257) Bool) 1 := ⟨∅, Nat.zero_le 1, fun _ => (0, false)⟩
+    let A := singleQueryAdv (Salt := BitString 32) (F := ZMod 257) (Req := Bool) 1
+    (Game.succProbability (saltedPEKSBDHGame (LinearMap.mul (ZMod 257) (ZMod 257))
+      (1 : ZMod 257) (fun wStar w => decide (w = wStar)) 0 1 O
+      (A.online fun _ => false)) : ℝ) = 1 / 514 := by
+  have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
+  intro O A
+  have h := succProbability_saltedPEKSBDHGame_singleQuery (F := ZMod 257) (G₁ := ZMod 257)
+    (Gₜ := ZMod 257) (Salt := BitString 32) (W := Bool) (Tag := Bool) (Req := Bool) (State := Unit)
+    (P := 1) (q := 0) (T := 1) (by omega) (zmod_mul_one_injective 257)
+    (fun wStar w => decide (w = wStar)) O
+  dsimp only [A, singleQueryAdv]
+  simpa only [ZMod.card, Nat.cast_ofNat] using h.trans (by norm_num)
+
+/-- Closed `T = 1` pure-ROM (`S = 0`) and `AI-ROM` (`S = 1`) non-vacuity witnesses (`< 1`) for
+`IND$-CKA` and left-vs-right `IND-CKA` on `ZMod 257`. -/
+private example :
+    haveI : Fact (Nat.Prime 257) := ⟨by norm_num⟩
+    let pair := LinearMap.mul (ZMod 257) (ZMod 257)
+    let A0 := singleQueryAdv (Salt := BitString 32) (F := ZMod 257) (Req := Bool) 0
+    let A0LR := singleQueryAdv (Salt := BitString 32) (F := ZMod 257) (Req := Bool × Bool) 0
+    let A1 := singleQueryAdv (Salt := BitString 32) (F := ZMod 257) (Req := Bool) 1
+    let A1LR := singleQueryAdv (Salt := BitString 32) (F := ZMod 257) (Req := Bool × Bool) 1
+    (Game.advantage (saltedPEKSRealGame pair (1 : ZMod 257) 0 A0)
+      (saltedPEKSIdealGame (F := ZMod 257) (Gₜ := ZMod 257) (1 : ZMod 257) 0 A0) : ℝ) < 1 ∧
+    (Game.advantage (saltedPEKSLRGame pair (1 : ZMod 257) false 0 A0LR)
+      (saltedPEKSLRGame pair (1 : ZMod 257) true 0 A0LR) : ℝ) < 1 ∧
+    (Game.advantage (saltedPEKSRealGame pair (1 : ZMod 257) 0 A1)
+      (saltedPEKSIdealGame (F := ZMod 257) (Gₜ := ZMod 257) (1 : ZMod 257) 0 A1) : ℝ) < 1 ∧
+    (Game.advantage (saltedPEKSLRGame pair (1 : ZMod 257) false 0 A1LR)
+      (saltedPEKSLRGame pair (1 : ZMod 257) true 0 A1LR) : ℝ) < 1 := by
+  have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
+  intro pair A0 A0LR A1 A1LR
+  have hbdh {S P : ℕ} {Req : Type} (forbid : Req → Bool → Bool)
+      (O : BitFixingOracle (SaltedPEKSDomain (BitString 32) Bool (ZMod 257))
+        (SaltedPEKSOut (ZMod 257) Bool) P) (σ : BitString S) :
+      (Game.succProbability (saltedPEKSBDHGame pair (1 : ZMod 257) forbid 0 1 O
+        ((singleQueryAdv (Salt := BitString 32) (F := ZMod 257) (Req := Req) S).online σ)) : ℝ) ≤
+        1 / 514 := by
+    have h := succProbability_saltedPEKSBDHGame_singleQuery (F := ZMod 257) (G₁ := ZMod 257)
+      (Gₜ := ZMod 257) (Salt := BitString 32) (W := Bool) (Tag := Bool) (Req := Req) (State := Unit)
+      (P := P) (q := 0) (T := 1) (by omega) (zmod_mul_one_injective 257) forbid O
+    dsimp only [singleQueryAdv]
+    exact le_of_eq (by simpa only [ZMod.card, Nat.cast_ofNat] using h.trans (by norm_num))
+  have h0 := airom_saltedPEKSRealIdeal_zero_advice_le_of_bdh_le pair (zmod_smul_one_bijective 257)
+    A0 (isQueryBounded_singleQueryAdv 0) (fun O σ => hbdh _ O σ)
+  have h0LR := airom_saltedPEKSLR_zero_advice_le_of_bdh_le pair (zmod_smul_one_bijective 257)
+    A0LR (isQueryBounded_singleQueryAdv 0) (fun O σ => hbdh _ O σ)
+  have h1 := airom_saltedPEKSRealIdeal_le_of_bdh_le pair (zmod_smul_one_bijective 257)
+    A1 (isQueryBounded_singleQueryAdv 1) (P := 2 ^ 16) (by omega) (slack := 4)
+    (by norm_num) (fun O σ => hbdh _ O σ)
+  have h1LR := airom_saltedPEKSLR_le_of_bdh_le pair (zmod_smul_one_bijective 257)
+    A1LR (isQueryBounded_singleQueryAdv 1) (P := 2 ^ 16) (by omega) (slack := 4)
+    (by norm_num) (fun O σ => hbdh _ O σ)
+  have hexp : 1 - Real.exp (-(Real.log 2 * ((1 : ℝ) + 4) * (((0 + 2) * (1 + 1) : ℕ) : ℝ) /
+      ((2 ^ 16 : ℕ) : ℝ))) ≤ 20 / (2 ^ 16 : ℝ) := by
+    have hlog : Real.log 2 ≤ 1 := by
+      linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
+    have hle := Real.add_one_le_exp (-(Real.log 2 * ((1 : ℝ) + 4) *
+      (((0 + 2) * (1 + 1) : ℕ) : ℝ) / ((2 ^ 16 : ℕ) : ℝ)))
+    have hmul : Real.log 2 * ((1 : ℝ) + 4) * (((0 + 2) * (1 + 1) : ℕ) : ℝ) / ((2 ^ 16 : ℕ) : ℝ) ≤
+        20 / (2 ^ 16 : ℝ) := by
+      push_cast
+      nlinarith
+    linarith
+  have hsalt : (Fintype.card (BitString 32) : ℝ) = (2 ^ 32 : ℝ) := by
+    simp [BitString]
+    norm_num
+  have hrpow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
+  rw [hsalt, hrpow] at h1 h1LR
+  push_cast at h0 h0LR h1 h1LR hexp ⊢
+  norm_num at h0 h0LR h1 h1LR hexp
+  exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+
+/-- Closed positive-success witness for `saltedPEKSHitGame` on `ZMod 2` (`= 1 / 2 > 0`). -/
+private example :
+    haveI : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    let A : SaltedPEKSAdversary Unit (ZMod 2) (ZMod 2) Bool Bool Bool Unit 0 :=
+      { preprocess := fun _ => fun _ => false
+        online := fun _ c =>
+          match c with
+          | (_, _, none) => pure (.challenge false ())
+          | (a, _, some _) =>
+            ProbOracleComp.query (a, Sum.inr (0 : ZMod 2)) >>= fun _ => pure (.guess false) }
+    (Game.succProbability (saltedPEKSHitGame (LinearMap.mul (ZMod 2) (ZMod 2)) (1 : ZMod 2)
+      (fun wStar w => decide (w = wStar)) id 0 A) : ℝ) = 1 / 2 := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  intro A
+  have hrun (H : SaltedPEKSDomain Unit Bool (ZMod 2) → SaltedPEKSOut (ZMod 2) Bool) :
+      ProbComp.eval ((saltedPEKSHitExp (LinearMap.mul (ZMod 2) (ZMod 2)) (1 : ZMod 2)
+        (fun wStar w => decide (w = wStar)) id 0 (A.online fun _ => false)).run fun d =>
+          pure (H d)) true =
+      PMF.pure (decide ((H ((), Sum.inl false)).1 = (0 : ZMod 2))) true := by
+    have hunits (x : (ZMod 2)ˣ) : (x : ZMod 2) = 1 := by
+      fin_cases x
+      rfl
+    have hunit (u : Unit) : u = () := rfl
+    rw [saltedPEKSHitExp]
+    simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+    simp_rw [hunit, hunits, PMF.bind_const]
+    have htr (tag : Bool) :
+        ((simulateState logHandler (saltedPEKSPostLoop (fun wStar w => decide (w = wStar)) ()
+          (1 : ZMod 2) (1 : ZMod 2) (A.online fun _ => false) false 0
+          (some ((), .inr ⟨1, tag⟩)))).run []).run (fun d => pure (H d)) =
+        pure (false, [(((), Sum.inr (0 : ZMod 2)), H ((), Sum.inr 0))]) := by
+      simp only [saltedPEKSPostLoop, A, simulateState_bind, simulateState_query, simulateState_pure,
+        StateT.run_bind, StateT.run_pure, run_bind, run_pure]
+      dsimp only [StateT.run, logHandler]
+      simp only [run_bind, run_query, run_pure, pure_bind, List.nil_append]
+      exact run_pure _ _
+    simp only [saltedPEKSTrackLoop, peksIdealChalTag, A, simulateState_bind, simulateState_sample,
+      simulateState_pure, StateT.run_bind, StateT.run_lift, StateT.run_pure, run_bind, run_sample,
+      run_pure, pure_bind, List.all_nil, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, one_smul, id_eq, LinearMap.mul_apply',
+      mul_one]
+    dsimp only [A] at htr
+    simp_rw [htr]
+    simp only [ProbComp.eval_pure, PMF.pure_bind, run_query, List.any_cons, List.any_nil,
+      Bool.or_false, Prod.mk.injEq, true_and, Sum.inr.injEq, PMF.bind_const]
+    exact congrArg (fun b => PMF.pure b true) (decide_eq_decide.mpr eq_comm)
+  rw [Game.coe_succProbability, saltedPEKSHitGame, airomGame, PMF.bind_apply]
+  simp_rw [show ∀ H, A.preprocess H = fun _ => false from fun _ => Subsingleton.elim _ _, hrun]
+  rw [← PMF.bind_apply]
+  have hcoord : (uniformOracle (SaltedPEKSDomain Unit Bool (ZMod 2))
+      (SaltedPEKSOut (ZMod 2) Bool)).bind
+      (fun H => PMF.pure (decide ((H ((), Sum.inl false)).1 = (0 : ZMod 2)))) =
+      (PMF.uniformOfFintype (ZMod 2)).bind fun v => PMF.pure (decide (v = 0)) := by
+    rw [uniformOracle, Probability.PMF.bind_uniformOfFintype_pi_eval ((), Sum.inl false)
+      (fun p : SaltedPEKSOut (ZMod 2) Bool => PMF.pure (decide (p.1 = 0))),
+      ← Probability.PMF.uniformOfFintype_prod_map_fst (α := ZMod 2) (β := Bool), PMF.bind_map]
+    rfl
+  rw [hcoord, PMF.bind_apply, tsum_eq_single (0 : ZMod 2)]
+  · simp [PMF.uniformOfFintype_apply, ZMod.card]
+  · intro x hx
+    simp [hx]
+
+/-- Closed `T = 1` asymptotic `Negligible` non-vacuity witness for both `IND$-CKA` and
+left-vs-right `IND-CKA` over prime fields `ZMod (p n)` with `2 ^ n <= p n`. -/
+private example :
+    let p : ℕ → ℕ := fun n => (Nat.exists_infinite_primes (2 ^ n)).choose
+    haveI : ∀ n, Fact (Nat.Prime (p n)) :=
+      fun n => ⟨(Nat.exists_infinite_primes (2 ^ n)).choose_spec.2⟩
+    let pair := fun n => LinearMap.mul (ZMod (p n)) (ZMod (p n))
+    let A := fun n => singleQueryAdv (Salt := BitString n) (F := ZMod (p n)) (Req := Bool) n
+    let ALR := fun n =>
+      singleQueryAdv (Salt := BitString n) (F := ZMod (p n)) (Req := Bool × Bool) n
+    (Negligible fun n =>
+      Game.advantage (saltedPEKSRealGame (pair n) (1 : ZMod (p n)) 0 (A n))
+        (saltedPEKSIdealGame (F := ZMod (p n)) (Gₜ := ZMod (p n)) (1 : ZMod (p n)) 0 (A n))) ∧
+    (Negligible fun n =>
+      Game.advantage (saltedPEKSLRGame (pair n) (1 : ZMod (p n)) false 0 (ALR n))
+        (saltedPEKSLRGame (pair n) (1 : ZMod (p n)) true 0 (ALR n))) := by
+  intro p pair A ALR
+  have hp_ge : ∀ n, 2 ^ n ≤ p n := fun n => (Nat.exists_infinite_primes (2 ^ n)).choose_spec.1
+  have : ∀ n, Fact (Nat.Prime (p n)) :=
+    fun n => ⟨(Nat.exists_infinite_primes (2 ^ n)).choose_spec.2⟩
+  have hSalt : Negligible fun n => (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) := by
+    have hcard (n : ℕ) : (Fintype.card (BitString n) : ℝ≥0) = (2 : ℝ≥0) ^ n := by
+      simp [BitString]
+    simp_rw [hcard, div_eq_mul_inv]
+    have hinv : Negligible fun n => ((2 : ℝ≥0) ^ n)⁻¹ := by negligible
+    simpa only [mul_comm, id_eq] using
+      hinv.polynomiallyBounded_mul (by fun_prop : PolynomiallyBounded id)
+  have hEps : ∀ _ : ℕ, Negligible fun n => ((2 : ℝ≥0) ^ n)⁻¹ := fun _ => by negligible
+  have hbdh {Req : Type} (forbid : ∀ n, Req → Bool → Bool) :
+      ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+        ∀ (O : BitFixingOracle (SaltedPEKSDomain (BitString n) Bool (ZMod (p n)))
+            (SaltedPEKSOut (ZMod (p n)) Bool)
+            ((n + 1) ^ (d + 1) * (n + n + 1) * ((0 + 2) * (1 + 1))))
+          (σ : BitString n),
+          (Game.succProbability (saltedPEKSBDHGame (LinearMap.mul (ZMod (p n)) (ZMod (p n)))
+            (1 : ZMod (p n)) (forbid n) 0 1 O
+            ((singleQueryAdv (Salt := BitString n) (F := ZMod (p n)) (Req := Req) n).online σ))
+            : ℝ) ≤
+            (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) := fun d => Filter.Eventually.of_forall fun n O _ => by
+    have h := succProbability_saltedPEKSBDHGame_singleQuery (F := ZMod (p n)) (G₁ := ZMod (p n))
+      (Gₜ := ZMod (p n)) (Salt := BitString n) (W := Bool) (Tag := Bool) (Req := Req)
+      (State := Unit) (P := (n + 1) ^ (d + 1) * (n + n + 1) * ((0 + 2) * (1 + 1)))
+      (q := 0) (T := 1) (by omega) (zmod_mul_one_injective (p n)) (forbid n) O
+    dsimp only [singleQueryAdv]
+    rw [h, ZMod.card, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat, ← one_div]
+    have hle : (2 : ℝ) ^ n ≤ (((0 + 2) * 1 : ℕ) : ℝ) * (p n : ℝ) := by
+      have h1 : (2 : ℝ) ^ n ≤ (p n : ℝ) := by exact_mod_cast hp_ge n
+      norm_num
+      linarith
+    exact one_div_le_one_div_of_le (by positivity) hle
+  exact ⟨negligible_airom_saltedPEKSRealIdeal_of_bdh_le
+      (fun n => LinearMap.mul (ZMod (p n)) (ZMod (p n))) (fun n => zmod_smul_one_bijective (p n))
+      (PolynomiallyBounded.const 0) (PolynomiallyBounded.const 1) hSalt hEps
+      (fun n => singleQueryAdv n)
+      (Filter.Eventually.of_forall fun n => isQueryBounded_singleQueryAdv n) (hbdh _),
+    negligible_airom_saltedPEKSLR_of_bdh_le
+      (fun n => LinearMap.mul (ZMod (p n)) (ZMod (p n))) (fun n => zmod_smul_one_bijective (p n))
+      (PolynomiallyBounded.const 0) (PolynomiallyBounded.const 1) hSalt hEps
+      (fun n => singleQueryAdv n)
+      (Filter.Eventually.of_forall fun n => isQueryBounded_singleQueryAdv n) (hbdh _)⟩
+
+end Witnesses
+
+end Cslib.Crypto.AIROM.SaltedPEKS
