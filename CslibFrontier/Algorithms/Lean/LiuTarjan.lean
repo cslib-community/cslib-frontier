@@ -13,6 +13,7 @@ public import Mathlib.Logic.Relation
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Bounds.Defs
 public import Mathlib.Combinatorics.SimpleGraph.Metric
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.EdgeChange
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
@@ -50,7 +51,7 @@ public section
 
 namespace Cslib.Algorithms.LiuTarjan
 
-open Function Relation
+open Function Relation Cslib.ForMathlib.SimpleGraph
 
 variable {n : ℕ}
 
@@ -417,21 +418,6 @@ theorem maxComponentDiameter_le_iff (edge : Vertex → Vertex → Prop) (k : ℕ
     maxComponentDiameter edge ≤ k ↔ ∀ a b, (SimpleGraph.fromRel edge).dist a b ≤ k := by
   simp only [maxComponentDiameter, Finset.sup_le_iff, Finset.mem_univ, true_implies, Prod.forall]
 
-private theorem eqvGen_of_walk {edge : Vertex → Vertex → Prop} {a b : Vertex}
-    (p : (SimpleGraph.fromRel edge).Walk a b) : EqvGen edge a b := by
-  induction p with
-  | nil => exact .refl _
-  | cons step _ ih => exact .trans _ _ _ (symmGen_le_eqvGen edge _ _ step.2) ih
-
-private theorem reachable_of_eqvGen {edge : Vertex → Vertex → Prop} {a b : Vertex}
-    (h : EqvGen edge a b) : (SimpleGraph.fromRel edge).Reachable a b := by
-  apply (show EqvGen.setoid edge ≤ (SimpleGraph.fromRel edge).reachableSetoid from ?_) h
-  apply Setoid.eqvGen_le
-  intro u v actual
-  rcases eq_or_ne u v with rfl | ne
-  · exact .rfl
-  · exact SimpleGraph.Adj.reachable ((SimpleGraph.fromRel_adj edge u v).2 ⟨ne, .inl actual⟩)
-
 private theorem round_iterate_antitone {edge : Vertex → Vertex → Prop} (v : Vertex) :
     Antitone (fun k : ℕ => (round edge)^[k] id v) := by
   apply antitone_nat_of_succ_le
@@ -449,7 +435,8 @@ private theorem round_iterate_on_walk {edge : Vertex → Vertex → Prop} {a roo
     have initial : ParentInvariant edge id := ⟨fun _ => le_rfl, EqvGen.refl⟩
     have valid : ParentInvariant edge parent := round_iterate_invariant initial _
     have flat := round_iterate_flat (edge := edge) (parent := id) (fun _ => rfl) tail.length
-    have along : EqvGen edge a root := eqvGen_of_walk (.cons step tail)
+    have along : EqvGen edge a root :=
+      reachable_fromRel_eq_eqvGen edge ▸ ⟨.cons step tail⟩
     have proposal : Proposes edge parent (parent a) root := ⟨a, b, step.2, rfl, ih minRoot⟩
     rw [SimpleGraph.Walk.length_cons, iterate_succ_apply']
     apply le_antisymm
@@ -476,7 +463,8 @@ theorem round_iterate_ker_of_diameter (edge : Vertex → Vertex → Prop) (k : �
   have least (v : Vertex) (conn : EqvGen edge root v) : root ≤ v :=
     component.min'_le _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, .trans _ _ _ rootMem conn⟩)
   have label (v : Vertex) (conn : EqvGen edge v root) : (round edge)^[k] id v = root := by
-    obtain ⟨p, length⟩ := (reachable_of_eqvGen conn).exists_walk_length_eq_dist
+    obtain ⟨p, length⟩ := ((reachable_fromRel_eq_eqvGen edge).symm ▸ conn :
+      (SimpleGraph.fromRel edge).Reachable v root).exists_walk_length_eq_dist
     have distance := (maxComponentDiameter_le_iff edge k).mp diameter v root
     apply le_antisymm
     · exact (round_iterate_antitone v (length.trans_le distance)).trans_eq

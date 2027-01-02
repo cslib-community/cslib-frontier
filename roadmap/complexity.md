@@ -113,7 +113,7 @@ Numeric predicates are computed from the universe size, not supplied as unverifi
   Also homomorphic-image closure of regular languages (upstream to CSLib), the non-elementary formula-to-automaton lower bound, Büchi's theorem for ω-words (S1S), and MSO on finite trees (Thatcher–Wright, Doner) and infinite trees (Rabin, S2S).
 - **Asymptotic probabilities** ([#4080](https://github.com/cslib-community/cslib-frontier/issues/4080)): 0-1 laws for unlabelled structures and for classes defined by parametric axioms such as the simple-graph axioms.
   Also the Shelah–Spencer laws for sparse random graphs.
-- **Dynamic descriptive complexity:** dynamic programs and update semantics with explicit initialization, auxiliary relations and domain conventions; invariant-preservation rules and reachability in DynFO as a target.
+- **Dynamic descriptive complexity:** beyond [undirected reachability in DynFO](../CslibFrontier/Logics/FirstOrder/Dynamic/UndirectedReachability.lean), dynamic programs with a built-in order and arithmetic, reachability in acyclic graphs under the promise that every intermediate graph is acyclic, and reachability in all directed graphs as a target.
   Relate logical update restrictions to the stateful-algorithm interfaces through explicit translations.
 - **Color refinement and Weisfeiler–Leman**: equitable partitions as fractional automorphisms and isomorphisms (Tinhofer; Ramana–Scheinerman–Ullman; Grohe–Kersting–Mladenov–Selman, Theorems 4.1 and 5.2), and certified polynomial-time algorithms for 1-WL and `k`-WL.
   Also `k`-WL with arbitrary initial tuple colorings, and Cai–Fürer–Immerman graphs of linear size with degree 3, color classes of size 4 and a linear-time canonical labeling algorithm.
