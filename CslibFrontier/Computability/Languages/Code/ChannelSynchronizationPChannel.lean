@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.ChannelsSID
 public import CslibFrontier.Computability.Languages.Code.ChannelSynchronizationLeOmega
-import CslibFrontier.Computability.Languages.Code.ChannelSynchronization
 import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
 
 /-!
