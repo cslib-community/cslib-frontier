@@ -137,7 +137,7 @@ theorem gsRadiusMax_le {l : ℕ} (hl : 1 ≤ l) {R : ℝ} (hR : 0 ≤ R) :
   rw [h6]; linarith
 
 /-- The radius is within `1 / l` of the Johnson radius. -/
-theorem le_gsRadiusMax {l : ℕ} (hl : 1 ≤ l) {R : ℝ} (hR1 : R ≤ 1) :
+theorem le_gsRadiusMax {l : ℕ} (hl : 1 ≤ l) {R : ℝ} (hR : 0 ≤ R) (hR1 : R ≤ 1) :
     1 - √R - 1 / l ≤ gsRadiusMax l R := by
   have h1 : (0 : ℝ) < l := by exact_mod_cast hl
   have hs := Real.sqrt_nonneg R
@@ -156,8 +156,6 @@ theorem le_gsRadiusMax {l : ℕ} (hl : 1 ≤ l) {R : ℝ} (hR1 : R ≤ 1) :
     rw [this]
     exact div_le_div₀ (by positivity) (by linarith) (by positivity) (by linarith)
   have h4 : (l : ℝ) / (2 * r) * R ≤ √R / 2 := by
-    rcases le_total R 0 with hR | hR
-    · exact (mul_nonpos_of_nonneg_of_nonpos (by positivity) hR).trans (by positivity)
     rw [div_mul_eq_mul_div, div_le_div_iff₀ (by positivity) two_pos]
     nlinarith [Real.mul_self_sqrt hR, mul_le_mul_of_nonneg_left hlo hs]
   rw [gsRadius]; linarith
@@ -169,7 +167,7 @@ theorem tendsto_gsRadiusMax {R : ℝ} (hR : 0 ≤ R) (hR1 : R ≤ 1) :
     simpa using tendsto_const_nhds.sub (tendsto_const_div_atTop_nhds_zero_nat (1 : ℝ))
   refine tendsto_of_tendsto_of_tendsto_of_le_of_le' h tendsto_const_nhds ?_ ?_ <;>
     filter_upwards [Filter.eventually_ge_atTop 1] with l hl
-  · exact le_gsRadiusMax hl hR1
+  · exact le_gsRadiusMax hl hR hR1
   · exact gsRadiusMax_le hl hR
 
 end Cslib.Code

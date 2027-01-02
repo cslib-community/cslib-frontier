@@ -244,13 +244,10 @@ private theorem ceil_sq (x : ℝ) : -x ^ 2 / 2 - x / 2 - 1 / 8 ≤ (⌈x⌉ : �
 
 /-- The refined Johnson function differs from the quadratic Johnson bound by at most
 `q / (4 * M * (M - 1))`. The upper bound is the hint of [Roth2006], Problem 9.10(2), p. 295. -/
-theorem refinedJohnsonBound_mem_Icc (M : ℕ) {q : ℕ} (hq : 1 < q) (θ : ℝ) :
+theorem refinedJohnsonBound_mem_Icc {M q : ℕ} (hM : 1 < M) (hq : 1 < q) (θ : ℝ) :
     refinedJohnsonBound M q θ ∈ Set.Icc
       ((M : ℝ) / (M - 1) * (2 * θ - q / (q - 1) * θ ^ 2) - q / (4 * (M * (M - 1))))
       ((M : ℝ) / (M - 1) * (2 * θ - q / (q - 1) * θ ^ 2)) := by
-  rcases le_or_gt M 1 with hM | hM
-  · obtain rfl | rfl : M = 0 ∨ M = 1 := by omega
-    all_goals simp [refinedJohnsonBound]
   have hM1 : (0 : ℝ) < M - 1 := sub_pos.mpr (by exact_mod_cast hM)
   have hM0 : (0 : ℝ) < M := by linarith
   have hq' : (0 : ℝ) < q - 1 := sub_pos.mpr (by exact_mod_cast hq)
@@ -288,7 +285,7 @@ theorem le_kvRadiusMax_of_lt_one {l q : ℕ} (hq : 1 < q) {R : ℝ} (hR : R < 1)
   have hq' : (0 : ℝ) < q - 1 := sub_pos.mpr (by exact_mod_cast hq)
   have hq0 : (0 : ℝ) < q := by linarith
   have hl0 : (0 : ℝ) < l := by exact_mod_cast hl
-  have h1 := (refinedJohnsonBound_mem_Icc (l + 1) hq θ).2
+  have h1 := (refinedJohnsonBound_mem_Icc (Nat.lt_succ_of_le hl) hq θ).2
   rw [hθ] at h1
   push_cast at h1
   rw [show (l : ℝ) + 1 - 1 = l by ring, div_mul_eq_mul_div, le_div_iff₀ hl0] at h1
@@ -322,7 +319,7 @@ theorem tendsto_refinedJohnsonBound {q : ℕ} (hq : 1 < q) (θ : ℝ) :
     filter_upwards [eventually_ge_atTop 1] with l hl
   all_goals
     have hl0 : (0 : ℝ) < l := by exact_mod_cast hl
-    have h := refinedJohnsonBound_mem_Icc (l + 1) hq θ
+    have h := refinedJohnsonBound_mem_Icc (Nat.lt_succ_of_le hl) hq θ
     rw [Set.mem_Icc] at h
     push_cast at h
     rw [show (l : ℝ) + 1 - 1 = l by ring, show ((l : ℝ) + 1) / l = 1 + 1 / l by field_simp] at h
