@@ -12,9 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Crypto.Models.AIROM.SaltedDVS.AIROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedDVS.BFROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedDVS.NonTransfer
-import CslibFrontier.Foundations.Data.ZMod.Neighbors
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.Negligible
@@ -36,11 +34,12 @@ tag `H ((), <pkS, pkV, dh(pkS, pkV)>, m0)` for every `(pkS, pkV) : G x G`:
 
 Instantiating at `qMod = 3`, `G = ZMod 3`, `g = 1`, `M = Bool`, `Tag = BitString 4`, `S = 36`,
 and `q = 1` separates unsalted (`1` EUF-CMA forgery probability and `15 / 16` PRF advantage) from
-salted (`Salt = BitString 20`, strictly `< 1 / 4` in EUF-CMA at both `T = 0` unconditionally and
-`T = 1` for bounded-hit adversaries, and `< 1 / 4` in PRF at `T = 0`). Closed `T = 1` non-vacuity
-witnesses exercise the DH-slice hitting forms of concrete `BF-ROM`, `AI-ROM`, pure-ROM (`S = 0`),
-and asymptotic `Negligible` EUF-CMA and PRF bounds as well as adaptive non-transferability (the
-CDH-extraction variants are not directly instantiated among the six witnesses).
+salted (`Salt = BitString 20`, strictly `< 1 / 4` unconditionally at `T = 0` in both EUF-CMA and
+strong DVS PRF). Closed `T = 1` non-vacuity witnesses (querying honest-slice `dh = 1` with
+`0 < Pr[Hit] <= 1 / |G|` and `0 < Pr[ExtractCDH] <= 1 / (2 * |G|)`, satisfying `P < |G|` and
+`|Tag| < qMod` concretely over `ZMod 64` and eventually over `ZMod (2 ^ (n + 2))`) exercise both
+DH-slice hitting and CDH-extraction forms of concrete `BF-ROM`, `AI-ROM`, pure-ROM (`S = 0`), and
+asymptotic `Negligible` EUF-CMA and PRF bounds as well as adaptive non-transferability.
 
 ## Main definitions
 
@@ -292,25 +291,13 @@ private theorem injective_smul_one (m : ℕ) :
     Function.Injective (fun k : ZMod m => k • (1 : ZMod m)) := fun _ _ h => by
   simpa only [smul_eq_mul, mul_one] using h
 
-private theorem dvs_sep_euf_arith {P : ℕ} {ε adv : ℝ} (hP : (P : ℝ) ≤ 160) (hε : ε ≤ 1 / 64)
-    (h : adv ≤ 2 * ((P : ℝ) / ((Fintype.card (BitString 20) : ℝ) * (3 : ℝ) ^ 2) +
-        1 / (Fintype.card (BitString 4) : ℝ) + ε) + (2 : ℝ) ^ (-(4 : ℝ))) :
-    adv < 1 / 4 := by
-  have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
-  have hTag : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
-  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
-  rw [hSalt, hTag, h2pow] at h
-  norm_num at h ⊢
-  linarith
-
 /-- **Salted vs. Unsalted SDVS Separation Witness.** At `qMod = 3`, `G = ZMod 3`, `g = 1`,
 `M = Bool`, `Tag = BitString 4`, `S = 36`, and `q = 1`:
 1. On `Salt = Unit`, `unsaltedDvsTableAdversary` makes `0` RO queries and forges with exact
    probability `1` (`>= 1 / 2`), and `unsaltedDvsPrfTableAdversary` distinguishes with exact
    advantage `15 / 16` (`>= 1 / 2`).
 2. On `Salt = BitString 20`, every `(36, 0)`-`AI-ROM` adversary achieves `< 1 / 4` unconditionally
-   in both EUF-CMA and strong DVS PRF, and every `(36, 1)`-`AI-ROM` EUF-CMA adversary with
-   `P = 160` `BF-ROM` hit probability `<= 1 / 64` achieves `< 1 / 4`. -/
+   in both EUF-CMA and strong DVS PRF. -/
 public theorem salted_vs_unsalted_dvs_separation :
     (∃ (hS : Fintype.card (ZMod 3) * Fintype.card (ZMod 3) * 4 ≤ 36),
       (unsaltedDvsTableAdversary (qMod := 3) (1 : ZMod 3) false hS).IsQueryBounded 0 ∧
@@ -327,36 +314,30 @@ public theorem salted_vs_unsalted_dvs_separation :
       A.IsQueryBounded 0 →
       (Game.succProbability (saltedDvsEufGame 3 (1 : ZMod 3) 1 A) : ℝ) < 1 / 4) ∧
     (∀ {State : Type}
-      (A : SaltedDvsAdversary (BitString 20) (ZMod 3) Bool (BitString 4) State 36),
-      A.IsQueryBounded 1 →
-      (∀ (O : BitFixingOracle (SaltedDVSDomain (BitString 20) (ZMod 3) Bool) (BitString 4) 160)
-        (σ : BitString 36),
-        (Game.succProbability (bfromGame O (saltedDvsHitExperiment 3 (1 : ZMod 3) 1)
-          (A.online σ)) : ℝ) ≤ 1 / 64) →
-      (Game.succProbability (saltedDvsEufGame 3 (1 : ZMod 3) 1 A) : ℝ) < 1 / 4) ∧
-    (∀ {State : Type}
       (A : SaltedDvsPrfAdversary (BitString 20) (ZMod 3) Bool (BitString 4) State 36),
       A.IsQueryBounded 0 →
       (Game.advantage (saltedDvsPrfRealGame 3 (1 : ZMod 3) 1 A)
         (saltedDvsPrfIdealGame 3 (1 : ZMod 3) 1 A) : ℝ) < 1 / 4) := by
   have hS : Fintype.card (ZMod 3) * Fintype.card (ZMod 3) * 4 ≤ 36 := by simp [ZMod.card]
+  have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
   refine ⟨⟨hS, isQueryBounded_unsaltedDvsTableAdversary _ _ hS,
       isQueryBounded_unsaltedDvsPrfTableAdversary _ _ hS,
-      succProbability_unsaltedDvsTableAdversary_eq_one _ _ 1 hS, ?_⟩, ?_, ?_, ?_⟩
+      succProbability_unsaltedDvsTableAdversary_eq_one _ _ 1 hS, ?_⟩, ?_, ?_⟩
   · have h := advantage_unsaltedDvsPrfTableAdversary_eq (qMod := 3) (1 : ZMod 3) false 0 hS
     norm_num at h ⊢
     exact h
   · intro State A hA
-    exact dvs_sep_euf_arith (P := 80) (ε := 0) (by norm_num) (by norm_num) <|
-      airom_saltedDvsEuf_le_two_of_injective_of_hit_le (q := 1) (T := 0) (P := 80) (slack := 4)
-        (ε := 0) (1 : ZMod 3) (injective_smul_one 3) A hA (by norm_num) (by norm_num) fun O σ => by
-          rw [succProbability_saltedDvsHitExperiment_eq_zero_of_zero_queries (1 : ZMod 3) O
-            (hA.online_bounded σ)]
-          simp
-  · intro State A hA hHit
-    exact dvs_sep_euf_arith (P := 160) (ε := 1 / 64) le_rfl le_rfl <|
-      airom_saltedDvsEuf_le_two_of_injective_of_hit_le (q := 1) (T := 1) (P := 160) (slack := 4)
-        (ε := 1 / 64) (1 : ZMod 3) (injective_smul_one 3) A hA (by norm_num) (by norm_num) hHit
+    have hb := airom_saltedDvsEuf_le_two_of_injective_of_hit_le (q := 1) (T := 0) (P := 80)
+      (slack := 4) (ε := 0) (1 : ZMod 3) (injective_smul_one 3) A hA (by norm_num) (by norm_num)
+      fun O σ => by
+        rw [succProbability_saltedDvsHitExperiment_eq_zero_of_zero_queries (1 : ZMod 3) O
+          (hA.online_bounded σ)]
+        simp
+    have hTag : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
+    rw [hSalt, hTag, h2pow] at hb
+    norm_num at hb ⊢
+    linarith
   · intro State A hA
     have hb := airom_saltedDvsPrf_le_of_injective_of_hit_le (q := 1) (T := 0) (P := 2048)
       (slack := 4) (ε := 0) (1 : ZMod 3) (injective_smul_one 3) A hA (by norm_num) (by norm_num)
@@ -364,120 +345,252 @@ public theorem salted_vs_unsalted_dvs_separation :
         rw [succProbability_saltedDvsPrfHitExperiment_eq_zero_of_zero_queries (1 : ZMod 3) O
           (hA.online_bounded σ)]
         simp
-    have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
     have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-    have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
     rw [hSalt, h2pow] at hb
     norm_num at hb ⊢
     linarith
 
 /-! ### Closed `T = 1` Non-Vacuity Witnesses -/
 
-/-- Concrete `1`-RO-query EUF-CMA online adversary over `ZMod 17` that reads every field of
-`SaltedDvsChallenge`, guesses `dh = 0`, queries `(salt, <pkS, pkV, 0>, false)`, and forges. -/
-private noncomputable def probeZeroDhOnline {Salt : Type} :
-    SaltedDvsOnline Salt (ZMod 17) Bool (BitString 4) Unit :=
-  fun c =>
-    match c.reply with
-    | none =>
-      ProbOracleComp.query (c.salt, ⟨c.pkSigner, c.pkVerifier, 0⟩, false) >>= fun tag =>
-        pure (.forge false tag)
-    | some _ => pure (.forge false (fun _ => false))
+private noncomputable def oneProdProb (m : ℕ) [NeZero m] : ℝ :=
+  ((m : ℝ) ^ 2)⁻¹ * ∑ skS : ZMod m, ∑ skV : ZMod m, if skS * skV = 1 then (1 : ℝ) else 0
 
-private theorem isQueryBounded_probeZeroDhOnline {Salt : Type} :
-    ∀ c, (probeZeroDhOnline (Salt := Salt) c).IsQueryBounded 1 := fun c => by
-  dsimp only [probeZeroDhOnline]
-  cases c.reply
-  · exact ((IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
-  · exact .pure _ 1
-
-private theorem prob_zero_prod_17_le :
-    ((17 : ℝ) ^ 2)⁻¹ * ∑ skS : ZMod 17, ∑ skV : ZMod 17,
-      (if skS * skV = 0 then (1 : ℝ) else 0) ≤ 2 / 17 := by
-  have hcnt : (∑ skS : ZMod 17, ∑ skV : ZMod 17,
-      if skS * skV = 0 then (1 : ℕ) else 0) = 33 := by decide
-  have hcntR : (∑ skS : ZMod 17, ∑ skV : ZMod 17,
-      if skS * skV = 0 then (1 : ℝ) else 0) = 33 := by exact_mod_cast hcnt
-  rw [hcntR]
-  norm_num
+private theorem oneProdProb_pos_and_le (m : ℕ) [NeZero m] :
+    0 < oneProdProb m ∧ oneProdProb m ≤ 1 / (m : ℝ) := by
+  have hm : (0 : ℝ) < (m : ℝ) := by exact_mod_cast NeZero.pos m
+  have hpos : (0 : ℝ) < ∑ skS : ZMod m, ∑ skV : ZMod m,
+      (if skS * skV = 1 then (1 : ℝ) else 0) := by
+    have h1 : (1 : ℝ) ≤ ∑ skV : ZMod m, (if (1 : ZMod m) * skV = 1 then (1 : ℝ) else 0) := by
+      simpa only [one_mul, ite_true] using
+        Finset.single_le_sum
+          (f := fun skV : ZMod m => if (1 : ZMod m) * skV = 1 then (1 : ℝ) else 0)
+          (fun _ _ => by split_ifs <;> norm_num) (Finset.mem_univ (1 : ZMod m))
+    have h2 : ∑ skV : ZMod m, (if (1 : ZMod m) * skV = 1 then (1 : ℝ) else 0) ≤
+        ∑ skS : ZMod m, ∑ skV : ZMod m, (if skS * skV = 1 then (1 : ℝ) else 0) :=
+      Finset.single_le_sum
+        (f := fun skS : ZMod m => ∑ skV : ZMod m, if skS * skV = 1 then (1 : ℝ) else 0)
+        (fun _ _ => Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num)
+        (Finset.mem_univ (1 : ZMod m))
+    linarith
+  have hrow (skS : ZMod m) :
+      ∑ skV : ZMod m, (if skS * skV = 1 then (1 : ℝ) else 0) ≤ 1 := by
+    by_cases hex : ∃ v : ZMod m, skS * v = 1
+    · obtain ⟨v, hv⟩ := hex
+      have huniq : ∀ w : ZMod m, skS * w = 1 → w = v := fun w hw =>
+        calc w = w * 1 := (mul_one w).symm
+          _ = w * (skS * v) := by rw [hv]
+          _ = (skS * w) * v := by rw [← mul_assoc, mul_comm w skS]
+          _ = 1 * v := by rw [hw]
+          _ = v := one_mul v
+      rw [Finset.sum_eq_single v]
+      · simp [hv]
+      · intro w _ hwne
+        rw [ite_eq_right fun hw => hwne (huniq w hw)]
+      · intro hmem
+        exact (hmem (Finset.mem_univ v)).elim
+    · push Not at hex
+      have hzero : ∑ skV : ZMod m, (if skS * skV = 1 then (1 : ℝ) else 0) = 0 :=
+        Finset.sum_eq_zero fun w _ => by simp [hex w]
+      linarith
+  refine ⟨mul_pos (by positivity) hpos, ?_⟩
+  unfold oneProdProb
+  calc ((m : ℝ) ^ 2)⁻¹ * ∑ skS : ZMod m, ∑ skV : ZMod m,
+        (if skS * skV = 1 then (1 : ℝ) else 0)
+      ≤ ((m : ℝ) ^ 2)⁻¹ * ∑ _skS : ZMod m, (1 : ℝ) :=
+        mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun skS _ => hrow skS) (by positivity)
+    _ = ((m : ℝ) ^ 2)⁻¹ * (m : ℝ) := by simp [ZMod.card]
+    _ = 1 / (m : ℝ) := by rw [sq, mul_inv, mul_assoc, inv_mul_cancel₀ hm.ne', mul_one, one_div]
 
 private theorem run_logHandler_run {Q R : Type} (H : Q → R) (q : Q) (s : List (Q × R)) :
     ((logHandler q).run s).run (fun d => pure (H d)) = pure (H q, s ++ [(q, H q)]) := by
   simp only [logHandler, StateT.run, run_bind, run_query, run_pure, pure_bind]
 
-private theorem succProb_probeZeroDh_hit_le {Salt : Type} [Fintype Salt] [Nonempty Salt]
-    [DecidableEq Salt] {P : ℕ}
-    (O : BitFixingOracle (SaltedDVSDomain Salt (ZMod 17) Bool) (BitString 4) P) :
-    (Game.succProbability (bfromGame O (saltedDvsHitExperiment 17 (1 : ZMod 17) 1)
-      probeZeroDhOnline) : ℝ) ≤ 2 / 17 := by
-  have h17 : ∀ z : ZMod 17, z • (1 : ZMod 17) = z := by decide
-  have hfiber (H : SaltedDVSDomain Salt (ZMod 17) Bool → BitString 4) (a : Salt)
-      (skS skV : ZMod 17) (f : Bool → BitString 4) :
-      Pr[(((simulateState logHandler
-        (saltedDvsBlindExecLoop a (skS • (1 : ZMod 17)) (skV • (1 : ZMod 17)) f
-          probeZeroDhOnline 1 [] none)).run []).run fun d => pure (H d)) >>=
-        fun z => pure (List.any z.2 fun e =>
-          let (qa, qk, _) := e.1
-          decide (qa = a ∧ qk = honestSliceKey (1 : ZMod 17) skS skV))] =
-      if skS * skV = 0 then 1 else 0 := by
-    simp only [saltedDvsBlindExecLoop, probeZeroDhOnline, simulateState_bind, simulateState_query,
-      simulateState_pure, StateT.run_bind, StateT.run_pure, run_bind, run_logHandler_run, run_pure,
-      pure_bind, List.nil_append, List.any_cons, List.any_nil, Bool.or_false, honestSliceKey,
-      SaltedDvsSliceKey.mk.injEq, h17, true_and]
-    by_cases h0 : skS * skV = 0
-    · simp [h0]
-    · simp [h0, Ne.symm h0]
+private theorem sum_sample4_const {Salt G M Tag : Type} {qMod P : ℕ}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M]
+    [Fintype Tag] [Nonempty Tag] [NeZero qMod]
+    (O : BitFixingOracle (SaltedDVSDomain Salt G M) Tag P)
+    (p : (SaltedDVSDomain Salt G M → Tag) → Salt → ZMod qMod → ZMod qMod → (M → Tag) → ℝ)
+    (q : ZMod qMod → ZMod qMod → ℝ)
+    (hp : ∀ H a skS skV f, p H a skS skV f = q skS skV) :
+    (∑ H, (O.toPMF H).toReal *
+      ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
+        ((qMod : ℝ)⁻¹ * ∑ skS : ZMod qMod,
+          ((qMod : ℝ)⁻¹ * ∑ skV : ZMod qMod,
+            ((Fintype.card (M → Tag) : ℝ)⁻¹ * ∑ f : M → Tag, p H a skS skV f))))) =
+      ((qMod : ℝ) ^ 2)⁻¹ * ∑ skS : ZMod qMod, ∑ skV : ZMod qMod, q skS skV := by
+  have hSalt : (Fintype.card Salt : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := Salt)
+  have hF : (Fintype.card (M → Tag) : ℝ) ≠ 0 := by
+    exact_mod_cast Fintype.card_ne_zero (α := M → Tag)
+  simp_rw [hp, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hF]
+  simp only [inv_mul_cancel_left₀ hSalt, ← Finset.mul_sum, ← mul_assoc, ← sq]
+  rw [← Finset.sum_mul, ← Finset.sum_mul,
+    show (∑ x, (O.toPMF x).toReal) = 1 by convert Probability.PMF.sum_toReal O.toPMF,
+    one_mul, inv_pow]
+
+/-- `1`-RO-query EUF-CMA online adversary over `ZMod m` reading every field of
+`SaltedDvsChallenge`, querying honest-slice candidate `(salt, <pkS, pkV, 1>, false)`, and
+forging with the reply. -/
+private noncomputable def probeOneDhEufOnline {m : ℕ} {Salt Tag : Type} :
+    SaltedDvsOnline Salt (ZMod m) Bool Tag Unit := fun c =>
+  match c.reply with
+  | none =>
+    ProbOracleComp.query (c.salt, ⟨c.pkSigner, c.pkVerifier, 1⟩, false) >>= fun tag =>
+      pure (.forge false tag)
+  | some (_, tag) => pure (.forge false tag)
+
+private theorem isQueryBounded_probeOneDhEufOnline {m : ℕ} {Salt Tag : Type} :
+    ∀ c, (probeOneDhEufOnline (m := m) (Salt := Salt) (Tag := Tag) c).IsQueryBounded 1 :=
+  fun c => by
+    dsimp only [probeOneDhEufOnline]
+    cases c.reply
+    · exact ((IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
+    · exact .pure _ 1
+
+private theorem succProb_probeOneDhEuf_hit_eq {m : ℕ} [NeZero m]
+    {Salt Tag : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype Tag] [Nonempty Tag] [DecidableEq Tag] {P : ℕ}
+    (O : BitFixingOracle (SaltedDVSDomain Salt (ZMod m) Bool) Tag P) :
+    (Game.succProbability (bfromGame O (saltedDvsHitExperiment m (1 : ZMod m) 1)
+      (probeOneDhEufOnline (m := m))) : ℝ) = oneProdProb m := by
   rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  refine Probability.PMF.sum_mul_le O.toPMF _ (2 / 17) fun H => ?_
-  simp only [saltedDvsHitExperiment, run_bind, run_sample, ProbComp.probability_bind,
+  simp only [saltedDvsHitExperiment, run_bind, run_sample, run_pure, ProbComp.probability_bind,
     ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul,
     ZMod.card]
-  have hf_sum (a : Salt) (skS skV : ZMod 17) :
-      (Fintype.card (Bool → BitString 4) : ℝ)⁻¹ *
-        ∑ f : Bool → BitString 4, Pr[(((simulateState logHandler
-          (saltedDvsBlindExecLoop a (skS • (1 : ZMod 17)) (skV • (1 : ZMod 17)) f
-            probeZeroDhOnline 1 [] none)).run []).run fun d => pure (H d)) >>=
-          fun z => pure (List.any z.2 fun e =>
-            let (qa, qk, _) := e.1
-            decide (qa = a ∧ qk = honestSliceKey (1 : ZMod 17) skS skV))] =
-        if skS * skV = 0 then 1 else 0 := by
-    simp_rw [hfiber H a skS skV]
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ (by positivity)]
-  simp_rw [run_pure, hf_sum]
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ (by positivity),
-    ← Finset.mul_sum, ← mul_assoc, ← mul_inv, ← sq]
-  have h17p := prob_zero_prod_17_le
-  norm_num at h17p ⊢
-  linarith
+  refine sum_sample4_const O _ (fun skS skV => if skS * skV = 1 then (1 : ℝ) else 0)
+    fun H a skS skV f => ?_
+  simp only [saltedDvsBlindExecLoop, probeOneDhEufOnline, simulateState_bind, simulateState_query,
+    simulateState_pure, StateT.run_bind, StateT.run_pure, run_bind, run_logHandler_run, run_pure,
+    pure_bind, List.nil_append, List.any_cons, List.any_nil, Bool.or_false, honestSliceKey,
+    SaltedDvsSliceKey.mk.injEq, smul_eq_mul, mul_one, true_and]
+  by_cases h1 : skS * skV = 1
+  · simp [h1]
+  · simp [h1, Ne.symm h1]
 
-/-- Non-vacuity witness 1: closed `T = 1` concrete `BF-ROM` EUF-CMA bound strictly `< 1 / 2`. -/
+private theorem succProb_probeOneDhEuf_extractCDH_eq {m : ℕ} [NeZero m]
+    {Salt Tag : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype Tag] [Nonempty Tag] [DecidableEq Tag] {P : ℕ}
+    (O : BitFixingOracle (SaltedDVSDomain Salt (ZMod m) Bool) Tag P) :
+    (Game.succProbability (bfromGame O (saltedDvsExtractCDHExperiment m (1 : ZMod m) 1 1)
+      probeOneDhEufOnline) : ℝ) = 2⁻¹ * oneProdProb m := by
+  rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
+  simp only [saltedDvsExtractCDHExperiment, run_bind, run_sample, run_pure,
+    ProbComp.probability_bind, ProbComp.eval_uniform,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, ZMod.card]
+  refine (sum_sample4_const O _ (fun skS skV => 2⁻¹ * if skS * skV = 1 then (1 : ℝ) else 0)
+    fun H a skS skV f => ?_).trans (by
+      unfold oneProdProb
+      simp_rw [← Finset.mul_sum]
+      rw [mul_left_comm])
+  have hlog : ((simulateState logHandler
+      (saltedDvsBlindExecLoop a (skS • (1 : ZMod m)) (skV • (1 : ZMod m)) f
+        probeOneDhEufOnline 1 [] none)).run []).run (fun d => pure (H d)) =
+      pure (decide (f false = H (a, ⟨skS • 1, skV • 1, 1⟩, false)),
+        [((a, ⟨skS • 1, skV • 1, 1⟩, false), H (a, ⟨skS • 1, skV • 1, 1⟩, false))]) := by
+    simp only [saltedDvsBlindExecLoop, probeOneDhEufOnline, simulateState_bind, simulateState_query,
+      simulateState_pure, StateT.run_bind, StateT.run_pure, run_bind, run_logHandler_run, run_pure,
+      pure_bind, List.nil_append, List.not_mem_nil, not_false_eq_true, true_and]
+  rw [hlog]
+  simp only [pure_bind, ProbComp.probability_bind, ProbComp.eval_uniform,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, Fintype.card_fin]
+  by_cases h1 : skS * skV = 1
+  · simp [h1]
+  · simp [h1, Ne.symm h1]
+
+/-- `1`-RO-query strong-DVS PRF online adversary over `ZMod m` reading every field of
+`SaltedDvsChallenge`, querying honest-slice candidate `(salt, <pkS, pkV, 1>, false)`, and
+returning bit `0` of the reply. -/
+private noncomputable def probeOneDhPrfOnline {m tagLen : ℕ} {Salt : Type} :
+    SaltedDvsPrfOnline Salt (ZMod m) Bool (BitString (tagLen + 1)) Unit := fun c =>
+  match c.reply with
+  | none =>
+    ProbOracleComp.query (c.salt, ⟨c.pkSigner, c.pkVerifier, 1⟩, false) >>= fun tag =>
+      pure (.guess (tag 0))
+  | some _ => pure (.guess false)
+
+private theorem isQueryBounded_probeOneDhPrfOnline {m tagLen : ℕ} {Salt : Type} :
+    ∀ c, (probeOneDhPrfOnline (m := m) (tagLen := tagLen) (Salt := Salt) c).IsQueryBounded 1 :=
+  fun c => by
+    dsimp only [probeOneDhPrfOnline]
+    cases c.reply
+    · exact ((IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
+    · exact .pure _ 1
+
+private theorem succProb_probeOneDhPrf_hit_eq {m tagLen : ℕ} [NeZero m]
+    {Salt : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] {P : ℕ}
+    (O : BitFixingOracle (SaltedDVSDomain Salt (ZMod m) Bool) (BitString (tagLen + 1)) P) :
+    (Game.succProbability (bfromGame O (saltedDvsPrfHitExperiment m (1 : ZMod m) 1)
+      (probeOneDhPrfOnline (m := m))) : ℝ) = oneProdProb m := by
+  rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
+  simp only [saltedDvsPrfHitExperiment, run_bind, run_sample, run_pure, ProbComp.probability_bind,
+    ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul,
+    ZMod.card]
+  refine sum_sample4_const O _ (fun skS skV => if skS * skV = 1 then (1 : ℝ) else 0)
+    fun H a skS skV f => ?_
+  simp only [saltedDvsPrfIdealLoop, probeOneDhPrfOnline, simulateState_bind, simulateState_query,
+    simulateState_pure, StateT.run_bind, StateT.run_pure, run_bind, run_logHandler_run, run_pure,
+    pure_bind, List.nil_append, List.any_cons, List.any_nil, Bool.or_false, honestSliceKey,
+    SaltedDvsSliceKey.mk.injEq, smul_eq_mul, mul_one, true_and]
+  by_cases h1 : skS * skV = 1
+  · simp [h1]
+  · simp [h1, Ne.symm h1]
+
+/-- Non-vacuity witness 1: closed `T = 1` concrete `BF-ROM` EUF-CMA bound (`P = 4 < 64 = |G|`,
+`|Tag| = 16 < 64 = qMod`, `0 < Pr[Hit] <= 1 / 64`, strictly `< 1 / 4`). -/
 private example :
-    let O : BitFixingOracle (SaltedDVSDomain (BitString 8) (ZMod 17) Bool) (BitString 4) 4 :=
+    let O : BitFixingOracle (SaltedDVSDomain (BitString 8) (ZMod 64) Bool) (BitString 4) 4 :=
       { fixed := ∅, card_le := Nat.zero_le 4, vals := fun _ _ => false }
-    (Game.succProbability (bfromGame O (saltedDvsEufExperiment 17 (1 : ZMod 17) 1)
-      probeZeroDhOnline) : ℝ) < 1 / 2 := by
+    0 < (Game.succProbability (bfromGame O (saltedDvsHitExperiment 64 (1 : ZMod 64) 1)
+      probeOneDhEufOnline) : ℝ) ∧
+    (Game.succProbability (bfromGame O (saltedDvsEufExperiment 64 (1 : ZMod 64) 1)
+      probeOneDhEufOnline) : ℝ) < 1 / 4 := by
   intro O
-  have hb := bfrom_saltedDvsEuf_le_of_injective (q := 1) (1 : ZMod 17) (injective_smul_one 17) O
-    probeZeroDhOnline
-  have hh := succProb_probeZeroDh_hit_le O
+  have hp := oneProdProb_pos_and_le 64
+  have heq := succProb_probeOneDhEuf_hit_eq O
+  have hb := bfrom_saltedDvsEuf_le_of_injective (q := 1) (1 : ZMod 64) (injective_smul_one 64) O
+    probeOneDhEufOnline
   have hSalt : Fintype.card (BitString 8) = 256 := by norm_num [BitString.card]
   have hTag : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
-  rw [hSalt, hTag] at hb
-  norm_num at hb hh ⊢
-  linarith
+  rw [hSalt, hTag, heq] at hb
+  rw [heq]
+  norm_num at hb hp ⊢
+  exact ⟨hp.1, by linarith⟩
 
-/-- Non-vacuity witness 2: closed `T = 1` concrete `AI-ROM` EUF-CMA bound (`S = 4 > 0`,
-`P = 32`, `eps = 2 / 17 > 0`, strictly `< 1 / 2`). -/
+/-- Non-vacuity witness 2: closed `T = 1` concrete `BF-ROM` CDH-extraction EUF-CMA bound
+(`P = 4 < 64 = |G|`, `|Tag| = 16 < 64 = qMod`, `0 < Pr[ExtractCDH] <= 1 / 128`, `< 1 / 4`). -/
 private example :
-    let A : SaltedDvsAdversary (BitString 12) (ZMod 17) Bool (BitString 4) Unit 4 :=
-      { preprocess := fun _ _ => false, online := fun _ => probeZeroDhOnline }
-    (Game.succProbability (saltedDvsEufGame 17 (1 : ZMod 17) 1 A) : ℝ) < 1 / 2 := by
+    let O : BitFixingOracle (SaltedDVSDomain (BitString 8) (ZMod 64) Bool) (BitString 4) 4 :=
+      { fixed := ∅, card_le := Nat.zero_le 4, vals := fun _ _ => false }
+    0 < (Game.succProbability (bfromGame O (saltedDvsExtractCDHExperiment 64 (1 : ZMod 64) 1 1)
+      probeOneDhEufOnline) : ℝ) ∧
+    (Game.succProbability (bfromGame O (saltedDvsEufExperiment 64 (1 : ZMod 64) 1)
+      probeOneDhEufOnline) : ℝ) < 1 / 4 := by
+  intro O
+  have hp := oneProdProb_pos_and_le 64
+  have heq := succProb_probeOneDhEuf_extractCDH_eq O
+  have hb := bfrom_saltedDvsEuf_le_cdh_of_injective (q := 1) (T := 1) (1 : ZMod 64)
+    (injective_smul_one 64) O probeOneDhEufOnline isQueryBounded_probeOneDhEufOnline
+  have hSalt : Fintype.card (BitString 8) = 256 := by norm_num [BitString.card]
+  have hTag : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
+  rw [hSalt, hTag, heq] at hb
+  rw [heq]
+  norm_num at hb hp ⊢
+  exact ⟨by linarith, by linarith⟩
+
+/-- Non-vacuity witness 3: closed `T = 1` concrete `AI-ROM` EUF-CMA bound (`S = 4 > 0`,
+`P = 32 < 64 = |G|`, `|Tag| = 16 < 64 = qMod`, `0 < eps = 1 / 64`, strictly `< 1 / 2`). -/
+private example :
+    let A : SaltedDvsAdversary (BitString 12) (ZMod 64) Bool (BitString 4) Unit 4 :=
+      { preprocess := fun _ _ => false, online := fun _ => probeOneDhEufOnline }
+    (Game.succProbability (saltedDvsEufGame 64 (1 : ZMod 64) 1 A) : ℝ) < 1 / 2 := by
   intro A
   have hA : A.IsQueryBounded 1 :=
-    AIROMAdversary.isQueryBounded_of_forall fun _ => isQueryBounded_probeZeroDhOnline
+    AIROMAdversary.isQueryBounded_of_forall fun _ => isQueryBounded_probeOneDhEufOnline
   have hb := airom_saltedDvsEuf_le_two_of_injective_of_hit_le (q := 1) (T := 1) (P := 32)
-    (slack := 4) (ε := 2 / 17) (1 : ZMod 17) (injective_smul_one 17) A hA (by norm_num)
-    (by norm_num) fun O _ => succProb_probeZeroDh_hit_le O
+    (slack := 4) (ε := 1 / 64) (1 : ZMod 64) (injective_smul_one 64) A hA (by norm_num)
+    (by norm_num) fun O _ => by
+      rw [succProb_probeOneDhEuf_hit_eq O]
+      simpa using (oneProdProb_pos_and_le 64).2
   have hSalt : Fintype.card (BitString 12) = 4096 := by norm_num [BitString.card]
   have hTag : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
   have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
@@ -485,140 +598,216 @@ private example :
   norm_num at hb ⊢
   linarith
 
-/-- Non-vacuity witness 3: closed `T = 1` pure-ROM (`S = 0`) EUF-CMA bound strictly `< 1 / 4`. -/
+/-- Non-vacuity witness 4: closed `T = 1` concrete `AI-ROM` CDH-extraction EUF-CMA bound
+(`S = 4 > 0`, `P = 32 < 64 = |G|`, `|Tag| = 16 < 64 = qMod`, `0 < eps = 1 / 128`, `< 1 / 2`). -/
 private example :
-    let A : SaltedDvsAdversary (BitString 4) (ZMod 17) Bool (BitString 4) Unit 0 :=
-      { preprocess := fun _ => Fin.elim0, online := fun _ => probeZeroDhOnline }
-    (Game.succProbability (saltedDvsEufGame 17 (1 : ZMod 17) 1 A) : ℝ) < 1 / 4 := by
+    let A : SaltedDvsAdversary (BitString 12) (ZMod 64) Bool (BitString 4) Unit 4 :=
+      { preprocess := fun _ _ => false, online := fun _ => probeOneDhEufOnline }
+    (Game.succProbability (saltedDvsEufGame 64 (1 : ZMod 64) 1 A) : ℝ) < 1 / 2 := by
   intro A
-  have hb := airom_saltedDvsEuf_zero_le (qMod := 17) (q := 1) (1 : ZMod 17) A
-  let v₀ : SaltedDVSDomain (BitString 4) (ZMod 17) Bool → BitString 4 := fun _ _ => false
-  have hh : (Game.succProbability (saltedDvsHitGame 17 (1 : ZMod 17) 1 A) : ℝ) ≤ 2 / 17 := by
-    rw [saltedDvsHitGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0]
-    exact succProb_probeZeroDh_hit_le (P := 0) ⟨∅, le_rfl, v₀⟩
+  have hA : A.IsQueryBounded 1 :=
+    AIROMAdversary.isQueryBounded_of_forall fun _ => isQueryBounded_probeOneDhEufOnline
+  have hb := airom_saltedDvsEuf_le_two_of_injective_of_cdh_le (q := 1) (T := 1) (P := 32)
+    (slack := 4) (ε := 1 / 128) (1 : ZMod 64) (injective_smul_one 64) A hA (by norm_num)
+    (by norm_num) fun O _ => by
+      rw [succProb_probeOneDhEuf_extractCDH_eq O]
+      have hp := (oneProdProb_pos_and_le 64).2
+      norm_num at hp ⊢
+      linarith
+  have hSalt : Fintype.card (BitString 12) = 4096 := by norm_num [BitString.card]
+  have hTag : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
+  rw [hSalt, hTag, h2pow] at hb
+  norm_num at hb ⊢
+  linarith
+
+/-- Non-vacuity witness 5: closed `T = 1` pure-ROM (`S = 0`) EUF-CMA bound strictly `< 1 / 4`. -/
+private example :
+    let A : SaltedDvsAdversary (BitString 4) (ZMod 64) Bool (BitString 4) Unit 0 :=
+      { preprocess := fun _ => Fin.elim0, online := fun _ => probeOneDhEufOnline }
+    (Game.succProbability (saltedDvsEufGame 64 (1 : ZMod 64) 1 A) : ℝ) < 1 / 4 := by
+  intro A
+  have hb := airom_saltedDvsEuf_zero_le (qMod := 64) (q := 1) (1 : ZMod 64) A
+  let v₀ : SaltedDVSDomain (BitString 4) (ZMod 64) Bool → BitString 4 := fun _ _ => false
+  have hh : (Game.succProbability (saltedDvsHitGame 64 (1 : ZMod 64) 1 A) : ℝ) ≤ 1 / 64 := by
+    rw [saltedDvsHitGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0,
+      succProb_probeOneDhEuf_hit_eq (P := 0) ⟨∅, le_rfl, v₀⟩]
+    simpa using (oneProdProb_pos_and_le 64).2
   have hTag : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
   rw [hTag] at hb
   norm_num at hb hh ⊢
   linarith
 
-private theorem negligible_salt_div_zmod :
+/-- Non-vacuity witness 6: closed `T = 1` pure-ROM (`S = 0`) CDH-extraction EUF-CMA bound
+strictly `< 1 / 4`. -/
+private example :
+    let A : SaltedDvsAdversary (BitString 4) (ZMod 64) Bool (BitString 4) Unit 0 :=
+      { preprocess := fun _ => Fin.elim0, online := fun _ => probeOneDhEufOnline }
+    (Game.succProbability (saltedDvsEufGame 64 (1 : ZMod 64) 1 A) : ℝ) < 1 / 4 := by
+  intro A
+  have hA : A.IsQueryBounded 1 :=
+    AIROMAdversary.isQueryBounded_of_forall fun _ => isQueryBounded_probeOneDhEufOnline
+  have hb := airom_saltedDvsEuf_zero_le_cdh (qMod := 64) (q := 1) (T := 1) (1 : ZMod 64) A hA
+  let v₀ : SaltedDVSDomain (BitString 4) (ZMod 64) Bool → BitString 4 := fun _ _ => false
+  have hc : (Game.succProbability (saltedDvsExtractCDHGame 64 (1 : ZMod 64) 1 1 A) : ℝ) ≤
+      1 / 128 := by
+    rw [saltedDvsExtractCDHGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0,
+      succProb_probeOneDhEuf_extractCDH_eq (P := 0) ⟨∅, le_rfl, v₀⟩]
+    have hp := (oneProdProb_pos_and_le 64).2
+    norm_num at hp ⊢
+    linarith
+  have hTag : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
+  rw [hTag] at hb
+  norm_num at hb hc ⊢
+  linarith
+
+private theorem negligible_salt_div_exp :
     Negligible fun n =>
       ((n + 1 : ℕ) : ℝ≥0) /
-        ((Fintype.card (BitString n) : ℝ≥0) * ((n + 2 : ℕ) : ℝ≥0) ^ 2) := by
+        ((Fintype.card (BitString (n + 1)) : ℝ≥0) * ((2 ^ (n + 2) : ℕ) : ℝ≥0) ^ 2) := by
   have hle : ∀ n : ℕ, ((n + 1 : ℕ) : ℝ≥0) /
-      ((Fintype.card (BitString n) : ℝ≥0) * ((n + 2 : ℕ) : ℝ≥0) ^ 2) ≤
-      ((n + 1 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ := fun n => by
+      ((Fintype.card (BitString (n + 1)) : ℝ≥0) * ((2 ^ (n + 2) : ℕ) : ℝ≥0) ^ 2) ≤
+      ((n + 1 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) ^ (n + 1))⁻¹ := fun n => by
     simp only [BitString.card, Nat.cast_pow, Nat.cast_ofNat, div_eq_mul_inv]
     refine mul_le_mul_of_nonneg_left (inv_anti₀ (by positivity) ?_) (Nat.cast_nonneg _)
-    exact le_mul_of_one_le_right (by positivity) (one_le_pow₀ (Nat.one_le_cast.mpr (by omega)))
+    exact le_mul_of_one_le_right (by positivity)
+      (one_le_pow₀ (one_le_pow₀ (by norm_num : (1 : ℝ≥0) ≤ 2)))
   negligible using hle
 
-/-- `1`-RO-query PRF adversary over `ZMod (n + 2)` querying shifted `pkSigner + 1`. -/
-private noncomputable def probeShiftPrfOnline (n : ℕ) {Salt Tag : Type} :
-    SaltedDvsPrfOnline Salt (ZMod (n + 2)) Bool Tag Unit := fun c =>
-  match c.reply with
-  | none =>
-    ProbOracleComp.query (c.salt, ⟨c.pkSigner + 1, c.pkVerifier, 0⟩, false) >>= fun _ =>
-      pure (.guess false)
-  | some _ => pure (.guess false)
+private theorem negligible_inv_two_pow_succ :
+    Negligible fun n => (1 : ℝ≥0) / (Fintype.card (BitString (n + 1)) : ℝ≥0) := by
+  have hle : ∀ n : ℕ, (1 : ℝ≥0) / (Fintype.card (BitString (n + 1)) : ℝ≥0) ≤
+      ((2 : ℝ≥0) ^ (n + 1))⁻¹ := fun n => by simp [div_eq_mul_inv]
+  negligible using hle
 
-private theorem succProb_probeShiftPrf_hit_eq_zero (n : ℕ) {Salt Tag : Type}
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype Tag] [Nonempty Tag] {P : ℕ}
-    (O : BitFixingOracle (SaltedDVSDomain Salt (ZMod (n + 2)) Bool) Tag P) :
-    Game.succProbability (bfromGame O (saltedDvsPrfHitExperiment (n + 2) (1 : ZMod (n + 2)) 1)
-      (probeShiftPrfOnline n)) = 0 := by
-  have hgame : bfromGame O (saltedDvsPrfHitExperiment (n + 2) (1 : ZMod (n + 2)) 1)
-      (probeShiftPrfOnline n) = PMF.pure false := by
-    simp only [bfromGame, evalAgainstOracle, saltedDvsPrfHitExperiment, run_bind, run_sample,
-      ProbComp.eval_bind, ProbComp.eval_uniform]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun H _ =>
-      (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun a _ =>
-        (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun skS _ =>
-          (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun skV _ =>
-            (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun f _ => by
-              simp only [saltedDvsPrfIdealLoop, probeShiftPrfOnline, simulateState_bind,
-                simulateState_query, simulateState_pure, StateT.run_bind, StateT.run_pure, run_bind,
-                run_logHandler_run, run_pure, pure_bind, List.nil_append, List.any_cons,
-                List.any_nil, Bool.or_false, honestSliceKey, SaltedDvsSliceKey.mk.injEq,
-                Cslib.ForMathlib.ZMod.add_one_ne_self (by omega) (skS • (1 : ZMod (n + 2))),
-                false_and, and_false, decide_false, ProbComp.eval_pure, PMF.pure_bind]).trans
-              (PMF.bind_const _ _)).trans
-            (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans
-        (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
-  simp [hgame, Game.succProbability]
+private theorem negligible_inv_two_pow_add_two :
+    Negligible fun n => (1 : ℝ≥0) / ((2 ^ (n + 2) : ℕ) : ℝ≥0) := by
+  have hle : ∀ n : ℕ, (1 : ℝ≥0) / ((2 ^ (n + 2) : ℕ) : ℝ≥0) ≤ ((2 : ℝ≥0) ^ n)⁻¹ := fun n => by
+    simp only [Nat.cast_pow, Nat.cast_ofNat, one_div]
+    exact inv_anti₀ (by positivity) (pow_le_pow_right₀ (by norm_num) (by omega))
+  negligible using hle
 
-/-- Non-vacuity witness 4: closed asymptotic `T = 1` strong DVS PRF witness (`S n = n + 1`). -/
+private theorem eventually_poly_lt_two_pow (d : ℕ) :
+    ∀ᶠ n in Filter.atTop,
+      (n + 1) ^ (d + 1) * ((n + 1) + n + 1) * ((1 + 1) * (1 + 1)) <
+        Fintype.card (ZMod (2 ^ (n + 2))) := by
+  have hneg : Negligible fun n =>
+      (((n + 1) ^ (d + 1) * ((n + 1) + n + 1) * ((1 + 1) * (1 + 1)) : ℕ) : ℝ≥0) *
+        ((2 : ℝ≥0) ^ (n + 2))⁻¹ := by
+    have hpoly : PolynomiallyBounded fun n =>
+        (n + 1) ^ (d + 1) * ((n + 1) + n + 1) * ((1 + 1) * (1 + 1)) := by fun_prop
+    have hbase : Negligible fun n => ((2 : ℝ≥0) ^ (n + 2))⁻¹ := by
+      simpa only [one_div, Nat.cast_pow, Nat.cast_ofNat] using negligible_inv_two_pow_add_two
+    simpa only [mul_comm] using hbase.polynomiallyBounded_mul hpoly
+  filter_upwards [(hneg 0).eventually (gt_mem_nhds one_pos)] with n hn
+  rw [ZMod.card]
+  have hlt1 : (((n + 1) ^ (d + 1) * ((n + 1) + n + 1) * ((1 + 1) * (1 + 1)) : ℕ) : ℝ≥0) *
+      ((2 : ℝ≥0) ^ (n + 2))⁻¹ < 1 := by
+    simpa only [pow_zero, one_mul] using hn
+  have hpos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ (n + 2) := by positivity
+  have hmul : (((n + 1) ^ (d + 1) * ((n + 1) + n + 1) * ((1 + 1) * (1 + 1)) : ℕ) : ℝ≥0) <
+      (2 : ℝ≥0) ^ (n + 2) := by
+    calc (((n + 1) ^ (d + 1) * ((n + 1) + n + 1) * ((1 + 1) * (1 + 1)) : ℕ) : ℝ≥0)
+        = (((n + 1) ^ (d + 1) * ((n + 1) + n + 1) * ((1 + 1) * (1 + 1)) : ℕ) : ℝ≥0) *
+            (((2 : ℝ≥0) ^ (n + 2))⁻¹ * (2 : ℝ≥0) ^ (n + 2)) := by
+          rw [inv_mul_cancel₀ hpos.ne', mul_one]
+      _ = (((n + 1) ^ (d + 1) * ((n + 1) + n + 1) * ((1 + 1) * (1 + 1)) : ℕ) : ℝ≥0) *
+            ((2 : ℝ≥0) ^ (n + 2))⁻¹ * (2 : ℝ≥0) ^ (n + 2) := (mul_assoc _ _ _).symm
+      _ < 1 * (2 : ℝ≥0) ^ (n + 2) := mul_lt_mul_of_pos_right hlt1 hpos
+      _ = (2 : ℝ≥0) ^ (n + 2) := one_mul _
+  exact_mod_cast hmul
+
+/-- Non-vacuity witness 7: closed asymptotic `T = 1` strong DVS PRF witness over exponential-size
+groups `ZMod (2 ^ (n + 2))` querying honest-slice `dh = 1` (`0 < Pr[Hit] <= 1 / 2 ^ (n + 2)`,
+`|Tag n| < |G n|`, and `P_d(n) < |G n|` eventually for every `d`). -/
 private example :
-    let A (n : ℕ) : SaltedDvsPrfAdversary (BitString n) (ZMod (n + 2)) Bool (BitString n)
-        Unit (n + 1) :=
-      { preprocess := fun _ _ => false, online := fun _ => probeShiftPrfOnline n }
+    let A (n : ℕ) : SaltedDvsPrfAdversary (BitString (n + 1)) (ZMod (2 ^ (n + 2))) Bool
+        (BitString (n + 1)) Unit (n + 1) :=
+      { preprocess := fun _ _ => false, online := fun _ => probeOneDhPrfOnline }
+    (∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      (n + 1) ^ (d + 1) * ((n + 1) + n + 1) * ((1 + 1) * (1 + 1)) <
+        Fintype.card (ZMod (2 ^ (n + 2)))) ∧
+    (∀ n, 0 < oneProdProb (2 ^ (n + 2)) ∧
+      oneProdProb (2 ^ (n + 2)) ≤ 1 / ((2 ^ (n + 2) : ℕ) : ℝ)) ∧
     Negligible fun n =>
-      Game.advantage (saltedDvsPrfRealGame (n + 2) (1 : ZMod (n + 2)) 1 (A n))
-        (saltedDvsPrfIdealGame (n + 2) (1 : ZMod (n + 2)) 1 (A n)) := by
+      Game.advantage (saltedDvsPrfRealGame (2 ^ (n + 2)) (1 : ZMod (2 ^ (n + 2))) 1 (A n))
+        (saltedDvsPrfIdealGame (2 ^ (n + 2)) (1 : ZMod (2 ^ (n + 2))) 1 (A n)) := by
   intro A
-  refine negligible_airom_saltedDvsPrf_of_injective_of_hit_le (qMod := fun n => n + 2)
-    (fun n => (1 : ZMod (n + 2)))
-    (.of_forall fun n => injective_smul_one (n + 2))
-    (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1) negligible_salt_div_zmod
-    (ε := fun _ _ => 0) (fun _ => by negligible) A
-    (.of_forall fun n => AIROMAdversary.isQueryBounded_of_forall fun _ c => by
-      dsimp only [A, probeShiftPrfOnline]
-      cases c.reply
-      · exact ((IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
-      · exact .pure _ 1)
-    fun _ => .of_forall fun n O _ => by rw [succProb_probeShiftPrf_hit_eq_zero n O]
+  refine ⟨eventually_poly_lt_two_pow, fun n => oneProdProb_pos_and_le (2 ^ (n + 2)), ?_⟩
+  refine negligible_airom_saltedDvsPrf_of_injective_of_hit_le (qMod := fun n => 2 ^ (n + 2))
+    (fun n => (1 : ZMod (2 ^ (n + 2))))
+    (.of_forall fun n => injective_smul_one (2 ^ (n + 2)))
+    (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1) negligible_salt_div_exp
+    (ε := fun _ n => (1 : ℝ≥0) / ((2 ^ (n + 2) : ℕ) : ℝ≥0))
+    (fun _ => negligible_inv_two_pow_add_two) A
+    (.of_forall fun _ =>
+      AIROMAdversary.isQueryBounded_of_forall fun _ => isQueryBounded_probeOneDhPrfOnline)
+    fun _ => .of_forall fun n O _ => NNReal.coe_le_coe.mp <| by
+      rw [succProb_probeOneDhPrf_hit_eq O]
+      simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast] using
+        (oneProdProb_pos_and_le (2 ^ (n + 2))).2
 
-/-- `1`-RO-query EUF-CMA adversary over `ZMod (n + 2)` querying shifted `pkSigner + 1`. -/
-private noncomputable def probeShiftEufOnline (n : ℕ) {Salt Tag : Type} :
-    SaltedDvsOnline Salt (ZMod (n + 2)) Bool Tag Unit := fun c =>
-  ProbOracleComp.query (c.salt, ⟨c.pkSigner + 1, c.pkVerifier, 0⟩, false) >>= fun tag =>
-    pure (.forge false tag)
-
-private theorem succProb_probeShiftEuf_hit_eq_zero (n : ℕ) {Salt Tag : Type}
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
-    {P : ℕ} (O : BitFixingOracle (SaltedDVSDomain Salt (ZMod (n + 2)) Bool) Tag P) :
-    Game.succProbability (bfromGame O (saltedDvsHitExperiment (n + 2) (1 : ZMod (n + 2)) 1)
-      (probeShiftEufOnline n)) = 0 := by
-  have hgame : bfromGame O (saltedDvsHitExperiment (n + 2) (1 : ZMod (n + 2)) 1)
-      (probeShiftEufOnline n) = PMF.pure false := by
-    simp only [bfromGame, evalAgainstOracle, saltedDvsHitExperiment, run_bind, run_sample,
-      ProbComp.eval_bind, ProbComp.eval_uniform]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun H _ =>
-      (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun a _ =>
-        (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun skS _ =>
-          (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun skV _ =>
-            (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun f _ => by
-              simp only [saltedDvsBlindExecLoop, probeShiftEufOnline, simulateState_bind,
-                simulateState_query, simulateState_pure, StateT.run_bind, StateT.run_pure, run_bind,
-                run_logHandler_run, run_pure, pure_bind, List.nil_append, List.any_cons,
-                List.any_nil, Bool.or_false, honestSliceKey, SaltedDvsSliceKey.mk.injEq,
-                Cslib.ForMathlib.ZMod.add_one_ne_self (by omega) (skS • (1 : ZMod (n + 2))),
-                false_and, and_false, decide_false, ProbComp.eval_pure, PMF.pure_bind]).trans
-              (PMF.bind_const _ _)).trans
-            (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans
-        (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
-  simp [hgame, Game.succProbability]
-
-/-- Non-vacuity witness 5: closed asymptotic `T = 1` EUF-CMA instantiation (`S n = n + 1`). -/
+/-- Non-vacuity witness 8: closed asymptotic `T = 1` EUF-CMA hitting-form witness over
+`ZMod (2 ^ (n + 2))` querying honest-slice `dh = 1` (`0 < Pr[Hit] <= 1 / 2 ^ (n + 2)`,
+`|Tag n| < |G n|`, and `P n < |G n|` eventually). -/
 private example :
-    let A (n : ℕ) : SaltedDvsAdversary (BitString n) (ZMod (n + 2)) Bool (BitString n)
-        Unit (n + 1) :=
-      { preprocess := fun _ _ => false, online := fun _ => probeShiftEufOnline n }
+    let A (n : ℕ) : SaltedDvsAdversary (BitString (n + 1)) (ZMod (2 ^ (n + 2))) Bool
+        (BitString (n + 1)) Unit (n + 1) :=
+      { preprocess := fun _ _ => false, online := fun _ => probeOneDhEufOnline }
+    (∀ᶠ n in Filter.atTop,
+      ((n + 1) + (n + 1)) * ((1 + 1) * (1 + 1)) < Fintype.card (ZMod (2 ^ (n + 2)))) ∧
     Negligible fun n =>
-      Game.succProbability (saltedDvsEufGame (n + 2) (1 : ZMod (n + 2)) 1 (A n)) := by
+      Game.succProbability (saltedDvsEufGame (2 ^ (n + 2)) (1 : ZMod (2 ^ (n + 2))) 1 (A n)) := by
   intro A
-  have hTag : Negligible fun n => (1 : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) := by
-    have hle : ∀ n : ℕ, (1 : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) ≤
-        ((2 : ℝ≥0) ^ n)⁻¹ := fun n => by simp [div_eq_mul_inv]
-    negligible using hle
-  refine negligible_airom_saltedDvsEuf_of_injective_of_hit_le (qMod := fun n => n + 2)
-    (fun n => (1 : ZMod (n + 2)))
-    (.of_forall fun n => injective_smul_one (n + 2))
-    (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1) negligible_salt_div_zmod hTag
-    (ε := fun _ => 0) (by negligible) A
-    (.of_forall fun n => AIROMAdversary.isQueryBounded_of_forall fun _ _ =>
-      ((IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0).mono (by omega))
-    (.of_forall fun n O _ => by rw [succProb_probeShiftEuf_hit_eq_zero n O])
+  refine ⟨by
+    filter_upwards [eventually_poly_lt_two_pow 0] with n hn
+    exact lt_of_le_of_lt (Nat.mul_le_mul_right _ (by
+      rw [← Nat.add_assoc]
+      exact (Nat.le_mul_of_pos_left ((n + 1) + n + 1) (Nat.succ_pos n)).trans_eq
+        (by rw [zero_add, pow_one]))) hn, ?_⟩
+  refine negligible_airom_saltedDvsEuf_of_injective_of_hit_le (qMod := fun n => 2 ^ (n + 2))
+    (fun n => (1 : ZMod (2 ^ (n + 2))))
+    (.of_forall fun n => injective_smul_one (2 ^ (n + 2)))
+    (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1) negligible_salt_div_exp
+    negligible_inv_two_pow_succ negligible_inv_two_pow_add_two A
+    (.of_forall fun _ =>
+      AIROMAdversary.isQueryBounded_of_forall fun _ => isQueryBounded_probeOneDhEufOnline)
+    (.of_forall fun n O _ => NNReal.coe_le_coe.mp <| by
+      rw [succProb_probeOneDhEuf_hit_eq O]
+      simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast] using
+        (oneProdProb_pos_and_le (2 ^ (n + 2))).2)
+
+/-- Non-vacuity witness 9: closed asymptotic `T = 1` EUF-CMA CDH-extraction witness over
+`ZMod (2 ^ (n + 2))` querying honest-slice `dh = 1` (`0 < Pr[ExtractCDH] <= 1 / (2 * 2 ^ (n + 2))`,
+`|Tag n| < |G n|`, and `P n < |G n|` eventually). -/
+private example :
+    let A (n : ℕ) : SaltedDvsAdversary (BitString (n + 1)) (ZMod (2 ^ (n + 2))) Bool
+        (BitString (n + 1)) Unit (n + 1) :=
+      { preprocess := fun _ _ => false, online := fun _ => probeOneDhEufOnline }
+    (∀ᶠ n in Filter.atTop,
+      ((n + 1) + (n + 1)) * ((1 + 1) * (1 + 1)) < Fintype.card (ZMod (2 ^ (n + 2)))) ∧
+    Negligible fun n =>
+      Game.succProbability (saltedDvsEufGame (2 ^ (n + 2)) (1 : ZMod (2 ^ (n + 2))) 1 (A n)) := by
+  intro A
+  refine ⟨by
+    filter_upwards [eventually_poly_lt_two_pow 0] with n hn
+    exact lt_of_le_of_lt (Nat.mul_le_mul_right _ (by
+      rw [← Nat.add_assoc]
+      exact (Nat.le_mul_of_pos_left ((n + 1) + n + 1) (Nat.succ_pos n)).trans_eq
+        (by rw [zero_add, pow_one]))) hn, ?_⟩
+  refine negligible_airom_saltedDvsEuf_of_injective_of_cdh_le (qMod := fun n => 2 ^ (n + 2))
+    (fun n => (1 : ZMod (2 ^ (n + 2))))
+    (.of_forall fun n => injective_smul_one (2 ^ (n + 2)))
+    (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1) negligible_salt_div_exp
+    negligible_inv_two_pow_succ negligible_inv_two_pow_add_two A
+    (.of_forall fun _ =>
+      AIROMAdversary.isQueryBounded_of_forall fun _ => isQueryBounded_probeOneDhEufOnline)
+    (.of_forall fun n O _ => NNReal.coe_le_coe.mp <| by
+      rw [succProb_probeOneDhEuf_extractCDH_eq O]
+      have hp := (oneProdProb_pos_and_le (2 ^ (n + 2))).2
+      have hnn : 0 ≤ 1 / ((2 ^ (n + 2) : ℕ) : ℝ) := by positivity
+      simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast] using
+        (by linarith : 2⁻¹ * oneProdProb (2 ^ (n + 2)) ≤ 1 / ((2 ^ (n + 2) : ℕ) : ℝ)))
 
 /-- Concrete adaptive non-transferability distinguisher reading every challenge field. -/
 private noncomputable def nonTransferProbeAdversary :
@@ -632,7 +821,7 @@ private noncomputable def nonTransferProbeAdversary :
         fun _ => pure (.sign false ())
     | some ((), _) => pure (.guess true)
 
-/-- Non-vacuity witness 6: adaptive non-transferability distinguisher has exact advantage `0`. -/
+/-- Non-vacuity witness 10: adaptive non-transferability distinguisher has exact advantage `0`. -/
 private example :
     Game.advantage (saltedDvsNonTransferRealGame 3 (1 : ZMod 3) 1 nonTransferProbeAdversary)
       (saltedDvsNonTransferSimGame 3 (1 : ZMod 3) 1 nonTransferProbeAdversary) = 0 :=

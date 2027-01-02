@@ -33,10 +33,10 @@ only, without an adversary efficiency class or reduction efficiency certificate)
 conditional theorem assumes a uniform `(O, sigma)` bound (`hHit` / `hCdh`) directly on the
 proof-built hitting or extraction experiment (`saltedDvsHitExperiment`,
 `saltedDvsExtractCDHExperiment`, or `saltedDvsPrfHitExperiment`). Standalone computational CDH
-security for salted SDVS in `AI-ROM` remains open. Moreover, for general adaptive `T >= 1`
-(`q >= 1`) online adversaries, a non-trivial `hHit` / `hCdh` premise requires `P < |G|` (when
-`P >= |G|` and `|Tag| >= qMod`, a bit-fixing oracle `O` can encode a discrete-log table on an
-auxiliary salt).
+security for salted SDVS in `AI-ROM` remains open (tracked in #25914). Moreover, for general
+adaptive `T >= 1` (`q >= 1`) online adversaries, a non-trivial `hHit` / `hCdh` premise requires
+`P < |G|` (when `P >= |G|` and `|Tag| >= qMod`, a bit-fixing oracle `O` can encode a discrete-log
+table on an auxiliary salt).
 
 ## Main results
 
@@ -80,9 +80,9 @@ variable {Salt G M Tag State : Type} {qMod : ℕ}
 lifts the `(P, T)`-`BF-ROM` EUF-CMA reduction through bit-fixing presampling (`1 <= P`,
 `0 < slack`) assuming `hHit` directly on the proof-built hitting experiment
 `saltedDvsHitExperiment` (no adversary efficiency class or reduction efficiency certificate).
-Standalone computational CDH security in `AI-ROM` remains open; for general adaptive `T >= 1`
-(`q >= 1`) online adversaries, `hHit` requires `P < |G|` (when `P >= |G|` and `|Tag| >= qMod`,
-`O` can encode a discrete-log table on an auxiliary salt). -/
+Standalone computational CDH security in `AI-ROM` remains open (#25914); for general adaptive
+`T >= 1` (`q >= 1`) online adversaries, `hHit` requires `P < |G|` (when `P >= |G|` and
+`|Tag| >= qMod`, `O` can encode a discrete-log table on an auxiliary salt). -/
 public theorem airom_saltedDvsEuf_le_of_hit_le [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
@@ -102,8 +102,8 @@ public theorem airom_saltedDvsEuf_le_of_hit_le [DecidableEq Tag] {S q T P : ℕ}
 `bfrom_saltedDvsEuf_le_of_injective`, lifts the injective `(P, T)`-`BF-ROM` EUF-CMA reduction
 through bit-fixing presampling (`1 <= P`, `0 < slack`) assuming `hHit` directly on the proof-built
 `saltedDvsHitExperiment` (no adversary efficiency class or reduction efficiency certificate).
-Standalone computational CDH security in `AI-ROM` remains open; for general adaptive `T >= 1`
-(`q >= 1`) online adversaries, `hHit` requires `P < |G|`. -/
+Standalone computational CDH security in `AI-ROM` remains open (#25914); for general adaptive
+`T >= 1` (`q >= 1`) online adversaries, `hHit` requires `P < |G|`. -/
 public theorem airom_saltedDvsEuf_le_of_injective_of_hit_le [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
@@ -126,8 +126,8 @@ public theorem airom_saltedDvsEuf_le_of_injective_of_hit_le [DecidableEq Tag] {S
 and `airom_to_bfrom_search_two_of_le`, proves the factor-2 `AI-ROM` EUF-CMA bound under
 `((S : Real) + slack) * ((q + 1) * (T + 1)) <= P`, assuming `hHit` directly on the proof-built
 `saltedDvsHitExperiment` (no adversary efficiency class or reduction efficiency certificate).
-Standalone computational CDH security in `AI-ROM` remains open; for general adaptive `T >= 1`
-(`q >= 1`) online adversaries, `hHit` requires `P < |G|`. -/
+Standalone computational CDH security in `AI-ROM` remains open (#25914); for general adaptive
+`T >= 1` (`q >= 1`) online adversaries, `hHit` requires `P < |G|`. -/
 public theorem airom_saltedDvsEuf_le_two_of_hit_le [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     {slack ε : ℝ} (hslack : 0 < slack)
@@ -147,8 +147,9 @@ public theorem airom_saltedDvsEuf_le_two_of_hit_le [DecidableEq Tag] {S q T P : 
 `bfrom_saltedDvsEuf_le_of_injective` and `airom_to_bfrom_search_two_of_le`, proves the factor-2
 injective `AI-ROM` EUF-CMA bound under `((S : Real) + slack) * ((q + 1) * (T + 1)) <= P`, assuming
 `hHit` directly on the proof-built `saltedDvsHitExperiment` (no adversary efficiency class or
-reduction efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open;
-for general adaptive `T >= 1` (`q >= 1`) online adversaries, `hHit` requires `P < |G|`. -/
+reduction efficiency certificate). Standalone computational CDH security in `AI-ROM` remains
+open (#25914); for general adaptive `T >= 1` (`q >= 1`) online adversaries, `hHit` requires
+`P < |G|`. -/
 public theorem airom_saltedDvsEuf_le_two_of_injective_of_hit_le [DecidableEq Tag] {S q T P : ℕ}
     (g : G) (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
@@ -171,9 +172,9 @@ public theorem airom_saltedDvsEuf_le_two_of_injective_of_hit_le [DecidableEq Tag
 `airom_saltedDvsEuf_le_of_injective_of_hit_le` and `bfrom_saltedDvsHit_le_extractCDH`, assumes
 `hCdh` directly on the proof-built query-extraction experiment `saltedDvsExtractCDHExperiment`
 (no adversary efficiency class or reduction efficiency certificate). Standalone computational CDH
-security in `AI-ROM` remains open; for general adaptive `T >= 1` (`q >= 1`) online adversaries,
-`hCdh` requires `P < |G|` (at `P >= |G|` with `|Tag| >= qMod`, `O` can encode a discrete-log table
-on an auxiliary salt). -/
+security in `AI-ROM` remains open (#25914); for general adaptive `T >= 1` (`q >= 1`) online
+adversaries, `hCdh` requires `P < |G|` (at `P >= |G|` with `|Tag| >= qMod`, `O` can encode a
+discrete-log table on an auxiliary salt). -/
 public theorem airom_saltedDvsEuf_le_of_injective_of_cdh_le [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
@@ -194,8 +195,8 @@ public theorem airom_saltedDvsEuf_le_of_injective_of_cdh_le [DecidableEq Tag] {S
 `airom_saltedDvsEuf_le_two_of_injective_of_hit_le` and `bfrom_saltedDvsHit_le_extractCDH`, assumes
 `hCdh` directly on the proof-built `saltedDvsExtractCDHExperiment` under
 `((S : Real) + slack) * ((q + 1) * (T + 1)) <= P` (no adversary efficiency class or reduction
-efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open; for
-general adaptive `T >= 1` (`q >= 1`) online adversaries, `hCdh` requires `P < |G|`. -/
+efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open (#25914);
+for general adaptive `T >= 1` (`q >= 1`) online adversaries, `hCdh` requires `P < |G|`. -/
 public theorem airom_saltedDvsEuf_le_two_of_injective_of_cdh_le [DecidableEq Tag] {S q T P : ℕ}
     (g : G) (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
@@ -248,9 +249,9 @@ public theorem airom_saltedDvsEuf_zero_le_cdh [DecidableEq Tag] {q T : ℕ} (g :
 lifts the `(P, T)`-`BF-ROM` strong DVS pseudorandomness reduction through bit-fixing presampling
 (`1 <= P`, `0 < slack`) assuming `hHit` directly on the proof-built hitting experiment
 `saltedDvsPrfHitExperiment` (no adversary efficiency class or reduction efficiency certificate).
-Standalone computational CDH security in `AI-ROM` remains open; for general adaptive `T >= 1`
-(`q >= 1`) online adversaries, `hHit` requires `P < |G|` (at `P >= |G|` with `|Tag| >= qMod`, `O`
-can encode a discrete-log table on an auxiliary salt). -/
+Standalone computational CDH security in `AI-ROM` remains open (#25914); for general adaptive
+`T >= 1` (`q >= 1`) online adversaries, `hHit` requires `P < |G|` (at `P >= |G|` with
+`|Tag| >= qMod`, `O` can encode a discrete-log table on an auxiliary salt). -/
 public theorem airom_saltedDvsPrf_le_of_hit_le {S q T P : ℕ} (g : G)
     (A : SaltedDvsPrfAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
@@ -273,8 +274,8 @@ public theorem airom_saltedDvsPrf_le_of_hit_le {S q T P : ℕ} (g : G)
 `bfrom_saltedDvsPrf_le_of_injective`, lifts the injective `(P, T)`-`BF-ROM` strong DVS
 pseudorandomness reduction through bit-fixing presampling (`1 <= P`, `0 < slack`) assuming `hHit`
 directly on the proof-built `saltedDvsPrfHitExperiment` (no adversary efficiency class or reduction
-efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open; for
-general adaptive `T >= 1` (`q >= 1`) online adversaries, `hHit` requires `P < |G|`. -/
+efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open (#25914);
+for general adaptive `T >= 1` (`q >= 1`) online adversaries, `hHit` requires `P < |G|`. -/
 public theorem airom_saltedDvsPrf_le_of_injective_of_hit_le {S q T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsPrfAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
@@ -393,8 +394,8 @@ variable {Salt G M Tag State : ℕ → Type} {qMod S q T : ℕ → ℕ}
 eventually `BF-ROM` hitting probability `<= eps n` assumed directly on the proof-built
 `saltedDvsHitExperiment` at `P n = (S n + n + 1) * ((q n + 1) * (T n + 1))` (no adversary
 efficiency class or reduction efficiency certificate). Standalone computational CDH security in
-`AI-ROM` remains open; for general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hHit`
-requires `P n < |G n|`. -/
+`AI-ROM` remains open (#25914); for general adaptive `T n >= 1` (`q n >= 1`) online adversaries,
+`hHit` requires `P n < |G n|`. -/
 public theorem negligible_airom_saltedDvsEuf_of_hit_le [∀ n, DecidableEq (Tag n)]
     (g : ∀ n, G n) (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
@@ -425,8 +426,8 @@ from eventually injective `k -> k smul g n`, `PolynomiallyBounded q`, `Polynomia
 eventually `(A n).IsQueryBounded (T n)`, and eventually `BF-ROM` hitting probability `<= eps n`
 assumed directly on the proof-built `saltedDvsHitExperiment` at
 `P n = (S n + n + 1) * ((q n + 1) * (T n + 1))` (no adversary efficiency class or reduction
-efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open; for
-general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hHit` requires `P n < |G n|`. -/
+efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open (#25914);
+for general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hHit` requires `P n < |G n|`. -/
 public theorem negligible_airom_saltedDvsEuf_of_injective_of_hit_le [∀ n, DecidableEq (Tag n)]
     (g : ∀ n, G n)
     (hinj : ∀ᶠ n in Filter.atTop, Function.Injective (fun k : ZMod (qMod n) => k • g n))
@@ -459,8 +460,8 @@ public theorem negligible_airom_saltedDvsEuf_of_injective_of_hit_le [∀ n, Deci
 `negligible_airom_saltedDvsEuf_of_injective_of_hit_le` and `bfrom_saltedDvsHit_le_extractCDH`,
 assumes `hCdh` directly on the proof-built `saltedDvsExtractCDHExperiment` at
 `P n = (S n + n + 1) * ((q n + 1) * (T n + 1))` (no adversary efficiency class or reduction
-efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open; for
-general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hCdh` requires `P n < |G n|`. -/
+efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open (#25914);
+for general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hCdh` requires `P n < |G n|`. -/
 public theorem negligible_airom_saltedDvsEuf_of_injective_of_cdh_le [∀ n, DecidableEq (Tag n)]
     (g : ∀ n, G n)
     (hinj : ∀ᶠ n in Filter.atTop, Function.Injective (fun k : ZMod (qMod n) => k • g n))
@@ -492,8 +493,8 @@ public theorem negligible_airom_saltedDvsEuf_of_injective_of_cdh_le [∀ n, Deci
 directly on the proof-built `saltedDvsPrfHitExperiment` along
 `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 1))` (no adversary efficiency
 class or reduction efficiency certificate). Standalone computational CDH security in `AI-ROM`
-remains open; for general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hHit` requires
-`P_d(n) < |G n|`. -/
+remains open (#25914); for general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hHit`
+requires `P_d(n) < |G n|`. -/
 public theorem negligible_airom_saltedDvsPrf_of_hit_le
     (g : ∀ n, G n) (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
@@ -536,8 +537,8 @@ public theorem negligible_airom_saltedDvsPrf_of_hit_le
 assumes `hHit` directly on the proof-built `saltedDvsPrfHitExperiment` along
 `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 1))` (no adversary efficiency
 class or reduction efficiency certificate). Standalone computational CDH security in `AI-ROM`
-remains open; for general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hHit` requires
-`P_d(n) < |G n|`. -/
+remains open (#25914); for general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hHit`
+requires `P_d(n) < |G n|`. -/
 public theorem negligible_airom_saltedDvsPrf_of_injective_of_hit_le
     (g : ∀ n, G n)
     (hinj : ∀ᶠ n in Filter.atTop, Function.Injective (fun k : ZMod (qMod n) => k • g n))

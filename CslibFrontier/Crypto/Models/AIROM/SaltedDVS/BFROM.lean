@@ -373,14 +373,14 @@ private theorem hit_fiber_le_extractCDH_succ
     {B : SaltedDvsOnline Salt G M Tag State} (hB : ∀ c, (B c).IsQueryBounded T)
     (hQ : (q + 1) * T = Q' + 1) :
     let prog := saltedDvsBlindExecLoop a (skS • g) (skV • g) f B q [] none
-    let dhOf : SaltedDVSDomain Salt G M × Tag → G := fun ⟨⟨_, qk, _⟩, _⟩ => qk.dhKey
+    let dhOf : SaltedDVSDomain Salt G M × Tag → Option G := fun ⟨⟨_, qk, _⟩, _⟩ => some qk.dhKey
     ProbComp.eval ((((simulateState logHandler prog).run []).run fun d => pure (H d)) >>=
       fun z => pure (List.any z.2 fun e =>
         let (qa, qk, _) := e.1
         decide (qa = a ∧ qk = honestSliceKey g skS skV))) true ≤
     ((Q' + 1 : ℕ) : ℝ≥0∞) * ProbComp.eval ((((simulateState logHandler prog).run [] >>= fun z =>
       ProbOracleComp.sample ($ᵗ Fin (Q' + 1)) >>= fun i =>
-        pure (decide ((List.map dhOf z.2).getD i.val 0 = (skS * skV) • g)))).run
+        pure (decide ((List.map dhOf z.2).getD i.val none = some ((skS * skV) • g))))).run
       fun d => pure (H d)) true := by
   intro prog dhOf
   have hprog : prog.IsQueryBounded (Q' + 1) :=
@@ -397,20 +397,20 @@ private theorem hit_fiber_le_extractCDH_succ
     simp only [decide_eq_true_eq] at hpred
     have hlen : dhs.length ≤ Q' + 1 := by
       simpa only [dhs, List.length_map] using hprog.length_runLog_le _ z hz
-    have htake : (skS * skV) • g ∈ dhs.take (Q' + 1) := by
+    have htake : some ((skS * skV) • g) ∈ dhs.take (Q' + 1) := by
       rw [List.take_of_length_le hlen]
-      exact List.mem_map.mpr ⟨((qa, qk, qm), r), hmem, congrArg SaltedDvsSliceKey.dhKey hpred.2⟩
+      exact List.mem_map.mpr ⟨((qa, qk, qm), r), hmem, congrArg (fun k => some k.dhKey) hpred.2⟩
     have hmap : ((PMF.uniformOfFintype (Fin (Q' + 1))).bind fun i =>
-        PMF.pure (decide (dhs.getD i.val 0 = (skS * skV) • g))) =
+        PMF.pure (decide (dhs.getD i.val none = some ((skS * skV) • g)))) =
         ((PMF.uniformOfFintype (Fin (Q' + 1))).map
-          (fun i : Fin (Q' + 1) => dhs.getD i.val 0)).bind
-          fun w => PMF.pure (decide (w = (skS * skV) • g)) := by
+          (fun i : Fin (Q' + 1) => dhs.getD i.val none)).bind
+          fun w => PMF.pure (decide (w = some ((skS * skV) • g))) := by
       rw [PMF.bind_map]
       rfl
     rw [hany, PMF.pure_apply_self, hmap, Probability.PMF.bind_pure_decide_eq_apply_true']
     exact le_trans (ge_of_eq (ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero Q'))
       (ENNReal.natCast_ne_top _)))
-      (mul_le_mul_right (Probability.PMF.inv_le_map_uniformOfFintype_getD 0 htake) _)
+      (mul_le_mul_right (Probability.PMF.inv_le_map_uniformOfFintype_getD none htake) _)
   · have hf : List.any z.2 (fun e =>
         let (qa, qk, _) := e.1
         decide (qa = a ∧ qk = honestSliceKey g skS skV)) = false :=

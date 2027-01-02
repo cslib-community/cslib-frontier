@@ -316,8 +316,8 @@ logHandler`, and accepts iff any logged query lies on slice `(a, honestSliceKey 
 /-- Query-extraction CDH experiment for EUF-CMA: runs `saltedDvsBlindExecLoop` with a uniform
 simulated signing function `f : M -> Tag` while logging RO queries, picks a uniform index
 `i : Fin ((q + 1) * T)` (when `0 < (q + 1) * T`), extracts the `dhKey` field of the `i`-th
-logged query, and accepts iff it equals `(skS * skV) smul g`. Returns `false` when
-`(q + 1) * T = 0`. -/
+logged query as an `Option G`, and accepts iff it equals `some ((skS * skV) smul g)`. Returns
+`false` when `i` is out of range or `(q + 1) * T = 0`. -/
 @[expose] public noncomputable def saltedDvsExtractCDHExperiment
     [DecidableEq G] [Fintype M] [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
     (qMod : ℕ) [NeZero qMod] [Module (ZMod qMod) G] (g : G) (q T : ℕ)
@@ -334,8 +334,8 @@ logged query, and accepts iff it equals `(skS * skV) smul g`. Returns `false` wh
       (simulateState logHandler
         (saltedDvsBlindExecLoop a (skS • g) (skV • g) f B q [] none)).run []
     let i ← ProbOracleComp.sample ($ᵗ Fin (Q + 1))
-    let dhGuess := (log.map fun ⟨⟨_, qk, _⟩, _⟩ => qk.dhKey).getD i.val 0
-    return decide (dhGuess = (skS * skV) • g)
+    let dhGuess := (log.map fun ⟨⟨_, qk, _⟩, _⟩ => some qk.dhKey).getD i.val none
+    return decide (dhGuess = some ((skS * skV) • g))
 
 /-- Real adaptive `q`-signing-query strong DVS pseudorandomness experiment. -/
 @[expose] public noncomputable def saltedDvsPrfRealExperiment

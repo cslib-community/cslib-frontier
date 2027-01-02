@@ -132,7 +132,8 @@ register_result "airom-salted-dvs-airom" where
     adversary-indexed BF-ROM hitting or query-extraction CDH premise assumed directly on the \
     proof-built experiment for a computationally unbounded AIROMAdversary without an efficiency \
     class or reduction efficiency certificate; standalone computational CDH security in AI-ROM \
-    remains open. For general adaptive T >= 1 (q >= 1) online adversaries, hHit / hCdh requires \
+    remains open (tracked in #25914). For general adaptive T >= 1 (q >= 1) online adversaries, \
+    hHit / hCdh requires \
     P < |G| (at P >= |G| with |Tag| >= qMod, O can encode a discrete-log table on an auxiliary \
     salt)."
 
@@ -157,8 +158,11 @@ register_result "airom-salted-dvs-separation" where
     exact EUF-CMA forgery probability 1 and exact strong DVS PRF advantage 1 - 1 / 2 ^ tagLen. \
     Instantiating at qMod = 3, G = ZMod 3, g = 1, M = Bool, Tag = BitString 4, S = 36, and q = 1 \
     yields salted_vs_unsalted_dvs_separation: exact 1 (EUF-CMA) and 15 / 16 (PRF) unsalted versus \
-    strictly < 1 / 4 salted (Salt = BitString 20) in EUF-CMA at T = 0 unconditionally and T = 1 \
-    for adversaries with P = 160 BF-ROM hitting probability <= 1 / 64, and < 1 / 4 in PRF at \
-    T = 0. Includes closed T = 1 non-vacuity witnesses (< 1) for the DH-slice hitting forms of \
-    BF-ROM, AI-ROM, pure-ROM (S = 0), asymptotic Negligible EUF-CMA and PRF bounds, and adaptive \
-    non-transferability (the CDH-extraction variants are not directly instantiated)."
+    strictly < 1 / 4 salted (Salt = BitString 20) unconditionally at T = 0 in both EUF-CMA and \
+    strong DVS PRF. Includes closed T = 1 non-vacuity witnesses (with P < |G| and |Tag| < qMod \
+    in the concrete and eventually in the exponential-group ZMod (2 ^ (n + 2)) asymptotic \
+    witnesses, querying honest-slice dh = 1 with 0 < Pr[Hit] <= 1 / |G| and \
+    0 < Pr[ExtractCDH] <= 1 / (2 * |G|)) for both DH-slice hitting and CDH-extraction forms \
+    (including airom_saltedDvsEuf_le_two_of_injective_of_cdh_le and \
+    negligible_airom_saltedDvsEuf_of_injective_of_cdh_le) across BF-ROM, AI-ROM, pure-ROM \
+    (S = 0), and asymptotic Negligible EUF-CMA and PRF bounds, plus adaptive non-transferability."
