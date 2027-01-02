@@ -9,13 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete query-budget transfers for PRF-based MACs and verification queries
 
 This module packages concrete query-budget transfers over `Cslib.Crypto.Game.SuccWithin` and
 `Cslib.Crypto.Game.IndistinguishableWithin` using `Game.WithinQueries` and `WithinVqQueries` for
-`prfMACOver`, general `MACScheme` strong/existential equivalences, and `MACScheme.SUFCMAVq`:
+`prfMACOver`, general `MACScheme` strong/existential equivalences, and `MACScheme.sufCmaVqGame`:
 
 * **PRF-to-MAC query transfer (`sufCma_prfMACOver_succWithin_queries`)**: reduces a `q`-query
   `prfMACOver` forger to a `(q + 1)`-query PRF distinguisher (`+ 1` for the final candidate-tag
@@ -25,11 +28,25 @@ This module packages concrete query-budget transfers over `Cslib.Crypto.Game.Suc
   information-theoretic `(q + 1)`-wise-independent / bounded-output families with
   `(q + 1) * outLen n ≤ n`. For uniform computational `IsOraclePPT` MAC security, see
   `CslibFrontier/Crypto/Computational/MAC.lean`.
-* **Verification-query transfer (`sufCmaVq_succWithin_withinQueries`)**: eliminates both explicit
-  `tagBound` hypotheses (via `MACScheme.exists_tag_length_bound_of_length_eq`) and fair-coin residue
-  terms (taking `width → ∞` in `MACScheme.succProbability_sufCmaVqGame_le_mul_add`) to obtain the
-  unconditional query-bounded `[BonehShoup2023]` Theorem 6.1 transfer
-  `q.verifyQueries * ε n q.signQueries` under `WithinVqQueries`.
+* **Information-theoretic verification-query transfer (`sufCmaVq_succWithin_withinQueries`)**:
+  an information-theoretic, query-only analogue (after [BonehShoup2023], Section 6.2, Theorem 6.1,
+  pp. 221-223) on `MACScheme.sufCmaVqGame`, eliminating both explicit `tagBound` hypotheses (via
+  `MACScheme.exists_tag_length_bound_of_length_eq`) and fair-coin residue terms (taking
+  `width → ∞` in `MACScheme.succProbability_sufCmaVqGame_le_mul_add`) to obtain
+  `q.verifyQueries * ε n q.signQueries` under `WithinVqQueries`. Because `Game.WithinQueries` and
+  `WithinVqQueries` bound only oracle query counts on empty auxiliary input `[]` and leave runtime,
+  control-state count, work-tape count, and coin width unbounded, the `hSUF` premise collapses past
+  key entropy for computational MACs (for instance, `prfMAC` with `n`-bit keys already satisfies
+  `ε n n > 1 / 2` for every `n ≥ 1`, making `q.verifyQueries * ε n q.signQueries > 1` trivial for
+  `q.verifyQueries ≥ 2`), and taking `width → ∞` evaluates `hSUF` across `M.vqToSufForger`
+  instances of unboundedly growing coin width and runtime rather than a single efficient fair-coin
+  wrapper. The non-trivial regime here is information-theoretic `q_s`-time MACs (with `ε n q` small
+  up to the query threshold and `1` above it). For the uniform computational `IsOraclePPT`
+  Theorem 6.1, see `MACScheme.isOraclePPT_vqToSufForger`,
+  `MACScheme.succProbability_sufCmaVqGame_le_mul_add`, `MACScheme.SUFCMA.sufCmaVq`, and
+  `MACScheme.sufCmaVq_iff_sufCma` in
+  `CslibFrontier/Crypto/Computational/MAC/VerificationQueries.lean` (registered in
+  `CslibFrontierResults.Entries.MACVerificationQueries`).
 
 ## Main definitions
 
@@ -46,9 +63,10 @@ This module packages concrete query-budget transfers over `Cslib.Crypto.Game.Suc
   `Cslib.Crypto.sufCma_succWithin_iff_eufCma_of_unique_tag`,
   `Cslib.Crypto.sufCma_prfMAC_succWithin_iff_eufCma`: resource-parametric `EUFCMA`/`SUFCMA`
   transfers and equivalences over `Game.SuccWithin`.
-* `Cslib.Crypto.sufCmaVq_succWithin_withinQueries`: unconditional query-bounded
-  `SUFCMAVq`-to-`SUFCMA` transfer (`q.verifyQueries * ε n q.signQueries`, [BonehShoup2023],
-  Theorem 6.1).
+* `Cslib.Crypto.sufCmaVq_succWithin_withinQueries`: information-theoretic query-only
+  verification-query transfer on `MACScheme.sufCmaVqGame` (`q.verifyQueries * ε n q.signQueries`,
+  after [BonehShoup2023], Theorem 6.1; computational Theorem 6.1 lives in
+  `CslibFrontier/Crypto/Computational/MAC/VerificationQueries.lean`).
 
 ## References
 
@@ -73,7 +91,14 @@ structure VqQueryBudget where
   /-- Verification-query limit `(true, raw)`. -/
   verifyQueries : ℕ
 
-/-- Concrete signing- and verification-query budget on `adversary n []`. -/
+/-- Concrete signing- and verification-query budget on `adversary n []`.
+
+Like `Game.WithinQueries`, this predicate bounds only external oracle query counts on empty
+auxiliary input `[]` and leaves `adversary n z` (for `z ≠ []`), runtime, control-state count,
+work-tape count, and coin width unbounded. Under `Game.SuccWithin`, computational MACs collapse
+past key entropy; the non-trivial regime is information-theoretic query-bounded security. For
+uniform computational `IsOraclePPT` verification-query security, see `MACScheme.SUFCMAVq` in
+`CslibFrontier/Crypto/Computational/MAC/VerificationQueries.lean`. -/
 @[expose] def WithinVqQueries (n : ℕ) (q : VqQueryBudget) (adversary : VqForger) : Prop :=
   IsWordSigningQueryBounded (adversary n []) q.signQueries ∧
     IsWordVerificationQueryBounded (adversary n []) q.verifyQueries
@@ -157,14 +182,27 @@ theorem sufCma_prfMAC_succWithin_iff_eufCma
   dsimp only
   rw [eval_sufCmaGame_prfMAC]
 
-/-! ### Unconditional verification-query `SUFCMAVq` transfer (Theorem 6.1) -/
+/-! ### Information-theoretic query-only verification-query transfer (after Theorem 6.1) -/
 
-/-- Query-bounded concrete `SUFCMAVq` reduction from `SUFCMA` ([BonehShoup2023], Section 6.2,
-Theorem 6.1, pp. 221–223): every `MACScheme` admits a tag-length bound via
-`MACScheme.exists_tag_length_bound_of_length_eq`, and taking `width → ∞` in
+/-- Information-theoretic, query-only verification-query transfer on `MACScheme.sufCmaVqGame`
+(an unbounded-runtime analogue after [BonehShoup2023], Section 6.2, Theorem 6.1, pp. 221-223;
+not the computational `MACScheme.SUFCMAVq` theorem): every `MACScheme` admits a tag-length bound
+via `MACScheme.exists_tag_length_bound_of_length_eq`, and taking `width → ∞` in
 `MACScheme.succProbability_sufCmaVqGame_le_mul_add` removes all residue and divisibility
-hypotheses, giving `q.verifyQueries * ε n q.signQueries` unconditionally under
-`WithinVqQueries`. -/
+hypotheses, giving `q.verifyQueries * ε n q.signQueries` under `WithinVqQueries`.
+
+Warning: `Game.WithinQueries` and `WithinVqQueries` leave runtime, finite control, and coin width
+unbounded, so `hSUF` collapses past key entropy for computational MACs (for example, `prfMAC` with
+`n`-bit keys forces `ε n n > 1 / 2` for every `n ≥ 1`, making `q.verifyQueries * ε n q.signQueries
+> 1` trivial for `q.verifyQueries ≥ 2`), and taking `width → ∞` applies `hSUF` across
+`M.vqToSufForger` instances with unboundedly growing coin width and runtime rather than a single
+efficient fair-coin wrapper. The non-trivial regime is information-theoretic `q_s`-time MACs (with
+`ε n q` small up to the query threshold and `1` above it). For the uniform computational
+`IsOraclePPT` Theorem 6.1, see `MACScheme.isOraclePPT_vqToSufForger`,
+`MACScheme.succProbability_sufCmaVqGame_le_mul_add`, `MACScheme.SUFCMA.sufCmaVq`, and
+`MACScheme.sufCmaVq_iff_sufCma` in
+`CslibFrontier/Crypto/Computational/MAC/VerificationQueries.lean` (registered in
+`CslibFrontierResults.Entries.MACVerificationQueries`). -/
 theorem sufCmaVq_succWithin_withinQueries (M : MACScheme) {ε : ℕ → ℕ → ℝ≥0}
     (hSUF : Game.SuccWithin (fun F n => (M.sufCmaGame F n).eval) Game.WithinQueries ε) :
     Game.SuccWithin (fun adversary n => (M.sufCmaVqGame adversary n).eval)
@@ -194,5 +232,105 @@ theorem sufCmaVq_succWithin_withinQueries (M : MACScheme) {ε : ℕ → ℕ → 
   exact NNReal.coe_le_coe.mp (by
     simpa [NNReal.coe_mul, NNReal.coe_natCast] using
       ge_of_tendsto htend (Filter.Eventually.of_forall hbound))
+
+/-! ### Non-vacuity and query-threshold witnesses -/
+
+private noncomputable def xorWitnessMAC : MACScheme :=
+  prfMAC (List.zipWith xor) (by realize_ppt)
+
+-- Positive non-trivial witness (`q.verifyQueries * ε < 1`): `xorWitnessMAC` is `0`-signing-query
+-- information-theoretically secure via `sufCma_prfMACOver_succWithin_queries`, so
+-- `sufCmaVq_succWithin_withinQueries` yields `≤ 3 / 256 < 1` at `n = 8` and budget `⟨0, 3⟩`.
+private example :
+    let ε : ℕ → ℕ → ℝ≥0 := fun n q => if q = 0 then 1 / 2 ^ n else 1
+    Game.SuccWithin (fun adv n => (xorWitnessMAC.sufCmaVqGame adv n).eval)
+      WithinVqQueries (fun n q => q.verifyQueries * ε n q.signQueries) ∧
+    (∀ adv, WithinVqQueries 8 ⟨0, 3⟩ adv →
+      Game.succProbability (xorWitnessMAC.sufCmaVqGame adv 8).eval ≤ 3 / 256) ∧
+    (3 / 256 : ℝ≥0) < 1 := by
+  intro ε
+  have hPRF : Game.IndistinguishableWithin
+      (fun D n => (prfRealGame id (List.zipWith xor) D n).eval)
+      (fun D n => (prfIdealGame id id D n).eval)
+      Game.WithinQueries (fun _ q => if q ≤ 1 then 0 else 1) := by
+    intro n q D hQ
+    dsimp only
+    split_ifs with hq
+    · exact PRF.prf_zipWithXor_indistinguishableWithin_oneQuery id (fun _ => le_rfl)
+        n q D ⟨hq, hQ⟩
+    · exact Game.advantage_le_one _ _
+  have hSUF0 := sufCma_prfMACOver_succWithin_queries (inLen := id) (outLen := id)
+    Turing.MultiTapeTM.ComputableInPolyTime.id'
+    (by realize_ppt : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun pair : List Bool × List Bool => List.zipWith xor pair.1 pair.2)
+      (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
+      Turing.MultiTapeTM.encBits)
+    (fun key query hq => by simp [hq]) hPRF
+  have hSUF : Game.SuccWithin (fun F n => (xorWitnessMAC.sufCmaGame F n).eval)
+      Game.WithinQueries ε := by
+    intro n q F hQ
+    dsimp only [ε]
+    split_ifs with hq
+    · subst hq
+      have h0 := hSUF0 n 0 F hQ
+      simpa only [xorWitnessMAC, prfMAC, id_eq, Nat.zero_add, le_refl, ↓reduceIte,
+        zero_add] using h0
+    · exact Game.succProbability_le_one _
+  have hVq := sufCmaVq_succWithin_withinQueries xorWitnessMAC hSUF
+  refine ⟨hVq, fun adv hW => ?_, by norm_num⟩
+  have hle := hVq 8 ⟨0, 3⟩ adv hW
+  dsimp only [ε] at hle
+  norm_num at hle ⊢
+  exact hle
+
+-- Sharpness witness at the IT query threshold (`q_s = 1`): one signing query on `0^8` recovers
+-- the key of `xorWitnessMAC`, so a `⟨1, 1⟩`-budget adaptive `VqForger` wins with probability `1`
+-- and refutes any `WithinVqQueries` bound `< 1` at `⟨1, 1⟩`.
+private example :
+    let adv : VqForger := fun n _ => do
+      let sk ← ProbOracleComp.query (false, List.replicate n false)
+      let _ ← ProbOracleComp.query
+        (true, Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits
+          (List.replicate n true, sk.map (!·)))
+      return ()
+    WithinVqQueries 8 ⟨1, 1⟩ adv ∧
+    Game.succProbability (xorWitnessMAC.sufCmaVqGame adv 8).eval = 1 ∧
+    ¬ Game.SuccWithin (fun f n => (xorWitnessMAC.sufCmaVqGame f n).eval)
+      WithinVqQueries (fun _ _ => (1 : ℝ≥0) / 2) := by
+  intro adv
+  have hFit : WithinVqQueries 8 ⟨1, 1⟩ adv :=
+    ⟨((IsWordSigningQueryBounded.query_sign _).bind fun _ =>
+        (IsWordSigningQueryBounded.query_verify _).bind fun _ => .pure () 0).mono (by decide),
+     ((IsWordVerificationQueryBounded.query_sign _).bind fun _ =>
+        (IsWordVerificationQueryBounded.query_verify _).bind fun _ => .pure () 0).mono (by decide)⟩
+  have hEval : (xorWitnessMAC.sufCmaVqGame adv 8).eval = PMF.pure true := by
+    simp only [MACScheme.sufCmaVqGame, adv, ProbComp.eval_bind]
+    refine (PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_).trans (PMF.bind_const _ _)
+    have hsk' : sk ∈ (BitString.uniformList 8).support := by
+      simpa [xorWitnessMAC, prfMAC, prfMACOver, BitString.eval_sampleList] using hsk
+    have hlen : sk.length = 8 := BitString.length_of_mem_support_uniformList hsk'
+    have hxor0 : List.zipWith xor sk (List.replicate 8 false) = sk :=
+      List.ext_getElem (by simp [hlen]) fun i hi _ => by
+        simp only [List.getElem_zipWith, List.getElem_replicate, Bool.xor_false]
+    have hxor1 : List.zipWith xor sk (List.replicate 8 true) = sk.map (!·) :=
+      List.ext_getElem (by simp [hlen]) fun i hi _ => by
+        simp only [List.getElem_zipWith, List.getElem_replicate, List.getElem_map, Bool.xor_true]
+    simp only [OracleComp.interpret_bind, OracleComp.interpret_pure,
+      ProbOracleComp.interpret_query, StateT.run_bind, StateT.run_pure, ProbComp.eval_bind,
+      ProbComp.eval_pure]
+    dsimp only [xorWitnessMAC, MACScheme.sufCmaVqOracle, prfMAC, prfMACOver, prfOracle, StateT.run]
+    simp only [hlen, List.length_replicate, beq_self_eq_true, ↓reduceIte, id_eq, hxor0,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, Bool.false_eq_true,
+      Encoding.encProd_apply, Turing.MultiTapeTM.encBits_apply,
+      Turing.MultiTapeTM.undelimit_delimit_append, Turing.MultiTapeTM.dropDelimited_delimit_append,
+      hxor1, Bool.true_and, Bool.false_or, List.contains_eq_mem, List.mem_singleton, Prod.mk.injEq]
+    simp
+  have hProb : Game.succProbability (xorWitnessMAC.sufCmaVqGame adv 8).eval = 1 := by
+    rw [hEval]
+    simp [Game.succProbability]
+  refine ⟨hFit, hProb, fun h => ?_⟩
+  have hLe := h 8 ⟨1, 1⟩ adv hFit
+  rw [hProb] at hLe
+  exact absurd (NNReal.coe_le_coe.mpr hLe) (by norm_num)
 
 end Cslib.Crypto
